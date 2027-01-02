@@ -248,6 +248,8 @@ func validate(ev Event) error {
 		return Invalid("event_type", fmt.Errorf("%sevent_type %q is not a Record event type (PERD 32.2)", errPrefix, ev.EventType))
 	case ev.EventType == "HANDOFF_OPENED" && (ev.WrittenBy != "admin" || !strings.HasPrefix(ev.Actor, "operator:")):
 		return Invalid("actor", errors.New(errPrefix+"HANDOFF_OPENED is written by admin for an authenticated operator and for nobody else (A1891, INV-12)"))
+	case ev.EventType == "HOLD_DECISION_RECORDED" && (ev.WrittenBy != "admin" || !strings.HasPrefix(ev.Actor, "operator:") || ev.Actor == "operator:"):
+		return Invalid("actor", errors.New(errPrefix+"HOLD_DECISION_RECORDED is written by admin for an authenticated operator and for nobody else (O9, INV-12)"))
 	case ev.Kind != "" && !securityKindsV6[ev.Kind]:
 		return Invalid("kind", fmt.Errorf("%skind %q is not a security kind", errPrefix, ev.Kind))
 	case ev.EventType == "GRANT_VOIDED" && !grantVoidReasonsV4[ev.Reason]:

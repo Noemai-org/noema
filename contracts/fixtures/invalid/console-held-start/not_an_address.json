@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "result": "REDIRECT",
+  "redirect_to": "javascript:alert(1)",
+  "fresh_login": true,
+  "refused": null
+}

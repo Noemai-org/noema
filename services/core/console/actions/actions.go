@@ -54,6 +54,7 @@ type Ops interface {
 	ModeChange(ctx context.Context, operatorToken string, req contracts.ModeChangeRequestV1) (opsclient.ModeAnswer, error)
 	Brake(ctx context.Context, operatorToken string, kind operatoraction.Kind, scopeKind, scopeKey string) (opsclient.BrakeAnswer, error)
 	OpenHandoff(ctx context.Context, operatorToken, handoffRef string) (opsclient.HandoffAnswer, error)
+	HeldDecide(ctx context.Context, operatorToken string, r opsclient.HeldRequest) (opsclient.HeldAnswer, error)
 }
 
 // Core is the core's confirmation route (*coreclient.Client): where an approver's answer goes, with the approval token the identity provider signed for the packet (A2305; UI-08 slice 4). Optional: with
@@ -100,6 +101,15 @@ type Start struct {
 	// approval.answer: the confirmation request, the answer (ACCEPT or DECLINE), the hash of the packet the approver was shown, the request's binding hash and its decision. The web layer checked that the
 	// request is waiting and took the three from the stored request and its stored packet; the sign-in is bound to the first three, and the provider is told all of them (A2305).
 	RequestID, Response, PacketHash, BindingHash, DecisionID string
+	// held.override and held.decide: the operator's one decision on one held action (UI-08, O9). The sign-in is bound to the hash of exactly this decision (A2305).
+	Held *HeldDecision
+}
+
+// HeldDecision is one decision on a held action as the person made it: the action, the version of the hold they were shown, the decision (OVERRIDE, REFUSE, RECHECK or RECORD_OUTCOME), their own words (none
+// for a re-check) and, for a recorded outcome, what they say they saw. The web layer checked the permission, the version against the core's current hold, the words and what the hold offers; the words stay
+// in memory for the one confirmation and are in no hash (the hash holds their SHA-256).
+type HeldDecision struct {
+	Ref, Version, Decision, Reason, Observed string
 }
 
 // Started is where the person goes next, or why they do not.
@@ -120,6 +130,8 @@ type Outcome struct {
 	Handoff *opsclient.HandoffAnswer
 	// Approval is set for an approver's answer: what the core said.
 	Approval *coreclient.Answer
+	// Held is set for a decision on a held action: what the ops process said.
+	Held *opsclient.HeldAnswer
 }
 
 type pending struct {
@@ -129,6 +141,7 @@ type pending struct {
 	mode                    *contracts.ModeChangeRequestV1
 	scopeKind, scopeKey     string
 	handoffRef              string
+	held                    *HeldDecision
 	requestID, response     string
 	packetHash              string
 	bindingHash, decisionID string
@@ -215,6 +228,7 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 		ref      string
 		fresh    bool
 		refusedC string
+		held     *HeldDecision
 	)
 	switch in.Kind {
 	case operatoraction.ModeChange:
@@ -255,8 +269,23 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 			return Started{}, errors.New("actions: the answer names no binding or decision")
 		}
 		params, fresh = operatoraction.ApprovalAnswerParams(in.RequestID, in.Response, in.PacketHash), true
+	case operatoraction.HeldOverride, operatoraction.HeldDecide:
+		if in.Held == nil {
+			return Started{}, errors.New("actions: the decision names no hold")
+		}
+		// every decision but a re-check (which only reads) asks for the fresh three-part sign-in (A2138.2, A2305), and the provider signs a token for the hash of THIS decision: the hold, the version shown, the
+		// decision and a hash of the person's words. The words themselves never leave the console but to the ops process, with that token.
+		if (in.Held.Decision == "RECHECK") != (in.Held.Reason == "") {
+			return Started{}, errors.New("actions: a re-check has no words and every other decision has")
+		}
+		sum := sha256.Sum256([]byte(in.Held.Reason))
+		params, fresh = operatoraction.HeldDecisionParams(in.Held.Ref, in.Held.Version, in.Held.Decision, "sha256:"+hex.EncodeToString(sum[:]), in.Held.Observed), in.Held.Decision != "RECHECK"
+		held = &HeldDecision{Ref: in.Held.Ref, Version: in.Held.Version, Decision: in.Held.Decision, Reason: in.Held.Reason, Observed: in.Held.Observed}
 	default:
 		return Started{}, errors.New("actions: the kind is not one this console starts")
+	}
+	if in.Held != nil && held == nil {
+		return Started{}, errors.New("actions: a decision on a hold rides no other kind")
 	}
 	oneTime, err := operatoraction.NewOneTimeID(m.rand)
 	if err != nil {
@@ -276,7 +305,7 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 		return Started{RefusedCode: "UNAVAILABLE"}, nil
 	}
 	now := m.cfg.Clock.Now()
-	p := &pending{id: id, sessionKey: key(sessionToken), subject: subject, action: act, kind: in.Kind, mode: mode, scopeKind: sk, scopeKey: kk, handoffRef: ref, requestID: in.RequestID, response: in.Response, packetHash: in.PacketHash, bindingHash: in.BindingHash, decisionID: in.DecisionID, fresh: fresh, created: now}
+	p := &pending{id: id, sessionKey: key(sessionToken), subject: subject, action: act, kind: in.Kind, mode: mode, scopeKind: sk, scopeKey: kk, handoffRef: ref, held: held, requestID: in.RequestID, response: in.Response, packetHash: in.PacketHash, bindingHash: in.BindingHash, decisionID: in.DecisionID, fresh: fresh, created: now}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(now)
@@ -402,6 +431,8 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 	m.mu.Unlock()
 	token, approval, session := p.token, p.approval, p.session
 	p.token, p.approval, p.session = "", "", ""
+	held := p.held
+	p.held = nil
 	switch p.kind {
 	case operatoraction.ModeChange:
 		a, err := m.cfg.Ops.ModeChange(ctx, token, *p.mode)
@@ -415,6 +446,12 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 			return Outcome{Kind: p.kind}, ErrNotConfirmed
 		}
 		return Outcome{Kind: p.kind, Handoff: &a}, nil
+	case operatoraction.HeldOverride, operatoraction.HeldDecide:
+		a, err := m.cfg.Ops.HeldDecide(ctx, token, opsclient.HeldRequest{Ref: held.Ref, Version: held.Version, Decision: held.Decision, Reason: held.Reason, Observed: held.Observed})
+		if err != nil {
+			return Outcome{Kind: p.kind}, ErrNotConfirmed
+		}
+		return Outcome{Kind: p.kind, Held: &a}, nil
 	case operatoraction.ApprovalAnswer:
 		a, err := m.cfg.Core.Answer(ctx, session, approval, p.requestID, p.response)
 		if err != nil {

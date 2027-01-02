@@ -9,8 +9,8 @@ test("a sign-in that comes back after the action expired is refused and nothing 
   const banner = page.getByRole("banner");
   // the provider answers slowly: the browser reaches its authorisation address after the action's life is over
   await page.route("**/authorize**", async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue(); });
-  await banner.getByRole("button", { name: "Stop Noema" }).click();
-  await banner.getByRole("button", { name: "Yes, stop Noema" }).click();
+  await banner.getByRole("button", { name: "Stop Decurrent" }).click();
+  await banner.getByRole("button", { name: "Yes, stop Decurrent" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText("That sign-in was not accepted. Nothing was changed.", { timeout: 15000 });
   await expect(banner.getByText("Emergency stop: off")).toBeVisible();
 });

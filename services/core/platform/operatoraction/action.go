@@ -36,6 +36,10 @@ const (
 	HandoffOpen Kind = "handoff.open"
 	// ApprovalAnswer is an approver's answer to one confirmation request, bound to the exact packet shown (UI-08 slice 4). The ops process accepts no such kind: it is the core's confirmation route that receives the answer.
 	ApprovalAnswer Kind = "approval.answer"
+	// HeldOverride and HeldDecide are the operator's decision on one held action (UI-08, O9 of docs#485): an override has its own permission, and a refusal, a re-check and a recorded outcome share the
+	// other. The kind's name is the permission (A2022) and the `action` member of the hash, as trust/operator.HeldActionHash has it. The ops process accepts the token for exactly one decision.
+	HeldOverride Kind = "held.override"
+	HeldDecide   Kind = "held.decide"
 )
 
 const maxSafeInt = 9007199254740991
@@ -50,6 +54,8 @@ var (
 	segmentRe    = regexp.MustCompile(`\A([a-z][a-z0-9_]{0,31})?\z`)
 	writeModes   = map[string]bool{"OFF": true, "SHADOW": true, "ASSISTED": true, "GOVERNED": true}
 	timeRe       = regexp.MustCompile(`\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z\z`)
+	heldRefRe    = regexp.MustCompile(`\Ainv_[0-9A-Za-z]{2,32}\z`)
+	heldVerRe    = regexp.MustCompile(`\Ah[a-z]{64}\z`)
 	principalKey = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)
 )
 
@@ -88,6 +94,16 @@ func ApprovalAnswerParams(requestID, response, packetHash string) map[string]any
 	return map[string]any{"request_id": requestID, "response": response, "packet_hash": packetHash}
 }
 
+// HeldDecisionParams are the parameters of one decision on a held action: the action (`inv_`), the version of the hold the person was shown, the decision (OVERRIDE, REFUSE, RECHECK or RECORD_OUTCOME), the
+// hash of the person's own words (the words themselves are in no hash and in no token) and, for a recorded outcome only, what they say they saw. An empty `observed` is absent. The tenant is the action's own.
+func HeldDecisionParams(ref, version, decision, reasonHash, observed string) map[string]any {
+	p := map[string]any{"action_ref": ref, "hold_version": version, "decision": decision, "reason_hash": reasonHash}
+	if observed != "" {
+		p["observed"] = observed
+	}
+	return p
+}
+
 // NewOneTimeID reads 128 bits from r and returns the one-time ID: `ota_` and 22 base64url characters. A short read is an error and gives no ID.
 func NewOneTimeID(r io.Reader) (string, error) {
 	b := make([]byte, 16)
@@ -115,6 +131,8 @@ func New(kind Kind, tenantID, oneTimeID string, params map[string]any) (Action, 
 		err = checkHandoff(params)
 	case ApprovalAnswer:
 		err = checkApproval(params)
+	case HeldOverride, HeldDecide:
+		err = checkHeld(kind, params)
 	default:
 		err = errors.New("operatoraction: the kind is not one of this form")
 	}
@@ -202,6 +220,35 @@ func checkApproval(p map[string]any) error {
 	hash, ok3 := str(p, "packet_hash")
 	if !ok1 || !ok2 || !ok3 || !requestRe.MatchString(id) || (resp != "ACCEPT" && resp != "DECLINE") || !packetHashRe.MatchString(hash) {
 		return errors.New("operatoraction: a parameter of the answer is not of its type or shape")
+	}
+	return nil
+}
+
+func checkHeld(kind Kind, p map[string]any) error {
+	if err := exact(p, []string{"action_ref", "hold_version", "decision", "reason_hash"}, "observed"); err != nil {
+		return err
+	}
+	ref, ok1 := str(p, "action_ref")
+	ver, ok2 := str(p, "hold_version")
+	dec, ok3 := str(p, "decision")
+	hash, ok4 := str(p, "reason_hash")
+	if !ok1 || !ok2 || !ok3 || !ok4 || !heldRefRe.MatchString(ref) || !heldVerRe.MatchString(ver) || !packetHashRe.MatchString(hash) {
+		return errors.New("operatoraction: a parameter of the decision is not of its type or shape")
+	}
+	switch {
+	case kind == HeldOverride && dec == "OVERRIDE":
+	case kind == HeldDecide && (dec == "REFUSE" || dec == "RECHECK" || dec == "RECORD_OUTCOME"):
+	default:
+		return errors.New("operatoraction: the decision is not one of this kind's")
+	}
+	_, present := p["observed"]
+	if present != (dec == "RECORD_OUTCOME") {
+		return errors.New("operatoraction: an attestation is for a recorded outcome only, and a recorded outcome has one")
+	}
+	if present {
+		if o, ok := str(p, "observed"); !ok || (o != "HAPPENED" && o != "DID_NOT_HAPPEN") {
+			return errors.New("operatoraction: the attestation is HAPPENED or DID_NOT_HAPPEN")
+		}
 	}
 	return nil
 }

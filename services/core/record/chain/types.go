@@ -77,7 +77,8 @@ var (
 		"TRIPWIRE_FIRED",             // minor 4.9 (A1768): a tripwire firing, written by Execution
 		"TRUST_REFUSED",              // minor 4.11 (A205), its payload last changed at 4.14 (A2285): a Trust refusal, written by Trust beside DECISION_MADE
 		"HANDOFF_OPENED",             // minor 4.13 (A1891): an operator opened a console-only handoff
-		"POLICY_NO_RULE_MATCHED")...) // minor 4.14 (A2303): a policy version was evaluated and no rule of it matched
+		"POLICY_NO_RULE_MATCHED",     // minor 4.14 (A2303): a policy version was evaluated and no rule of it matched
+		"HOLD_DECISION_RECORDED")...) // minor 4.19 (O9): an operator's one decision on a held action
 	// eventTypesV6 are the Record event types of contracts/schemas/record-event.v6.json (BEN-39 P1d): the v4 set (which v5 carries unchanged) and the three
 	// Mode 2 types. A test (v6_test.go) requires this set to equal the schema's enum.
 	eventTypesV6 = setOf(append(sorted(eventTypesV4), "PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED")...)

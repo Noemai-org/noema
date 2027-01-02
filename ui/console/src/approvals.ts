@@ -33,7 +33,7 @@ const WORDS: Record<ApprovalState, string> = {
   AWAITING_DECISION: "Waiting for your decision",
   DECLINED: "Declined",
   EXPIRED: "Expired before anyone answered",
-  APPROVED_CHECKING_AGAIN: "Approved: Noema is checking again",
+  APPROVED_CHECKING_AGAIN: "Approved: Decurrent is checking again",
   APPROVED_SENT: "Approved: sent, waiting for the result check",
   APPROVED_VERIFIED: "Approved: done and verified",
   APPROVED_REFUSED_CHANGED: "Approved, then refused: something changed",
