@@ -5,7 +5,7 @@ run tightens it). The workflow still takes it as a required input with no defaul
 """
 from pathlib import Path
 
-MAX_BODY_BYTES = 1048576  # A2400, SYNTHETIC
+MAX_BODY_BYTES = 1048576  # A2400, SYNTHETIC; committed in docs/decisions/DEC-2026-12-29-founder-approvals-a2399-a2406.md
 
 
 def largest_body(suite: Path) -> tuple[int, Path]:

@@ -1,0 +1,7 @@
+{
+  "no_fence_automatic_retry.json": "const",
+  "grant_expiry_not_checked.json": "const",
+  "two_records.json": "maxItems",
+  "no_send_by.json": "required",
+  "permission_not_rechecked.json": "const"
+}

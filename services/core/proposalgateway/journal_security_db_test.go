@@ -139,7 +139,14 @@ func stolenTokenEvents(t *testing.T, w dbWorld) (attacker, agent []SecurityEvent
 		return e
 	}
 	attacker = []SecurityEvent{
-		capture(func(g *world) Inbound { in := g.good(); in.Header.Del(proposalsig.Header); return in }),
+		// no signature: a proposal carries the RFC 9421 profile's (release 2)
+		capture(func(g *world) Inbound {
+			in := g.good()
+			in.Header.Del(proposalsig.Header)
+			in.Header.Del(proposalsig.SignatureHeader)
+			in.Header.Del(proposalsig.SignatureInputHeader)
+			return in
+		}),
 		capture(func(g *world) Inbound { return g.signed(g.other, "agk_SYNTH01", http.MethodPost, tPath, []byte(tBody)) }),
 		capture(func(g *world) Inbound { return g.signed(g.other, "agk_SYNTH02", http.MethodPost, tPath, []byte(tBody)) }),
 		capture(func(g *world) Inbound {
