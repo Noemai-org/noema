@@ -117,8 +117,8 @@ func (s *Store) Clear(ctx context.Context, accountID string) error {
 
 // Put stores a session. Only the token's hash is stored.
 func (s *Store) Put(ctx context.Context, r accounts.SessionRecord) error {
-	if _, err := s.db.Exec(ctx, `SELECT accounts_session_put($1, $2, $3, $4, $5, $6, $7, $8)`,
-		r.ID, r.AccountID, strs(r.Roles), string(r.Origin), r.AuthTime, r.ExpiresAt, r.SecondFactor, r.TokenHash); err != nil {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_session_put($1, $2, $3, $4, $5, $6, $7)`,
+		r.ID, r.AccountID, string(r.Origin), r.AuthTime, r.ExpiresAt, r.SecondFactor, r.TokenHash); err != nil {
 		return fmt.Errorf("pgstore: session: %w", err)
 	}
 	return nil

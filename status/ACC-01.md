@@ -112,3 +112,9 @@ Every value below is a proposal with no external source. `values()` in `doubles_
 - Exact next step: the Steward records `accounts.ed25519.N` (OD-P-368); the Founder picks the key service (the signer) and the mail tool (OD-P-364, OD-P-365); the wiring then needs only `AccountsSeams` filled in `liveDeps`. Renumber `0240` at merge.
 - Files to read first: `cmd/core/compose_accounts.go`, `accounts/README.md`, `accounts/pgstore/README.md`, `accounts/httpapi/README.md`.
 - Do not touch: `services/core/trust/`, `console-session.v1.json`.
+
+## Session 2027-01-02 · WEB · SR findings on [noema#2093](https://github.com/Noemai-org/noema/pull/2093) (NOT READY)
+- `init.sh` revokes schema `public` from PUBLIC, so `accounts_rw` could not reach its functions. Migration 0240 now has `GRANT USAGE ON SCHEMA public TO accounts_rw` (the login still holds no table privilege). Test first (red, commit `red: accounts_rw under the schema public revoke…`): `TestAccountsRWWorksWhereSchemaPublicIsRevokedFromPublic` revokes the schema from PUBLIC and fails without the grant ("function accounts_create(...) does not exist"), passes with it.
+- `accounts_session_put` no longer takes roles from the caller: it stores the account's own roles (`TestASessionStoresTheAccountsOwnRolesNotTheCallers`, red then green). The parameter is gone from the function, the grants and `pgstore.Put`.
+- `adapters/outcome_e2e/pitr_test.go`: `accounts_rw` added to `pitrRoles` (the migration now grants to it); the pitr test passes. `deploy/compose/postgres/test_init_publisher.sh` and `deploy/compose/README.md` now name the `accounts_rw_password` secret.
+- Passing locally: `go vet`, `gofmt`, `go test -race ./accounts/...`, the tenant guards on PostgreSQL 16, the pitr test, `tools/lint/run.py`. Not run here: `test_init.sh` and `test_init_publisher.sh` (no `pgsodium`), gitleaks.

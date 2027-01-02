@@ -126,10 +126,11 @@ RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
   DELETE FROM public.account_failure WHERE account_id = p_account_id
 $$;
 
-CREATE FUNCTION accounts_session_put(p_session_id text, p_account_id text, p_roles text[], p_origin text, p_auth_time timestamptz, p_expires_at timestamptz, p_second_factor boolean, p_token_hash text)
+CREATE FUNCTION accounts_session_put(p_session_id text, p_account_id text, p_origin text, p_auth_time timestamptz, p_expires_at timestamptz, p_second_factor boolean, p_token_hash text)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  -- The roles are the account's own, read here: a caller cannot widen a session by passing others (INV-12).
   INSERT INTO public.account_session (session_id, tenant_id, account_id, roles, origin, auth_time, expires_at, second_factor, token_hash)
-  SELECT p_session_id, tenant_id, account_id, p_roles, p_origin, p_auth_time, p_expires_at, p_second_factor, p_token_hash FROM public.account WHERE account_id = p_account_id
+  SELECT p_session_id, tenant_id, account_id, roles, p_origin, p_auth_time, p_expires_at, p_second_factor, p_token_hash FROM public.account WHERE account_id = p_account_id
 $$;
 
 CREATE FUNCTION accounts_session_by_token(p_token_hash text)
@@ -192,11 +193,13 @@ $$;
 
 REVOKE ALL ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_create(text, text, text, text, text[], boolean), accounts_replace_password(text, text),
   accounts_failure_record(text, timestamptz), accounts_failure_count_since(text, timestamptz), accounts_failure_clear(text),
-  accounts_session_put(text, text, text[], text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
+  accounts_session_put(text, text, text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
   accounts_invite_put(text, text, text, text[], timestamptz), accounts_invite_take(text),
   accounts_proof_spend(text, text, timestamptz), accounts_reset_put(text, text, timestamptz), accounts_reset_take(text) FROM PUBLIC;
+-- deploy/compose/postgres/init.sh revokes schema public from PUBLIC, so the login is let into the schema here, for the functions and for nothing else: it holds no privilege on any table.
+GRANT USAGE ON SCHEMA public TO accounts_rw;
 GRANT EXECUTE ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_create(text, text, text, text, text[], boolean), accounts_replace_password(text, text),
   accounts_failure_record(text, timestamptz), accounts_failure_count_since(text, timestamptz), accounts_failure_clear(text),
-  accounts_session_put(text, text, text[], text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
+  accounts_session_put(text, text, text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
   accounts_invite_put(text, text, text, text[], timestamptz), accounts_invite_take(text),
   accounts_proof_spend(text, text, timestamptz), accounts_reset_put(text, text, timestamptz), accounts_reset_take(text) TO accounts_rw;
