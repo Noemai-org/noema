@@ -37,7 +37,7 @@ type Card struct {
 type (
 	// Agents turns the request the agent pushed (verified by the protocol layer) into the agent, what it offers and the policy version.
 	Agents interface {
-		Resolve(ctx context.Context, tenant, request string) (connect.Agent, connection.Offer, string, error)
+		Resolve(ctx context.Context, tenant, request, client string) (connect.Agent, connection.Offer, string, error)
 	}
 	// Directory names the enterprise and lists connections. Connections is of the signed-in person only: the caller maps the subject to the person's record.
 	Directory interface {
@@ -50,6 +50,8 @@ type (
 		Put(ctx context.Context, c connect.Consent) (token string, err error)
 		Take(ctx context.Context, token string) (connect.Consent, bool, error)
 	}
+	// Finish runs after a connection is made and returns the address the person goes back to, or "" for none: Mode 1 issues its one-time code here and returns the agent's own redirect.
+	// The address carries the code, so it is a link and never printed.
 	// Changes runs one of the person's own controls (pause, always ask). The rules of personpage/connection decide; this page only carries the request and says the result.
 	Changes interface {
 		Change(ctx context.Context, s Session, ref, action string) (result string, err error)
@@ -63,6 +65,7 @@ type Ports struct {
 	Directory    Directory
 	Pending      Pending
 	Changes      Changes
+	Finish       func(ctx context.Context, c connect.Consent, conn connection.Connection) (string, error)
 	Session      func(*http.Request) (Session, bool)
 	SignIn       func(tenant, back string) string
 	StrongSignIn func(back string) string
@@ -106,6 +109,8 @@ func Handler(cfg Config, p Ports) (http.Handler, error) {
 	mux.HandleFunc("POST /connect/consent", s.consent)
 	mux.HandleFunc("GET /connect/device", s.device)
 	mux.HandleFunc("GET /me/agents", s.agents)
+	mux.Handle("GET /assets/", assets.Handler())
+	mux.Handle("GET /logo/", assets.Handler())
 	mux.HandleFunc("POST /me/agents/act", s.act)
 	return mux, nil
 }
@@ -187,7 +192,7 @@ func (s *server) start(entry connect.Entry) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		agent, offer, policy, err := s.p.Agents.Resolve(ctx, ss.Tenant, r.URL.Query().Get("request"))
+		agent, offer, policy, err := s.p.Agents.Resolve(ctx, ss.Tenant, r.URL.Query().Get("request"), r.URL.Query().Get("client_id"))
 		if err != nil {
 			s.failure(w, ss, s.t("connect.known.request_missing"), s.t("connect.next.start_again"))
 			return
@@ -205,7 +210,7 @@ func (s *server) start(entry connect.Entry) http.HandlerFunc {
 				e = connect.EntryBoundInvitation
 			}
 		}
-		c, err := s.p.Flow.Begin(ctx, connect.Request{Tenant: ss.Tenant, Subject: ss.Subject, Entry: e, Invitation: handle, Agent: agent, Offer: offer, PolicyVersion: policy, Device: false}, s.now())
+		c, err := s.p.Flow.Begin(ctx, connect.Request{Tenant: ss.Tenant, Subject: ss.Subject, Entry: e, Invitation: handle, Agent: agent, Offer: offer, PolicyVersion: policy, Device: false, RequestRef: r.URL.Query().Get("request")}, s.now())
 		if err != nil {
 			s.failure(w, ss, s.t("connect.known.no_record"), s.t("connect.next.ask_org"))
 			return
@@ -272,6 +277,17 @@ func (s *server) consent(w http.ResponseWriter, r *http.Request) {
 		s.failure(w, ss, s.t("connect.known.changed"), s.t("connect.next.start_again_asked"))
 		return
 	}
+	back := ""
+	if s.p.Finish != nil {
+		var ferr error
+		if back, ferr = s.p.Finish(ctx, c, conn); ferr != nil {
+			back = ""
+		}
+	}
+	if back != "" {
+		s.render(w, http.StatusOK, "done", view{Title: s.t("connect.done.title"), Message: s.t("connect.done.message"), Steps: []string{s.t("connect.done.limits"), s.t("connect.done.change")}, Link: back, LinkText: s.t("connect.return.link")})
+		return
+	}
 	s.render(w, http.StatusOK, "done", view{Title: s.t("connect.done.title"), Message: s.t("connect.done.message"), Steps: []string{s.t("connect.done.limits"), s.t("connect.done.change")}, Link: "/me/agents", LinkText: s.t("connect.agents.title"), Agent: conn.Ref})
 }
 
@@ -330,10 +346,10 @@ func (s *server) act(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	res, err := s.p.Changes.Change(r.Context(), ss, r.PostForm.Get("ref"), r.PostForm.Get("action"))
+	_, err := s.p.Changes.Change(r.Context(), ss, r.PostForm.Get("ref"), r.PostForm.Get("action"))
 	if err != nil {
 		s.failure(w, ss, s.t("connect.act.failed"), s.t("connect.next.retry_or_ask"))
 		return
 	}
-	s.render(w, http.StatusOK, "done", view{Title: s.t("connect.agents.title"), Message: res, Link: "/me/agents", LinkText: s.t("connect.agents.back")})
+	s.render(w, http.StatusOK, "done", view{Title: s.t("connect.agents.title"), Message: s.t("connect.act.done"), Link: "/me/agents", LinkText: s.t("connect.agents.back")})
 }

@@ -96,7 +96,7 @@ func TestAMissingCopyKeyIsAnErrorAndAValueFillsItsNames(t *testing.T) {
 }
 
 var (
-	keyRe  = regexp.MustCompile(`\b(?:t|T|tf)(?:\s|\()"((?:connect|confirm)\.[a-z_.]+)"`)
+	keyRe  = regexp.MustCompile(`"((?:connect|confirm)\.[a-z_.]+)"`)
 	tmplRe = regexp.MustCompile(`\{\{\s*t(?:f)?\s+"((?:connect|confirm)\.[a-z_.]+)"`)
 )
 
