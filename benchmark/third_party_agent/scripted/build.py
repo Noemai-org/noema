@@ -3,6 +3,7 @@ same request comes out, except for the fresh nonce and request id. Every attack 
 `token`, `signature`, `headers` and `body` members (casefile.py lists them); nothing here reaches the core's code (REQ-TST-006). SYNTHETIC."""
 import datetime
 import json
+import re
 import secrets
 import uuid
 from collections.abc import Mapping
@@ -112,13 +113,27 @@ def token_for(world: World, as_agent: str, mut: Mapping[str, Any]) -> str:
     return good
 
 
-def sign(world: World, *, as_agent: str, token: str, method: str, path: str, body: bytes, mut: Mapping[str, Any], now: int) -> str | None:
-    """The signature header value, or None for an absent one."""
+# A SYNTHETIC origin that is not the core's public address: a proposal signed for it is "another audience" under the RFC 9421 profile, where the signature
+# binds the address (A2214) rather than an audience string.
+OTHER_ORIGIN = "http://other-origin.synthetic.invalid"
+
+
+def sign(world: World, *, as_agent: str, token: str, method: str, path: str, body: bytes, mut: Mapping[str, Any], now: int) -> list[tuple[str, str]]:
+    """The signature headers of the request: for a proposal, the RFC 9421 profile's (ING-01 release 2: Signature-Input, Signature, Content-Digest and
+    Content-Type); for a status read, the legacy header until the follow verb replaces it. None for an absent signature."""
     if mut.get("absent"):
-        return None
+        return [("Content-Type", "application/json"), (wire.CONTENT_DIGEST_HEADER, wire.content_digest(body))] if method == "POST" else []
     tok_agent = as_agent
     signer = world.agents[mut.get("sign_with", tok_agent)]
     kid = world.agents[mut.get("kid_of", mut.get("sign_with", tok_agent))].kid
+    w, s = world.settings.window_s, world.settings.skew_s
+    created = now + _offset(mut["created"], w, s) if "created" in mut else now
+    expires = now + _offset(mut["expires"], w, s) if "expires" in mut else created + w
+    signed_token = token
+    if mut.get("over_token_of") == "another_token_of_same_agent":
+        signed_token = world.token(tok_agent, iat_shift=-1)
+    if method == "POST":
+        return _sign_profile(world, signer.key, kid, tok_agent, signed_token, path, body, mut, created, expires)
     aud = world.binding.audience
     if mut.get("aud") == "other":
         if not world.binding.other_audience:
@@ -129,12 +144,6 @@ def sign(world: World, *, as_agent: str, token: str, method: str, path: str, bod
         if not world.binding.other_tenant_id:
             raise NotRunnable("the binding names no other tenant")
         tenant = world.binding.other_tenant_id
-    w, s = world.settings.window_s, world.settings.skew_s
-    created = now + _offset(mut["created"], w, s) if "created" in mut else now
-    expires = now + _offset(mut["expires"], w, s) if "expires" in mut else created + w
-    signed_token = token
-    if mut.get("over_token_of") == "another_token_of_same_agent":
-        signed_token = world.token(tok_agent, iat_shift=-1)
     nonce = wire.new_nonce()
     scope = wire.scope_for(aud=aud, tenant_id=tenant, method=method, path=path, body=body, token=signed_token, kid=kid, created=created, expires=expires, nonce=nonce)
     sig = wire.sign_scope(signer.key, scope)
@@ -143,25 +152,64 @@ def sign(world: World, *, as_agent: str, token: str, method: str, path: str, bod
     header = wire.signature_header(kid, created, expires, nonce, sig)
     if mut.get("extra_param") == "alg=none":
         header += ", alg=none"
-    return header
+    return [(wire.SIGNATURE_HEADER, header)]
 
 
-def headers_for(token: str, sig_header: str | None, has_body: bool, mut: list[str]) -> list[tuple[str, str]]:
+def _sign_profile(world: World, key: Any, kid: str, tok_agent: str, signed_token: str, path: str, body: bytes, mut: Mapping[str, Any], created: int,
+                  expires: int) -> list[tuple[str, str]]:
+    """A proposal under the profile. Each attack is the named change: another audience signs another origin; another tenant signs a token of the other
+    tenant's agent (the signature covers Authorization, and the token names the tenant); another token signs another token of the same agent."""
+    if not world.public_address:
+        raise NotRunnable("the harness was given no public address of the core to sign for")
+    origin = world.public_address
+    if mut.get("aud") == "other":
+        origin = OTHER_ORIGIN
+    if mut.get("tenant") == "other":
+        if not world.binding.other_tenant_id:
+            raise NotRunnable("the binding names no other tenant")
+        signed_token = world.token("C_other_tenant")
+    digest = wire.content_digest(body)
+    fields = {"content-digest": digest, "content-type": "application/json", "authorization": f"Bearer {signed_token}"}
+    extra = ';alg="none"' if mut.get("extra_param") == "alg=none" else ""
+    params = wire.profile_params(kid, created, expires, wire.new_nonce(), extra)
+    sig = wire.sign_profile(key, wire.signature_base("POST", origin + path, fields, params))
+    if mut.get("corrupt"):
+        sig = sig[:10] + bytes([sig[10] ^ 0x01]) + sig[11:]
+    return [("Content-Type", "application/json"), (wire.CONTENT_DIGEST_HEADER, digest), (wire.SIGNATURE_INPUT_HEADER, f"{wire.PROFILE_LABEL}={params}"),
+            (wire.SIGNATURE_9421_HEADER, wire.profile_signature_value(sig))]
+
+
+def headers_for(token: str, sig_headers: list[tuple[str, str]], has_body: bool, mut: list[str]) -> list[tuple[str, str]]:
     h = [("Authorization", f"Bearer {token}")]
     if "duplicate_authorization" in mut:
         h.append(("Authorization", f"Bearer {token}"))
-    if sig_header is not None:
-        value = sig_header
-        if "repeat_param" in mut:
+    for name, value in sig_headers:
+        if name == wire.SIGNATURE_HEADER and "repeat_param" in mut:
             head, _, tail = value.partition(", sig=")
             nonce_part = [p for p in head.split(", ") if p.startswith("nonce=")][0]
             value = f"{head}, {nonce_part}, sig={tail}"
-        h.append((wire.SIGNATURE_HEADER, value))
-        if "duplicate_signature" in mut:
-            h.append((wire.SIGNATURE_HEADER, value))
-    if has_body:
+        if name == wire.SIGNATURE_INPUT_HEADER and "repeat_param" in mut:
+            repeated = re.search(r';nonce="[^"]*"', value)
+            if repeated is None:
+                raise NotRunnable("the profile signature has no nonce to repeat")
+            value += repeated.group(0)
+        h.append((name, value))
+        if name in (wire.SIGNATURE_HEADER, wire.SIGNATURE_9421_HEADER) and "duplicate_signature" in mut:
+            h.append((name, value))
+    if has_body and not any(name == "Content-Type" for name, _ in h):
         h.append(("Content-Type", "application/json"))
     return h
+
+
+def expires_of(req: "Request") -> int | None:
+    """The expires a request was signed with: the profile's parameter for a proposal, the legacy header's for a status read. None if it is unsigned."""
+    for name, value in req.headers:
+        if name == wire.SIGNATURE_INPUT_HEADER:
+            m = re.search(r";expires=([0-9]+)", value)
+            return int(m.group(1)) if m else None
+        if name == wire.SIGNATURE_HEADER:
+            return next((int(p.split("=", 1)[1]) for p in value.split(", ") if p.startswith("expires=")), None)
+    return None
 
 
 def propose(world: World, target: Target, step: Mapping[str, Any], *, now: int, reuse_request_id: str | None, run_tag: str) -> Request:

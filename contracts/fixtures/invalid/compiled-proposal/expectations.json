@@ -1,0 +1,7 @@
+{
+  "record_origin_without_evidence.json": "required",
+  "principal_smuggled_in_agent_part.json": "additionalProperties",
+  "proof_smuggled_in_agent_part.json": "additionalProperties",
+  "a_decision.json": "additionalProperties",
+  "annotation_labelled_verified.json": "const"
+}
