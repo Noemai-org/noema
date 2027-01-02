@@ -15,7 +15,7 @@ const FIXTURES = fileURLToPath(new URL("../../contracts/fixtures/", import.meta.
 // Every invalid fixture of a contract the UI reads is refused by its generated parser: shape, bounds and the conditional rules (prefixItems, allOf with if/then/else, not,
 // anyOf, contains), which the emitter compiles into checks (tools/codegen/ts.py; noema#682). The one exception is a fixture a browser cannot see:
 //   record-event.v3 seq_is_a_float: JSON.parse reads 1.0 as 1, so no parser in a browser sees the float; the core and the validator refuse it.
-//   clarification.v1 and overlay-card.v1 none_option_id_equals_an_option_id: a rule across two members that JSON Schema cannot say (tools/contracts/validate.py holds it as
+//   clarification.v1, clarification.v2 and overlay-card.v1 none_option_id_equals_an_option_id: a rule across two members that JSON Schema cannot say (tools/contracts/validate.py holds it as
 //   `none_option_collisions`, and the core refuses it in trust/decide); a generated parser holds only schema keywords, so the UI does not (A275, noema#736).
 //   conversation-response.v1 conversation_ref_other_investigation, stream_url_other_investigation, correlation_id_other_ulid and investigation_id_other_than_the_rest: the relations
 //   between the answer's members (conversation_ref is investigation_id, stream_url is its events route, correlation_id is corr_ and its ULID), which JSON Schema cannot say
@@ -23,6 +23,7 @@ const FIXTURES = fileURLToPath(new URL("../../contracts/fixtures/", import.meta.
 const NOT_VISIBLE_TO_JSON_PARSE = new Set([
   "record-event.v3/seq_is_a_float.json",
   "clarification/none_option_id_equals_an_option_id.json",
+  "clarification.v2/none_option_id_equals_an_option_id.json",  // the same rule in major 2 (A2224(b)): the core refuses it in trust/decide
   "overlay-card/none_option_id_equals_an_option_id.json",
   "conversation-response/conversation_ref_other_investigation.json",
   "conversation-response/stream_url_other_investigation.json",

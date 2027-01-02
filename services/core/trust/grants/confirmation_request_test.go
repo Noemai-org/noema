@@ -6,6 +6,7 @@ package grants_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -31,7 +32,7 @@ func confirmationRequest() contracts.ConfirmationRequestV1 {
 func signedConfirmationRequest(t *testing.T, s grants.Signer) contracts.ConfirmationRequestV1 {
 	t.Helper()
 	r := confirmationRequest()
-	sig, err := grants.SignConfirmationRequest(s, r)
+	sig, err := grants.SignConfirmationRequest(context.Background(), s, r)
 	if err != nil {
 		t.Fatalf("sign: %v", err)
 	}
@@ -91,25 +92,25 @@ func TestOnlyTrustsEd25519SignerSignsAConfirmationRequest(t *testing.T) {
 		"execution":        sigtest.NewRing(t, "exe", "core-execution.ed25519.1"),
 		"nil":              nil,
 	} {
-		if _, err := grants.SignConfirmationRequest(s, confirmationRequest()); err == nil {
+		if _, err := grants.SignConfirmationRequest(context.Background(), s, confirmationRequest()); err == nil {
 			t.Errorf("%s signed a confirmation request", name)
 		}
 	}
-	if _, err := grants.SignConfirmationRequest(hmacNamed{}, confirmationRequest()); err == nil {
+	if _, err := grants.SignConfirmationRequest(context.Background(), hmacNamed{}, confirmationRequest()); err == nil {
 		t.Error("a signer that names HMAC signed a confirmation request")
 	}
 }
 
 type hmacNamed struct{}
 
-func (hmacNamed) KeyID() string               { return "trust.ed25519.1" }
-func (hmacNamed) Algorithm() string           { return "hmac-sha256" }
-func (hmacNamed) Sign([]byte) (string, error) { return "00", nil }
+func (hmacNamed) KeyID() string                                { return "trust.ed25519.1" }
+func (hmacNamed) Algorithm() string                            { return "hmac-sha256" }
+func (hmacNamed) Sign(context.Context, []byte) (string, error) { return "00", nil }
 
 // INV-03 (fail closed): a signer that fails gives no signature, so no request is created signed.
 func TestASignerThatFailsSignsNoConfirmationRequest(t *testing.T) {
 	s := ringSigner{Ring: edRing(t), err: errors.New("the key service is down")}
-	if _, err := grants.SignConfirmationRequest(s, confirmationRequest()); err == nil {
+	if _, err := grants.SignConfirmationRequest(context.Background(), s, confirmationRequest()); err == nil {
 		t.Fatal("a failing signer signed")
 	}
 }
@@ -125,7 +126,7 @@ func TestAnotherKindsSignatureIsNotAConfirmationRequestsSignature(t *testing.T) 
 		"decision record label": crypto.SigningMessage(crypto.DecisionRecordLabelV2, mustCanon(t, body)),
 		"bare":                  mustCanon(t, body),
 	} {
-		sig, err := r.Sign(msg)
+		sig, err := r.Sign(context.Background(), msg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +173,7 @@ func TestAConfirmationRequestSurvivesTheRotationOverlapAndNotTheRetirement(t *te
 	r := edRing(t)
 	crNew := signedConfirmationRequest(t, r)
 	crOld := confirmationRequest()
-	sig, err := grants.SignConfirmationRequest(roleKey{r: r, id: "trust.ed25519.1"}, crOld)
+	sig, err := grants.SignConfirmationRequest(context.Background(), roleKey{r: r, id: "trust.ed25519.1"}, crOld)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,9 +199,9 @@ type roleKey struct {
 	id string
 }
 
-func (k roleKey) KeyID() string                 { return k.id }
-func (k roleKey) Algorithm() string             { return "ed25519" }
-func (k roleKey) Sign(m []byte) (string, error) { return k.r.SignWith(k.id, m) }
+func (k roleKey) KeyID() string                                      { return k.id }
+func (k roleKey) Algorithm() string                                  { return "ed25519" }
+func (k roleKey) Sign(ctx context.Context, m []byte) (string, error) { return k.r.SignWith(k.id, m) }
 
 func mustCanon(t *testing.T, raw []byte) []byte {
 	t.Helper()

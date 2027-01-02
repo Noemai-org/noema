@@ -19,9 +19,9 @@ import (
 // after its answer has been decided (review of noema#107).
 const rollbackTimeout = 5 * time.Second
 
-// SchemaVersion is the version of the reconstruction envelope, as in the contract's approved fixtures
-// (contracts/fixtures/valid/reconstruction.v3/); the events inside carry record-event "3.0".
-const SchemaVersion = "1.0"
+// SchemaVersion is the version of the reconstruction body: reconstruction.v5, whose schema_version is major 5 (A1681), so a body says which reconstruction major it is. The events
+// inside carry their own record-event majors (3, 4 or 6, as the chain wrote them).
+const SchemaVersion = "5.0"
 
 // Errors Build returns. The handler maps each to one code of contracts/schemas/errors.v2.json.
 var (
@@ -162,6 +162,11 @@ func assemble(tenantID, correlationID string, span []chain.Row, docs map[string]
 		}
 		full["hash"] = r.Hash
 		contractEvents = append(contractEvents, full)
+		if r.EventType == evPolicyEvaluated {
+			// reconstruction.v5 names no POLICY_EVALUATED timeline or payload entry: its payload holds core reason codes the client must never reach (REQ-UI-001, INV-02, the Founder's
+			// ruling of 27 Dec 2026, option (b)). The event stays in events, which is the chain's own record of it; the UI-facing view of it is a named follow-up (A2354).
+			continue
+		}
 		timeline = append(timeline, map[string]any{"record_event_id": r.EventID, "at": at, "event_type": r.EventType, "text": timelineText(ev)})
 		if opts.Payloads {
 			if entry, ok := payloadEntry(r, rawPayload, &res); ok {

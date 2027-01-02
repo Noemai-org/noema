@@ -5,6 +5,7 @@ package grants_test
 // grant carries the Signer's key ID, and a Signer that fails issues nothing.
 
 import (
+	"context"
 	"errors"
 	"math/rand"
 	"testing"
@@ -23,11 +24,11 @@ type ringSigner struct {
 	err error
 }
 
-func (r ringSigner) Sign(msg []byte) (string, error) {
+func (r ringSigner) Sign(ctx context.Context, msg []byte) (string, error) {
 	if r.err != nil {
 		return "", r.err
 	}
-	return r.Ring.Sign(msg)
+	return r.Ring.Sign(context.Background(), msg)
 }
 
 func newIssuer(t *testing.T, s grants.Signer) (*grants.Issuer, error) {
@@ -41,7 +42,7 @@ func TestTheIssuerSignsThroughASigner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, err := i.Issue(decision(t, decide.Allow), step())
+	g, err := i.Issue(context.Background(), decision(t, decide.Allow), step())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +64,7 @@ func TestASignerThatFailsIssuesNoGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g, err := i.Issue(decision(t, decide.Allow), step()); err == nil || !errors.Is(err, boom) {
+	if g, err := i.Issue(context.Background(), decision(t, decide.Allow), step()); err == nil || !errors.Is(err, boom) {
 		t.Fatalf("got %+v, %v; want the signer's error and no grant", g, err)
 	}
 }

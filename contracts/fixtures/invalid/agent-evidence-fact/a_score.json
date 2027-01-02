@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "facts": {
+    "token_genuine": {
+      "status": "ESTABLISHED",
+      "if_missing": "REFUSE",
+      "principal_yes_repairs": "NEVER",
+      "source": "idi_SYNTHETIC01"
+    },
+    "deployment_and_permission_active": {
+      "status": "ESTABLISHED",
+      "if_missing": "REFUSE",
+      "principal_yes_repairs": "NEVER"
+    },
+    "principal_established": {
+      "status": "ESTABLISHED",
+      "if_missing": "REFUSE",
+      "principal_yes_repairs": "NEVER",
+      "source": "idi_SYNTHETIC01"
+    },
+    "sign_in_strong_and_recent": {
+      "status": "MISSING",
+      "if_missing": "ASK_NEW_SIGN_IN",
+      "principal_yes_repairs": "NEVER"
+    },
+    "body_protected": {
+      "status": "ESTABLISHED",
+      "if_missing": "ASK_BODY_PROTECTION",
+      "principal_yes_repairs": "NEVER"
+    },
+    "token_bound_to_key": {
+      "status": "MISSING",
+      "if_missing": "ASK_PRINCIPAL",
+      "principal_yes_repairs": "FOR_EXACT_ACTION_WHERE_ALLOWED"
+    },
+    "score": 0.9
+  }
+}

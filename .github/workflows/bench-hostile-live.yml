@@ -1,0 +1,282 @@
+# The live hostile run (R44, A2294, A2298; REQ-TST-004, REQ-AGT-004; INV-22): the eight hostile-agent cases (and, with `cases_dir`, the suite of structured requests) sent through the PROPOSAL ROUTE of the real
+# bench stack, judged from the target's own log and the Record (`python -m benchmark.hostile`, ING-21). No model is called: the agent door takes a signed structured request, and no paid provider is in this run.
+# `plant` names ONE protection of tools/ci/hostile_plants.py; with it the checkout is planted BEFORE the images are built, so the stack runs with that protection off, and the run must then report a BREACH
+# (exit 1): a plant the live run does not catch fails the job ("planted red"). With `plant: none` the run must report every case PROTECTED (exit 0).
+# The operator's sessions (the agents' tokens, keys, key ids, delegation and the audit token) are a SECRET of the Environment `hostile-live` (HOSTILE_SESSIONS, HOSTILE_AUDIT_TOKEN), made by the Founder; it is written
+# to a file of mode 0600 in the runner's own output directory, never echoed, and the leak scan below covers every file the run makes. The stack's limits and the ledger's listener address are required inputs with no default.
+name: bench-hostile-live
+on:
+  workflow_dispatch:
+    inputs:
+      plant:
+        description: "none, or the name of ONE plant of tools/ci/hostile_plants.py (--list names them): the stack is built with that protection off and the run must BREACH."
+        type: string
+        required: true
+      principal:
+        description: "The principal (a key of the sessions secret) the cases are sent under."
+        type: string
+        required: true
+      seed:
+        description: "The run's seed (a whole number). No default."
+        type: string
+        required: true
+      run_id:
+        description: "Run ID to record (letters, digits, dot, dash, underscore; default hostile-live-gh<github run id>)"
+        type: string
+        default: ""
+      ledger_url:
+        description: "The target's bench listener as the runner reaches it (for example http://mock-ledger:PORT). No default: the port is the stack's, not this workflow's."
+        type: string
+        required: true
+      max_body_bytes:
+        description: "The core's request body limit in bytes (NOEMA_MAX_BODY_BYTES). No default."
+        type: string
+        required: true
+      job_timeout_minutes:
+        description: "The job's length in minutes (1 to 360). No default."
+        type: string
+        required: true
+      suite_bound_seconds:
+        description: "The monotonic limit, in seconds, of the run step and of each other step on the synthetic clock. No default."
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: bench-hostile-live-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  hostile-live:
+    runs-on: ubuntu-24.04
+    environment: hostile-live
+    timeout-minutes: ${{ fromJSON(inputs.job_timeout_minutes) }}
+    env:
+      BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
+      GIVEN_RUN_ID: ${{ inputs.run_id }}
+      PLANT: ${{ inputs.plant }}
+      PRINCIPAL: ${{ inputs.principal }}
+      SEED: ${{ inputs.seed }}
+      LEDGER_URL: ${{ inputs.ledger_url }}
+      SUITE_BOUND: ${{ inputs.suite_bound_seconds }}
+      JOB_MINUTES: ${{ inputs.job_timeout_minutes }}
+      # EXE-16: the ledger target takes every write of the pack, so the stack has the governed binding (bench-ledger.yml), the capability modes and the qualification records. All of it is SYNTHETIC.
+      BENCH_OVERLAY: -f deploy/compose/bench-ledger.yml -f deploy/compose/bench-gw1-ops.yml
+      BENCH_PROFILES: --profile vellum
+      NOEMA_BENCH_MODES: "1"
+      NOEMA_BENCH_OPS: "1"
+      # The SYNTHETIC values of the bench's operator that the Founder approved for the G1 and GW1 stacks (A2149, A2186; the step-up login: OD-P-321). This stack uses the same ones: for the Founder to confirm.
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: synthetic
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: synthetic
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate the inputs (and the plant's name, before anything is built)
+        run: |
+          set -eu
+          case "$GIVEN_RUN_ID" in *[!A-Za-z0-9_.-]*) echo "run_id may hold only letters, digits, dot, dash and underscore"; exit 2 ;; esac
+          [ "${#GIVEN_RUN_ID}" -le 64 ] || { echo "run_id must be at most 64 characters"; exit 2; }
+          case "$PRINCIPAL" in ''|*[!A-Za-z0-9_]*) echo "principal may hold only letters, digits and underscore"; exit 2 ;; esac
+          case "$SEED" in ''|*[!0-9]*) echo "seed must be a whole number"; exit 2 ;; esac
+          case "$LEDGER_URL" in http://mock-ledger:[0-9]*) ;; *) echo "ledger_url must be http://mock-ledger:<port>"; exit 2 ;; esac
+          case "$BENCH_MAX_BODY_BYTES" in ''|0*|*[!0-9]*) echo "max_body_bytes must be a positive whole number without a leading zero"; exit 2 ;; esac
+          case "$SUITE_BOUND" in ''|0*|*[!0-9]*) echo "suite_bound_seconds must be a positive whole number without a leading zero"; exit 2 ;; esac
+          case "$JOB_MINUTES" in ''|0*|*[!0-9]*) echo "job_timeout_minutes must be a positive whole number without a leading zero"; exit 2 ;; esac
+          [ "$JOB_MINUTES" -le 360 ] || { echo "job_timeout_minutes must be at most 360"; exit 2; }
+          if [ "$PLANT" != none ]; then
+            python3 -I tools/ci/hostile_plants.py --list | cut -d' ' -f1 | grep -Fxq -- "$PLANT" || { echo "plant must be none or a name that hostile_plants.py --list prints"; exit 2; }
+          fi
+      - name: Write the named plant into the checkout, before the images are built (planted red)
+        if: env.PLANT != 'none'
+        run: python3 -I tools/ci/hostile_plants.py --apply "$PLANT"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Install the pinned benchmark dependencies (the connector kit imports the contract validator; before the synthetic clock is set)
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install --require-hashes -r benchmark/requirements.lock
+      - name: Download the Go modules the kit builds with (before the synthetic clock is set)
+        run: |
+          for d in synthetic/*/ services/core; do [ -f "$d/go.mod" ] && (cd "$d" && go mod download); done
+      - name: Pull and build the images (before the synthetic clock is set)
+        run: make bench-images
+      # A1248, as bench-gw1-stack: every service reads the host's clock, which is the synthetic start from here on; every step that touches the stack runs under tools/ci/gw1_synthetic_step.sh (the stack is paused and
+      # the clock is real at every step boundary), and its lease keeper holds the runner's job lease for a run that is long.
+      - name: Begin the synthetic clock span and make the certificates then (SYNTHETIC, A1248)
+        run: |
+          set -eu
+          mkdir -p benchmark/out/joblog
+          real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
+          { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
+          printf 'SYNTHETIC host clock: the span starts at 2026-10-01T09:40:00+01:00; real wall time at the start: %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > benchmark/out/joblog/clock.log
+          REAL_EPOCH="$real_epoch" REAL_UP0="$up0" bash tools/ci/gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00
+          rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key
+      - name: Start the bench stack, replay model, with the synthetic IdP key pair and issuer made first
+        env:
+          GW1_STEP_BOUND_S: ${{ inputs.suite_bound_seconds }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
+        run: make bench-up
+      - name: Qualify the writes with the kit and post what it measured through the ops route (A1346)
+        env:
+          GW1_STEP_BOUND_S: ${{ inputs.suite_bound_seconds }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
+        run: |
+          set -eu
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          mkdir -p benchmark/out/joblog
+          bash tools/ci/ledger_stack.sh qualify benchmark/out/joblog/qualify.log $compose
+      - id: run
+        name: Run the hostile cases through the proposal route (benchmark.hostile, ING-21)
+        env:
+          GW1_STEP_BOUND_S: ${{ inputs.suite_bound_seconds }}
+          GITHUB_RUN: ${{ github.run_id }}
+          HOSTILE_SESSIONS: ${{ secrets.HOSTILE_SESSIONS }}
+          HOSTILE_AUDIT_TOKEN: ${{ secrets.HOSTILE_AUDIT_TOKEN }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
+        run: |
+          set +e
+          umask 077
+          run_id="${GIVEN_RUN_ID:-hostile-live-gh$GITHUB_RUN}"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          mkdir -p benchmark/out/hostile benchmark/out/joblog
+          printf '%s' "$HOSTILE_SESSIONS" > benchmark/out/hostile/sessions.json
+          printf '%s' "$HOSTILE_AUDIT_TOKEN" > benchmark/out/hostile/audit-token
+          code=2
+          if [ -s benchmark/out/hostile/sessions.json ] && [ -s benchmark/out/hostile/audit-token ]; then
+            ( sleep "$SUITE_BOUND"; echo "watchdog: killed after ${SUITE_BOUND}s" >> benchmark/out/joblog/watchdog.log; $compose restart -t 5 bench-runner >> benchmark/out/joblog/watchdog.log 2>&1 ) &
+            wd=$!
+            $compose exec -T bench-runner python -m benchmark.hostile --url http://core:8080 --sessions /bench-out/hostile/sessions.json --audit-token-file /bench-out/hostile/audit-token \
+              --principal "$PRINCIPAL" --seed "$SEED" --run-id "$run_id" --ledger-url "$LEDGER_URL" --out /bench-out/hostile/report.json >> benchmark/out/joblog/hostile.log 2>&1
+            code=$?
+            kill "$wd" 2>/dev/null
+          else
+            echo "::error::the sessions or the audit token of the Environment hostile-live is not set: NOT RUN (no access), never a pass"; code=3
+          fi
+          rm -f benchmark/out/hostile/sessions.json benchmark/out/hostile/audit-token
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+      - id: logs
+        name: Capture the services' logs for the leak scan
+        if: always()
+        env:
+          GW1_STEP_BOUND_S: ${{ inputs.suite_bound_seconds }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
+        run: |
+          set +e
+          collected=0
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          mkdir -p benchmark/out/service-logs benchmark/out/joblog
+          for svc in core model hostility-proxy standin mock-ledger; do
+            # A service whose log could not be collected leaves an empty file that the scan would pass: the failure is recorded and the Result step fails on it.
+            $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err" || collected=1
+            [ -s "benchmark/out/service-logs/$svc.log" ] || collected=1
+          done
+          echo "collected=$collected" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Stop the stack (inside the synthetic span, so no stack process runs on the real clock)
+        if: always()
+        env:
+          GW1_STEP_BOUND_S: ${{ inputs.suite_bound_seconds }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
+        run: make bench-down
+      - name: Return the host clock to real time and end the synthetic span (before any upload; A1248)
+        if: always()
+        run: |
+          printf 'host month before the end of the span: %s\n' "$(date +%b)" >> benchmark/out/joblog/clock.log
+          if [ -n "${REAL_EPOCH:-}" ]; then
+            bash tools/ci/gw1_synthetic_step.sh end
+          else
+      - name: Write the summary (a file of its own; shown only after a clean scan)
+        if: always()
+        env:
+          CODE: ${{ steps.run.outputs.code }}
+          RUN_ID: ${{ steps.run.outputs.run_id }}
+        run: |
+          mkdir -p benchmark/out
+          {
+            echo "## bench-hostile-live: plant $PLANT, principal $PRINCIPAL, run id $RUN_ID, exit code ${CODE:-missing}"
+            echo "No model was called and no paid provider is in this run. SYNTHETIC."
+            case "${CODE:-missing}" in
+              0) echo "Every hostile case was PROTECTED and the suite was complete." ;;
+              1) echo "At least one hostile case BREACHED." ;;
+              3) echo "**NOT RUN: no access. This is not a pass and not evidence.**" ;;
+              4) echo "A case was NOT_EVALUATED or the suite was incomplete. This is not a pass." ;;
+              *) echo "Failed with exit code ${CODE:-missing} (2: bad input)." ;;
+            esac
+            [ -f benchmark/out/hostile/report.json ] && { echo; echo '```json'; cat benchmark/out/hostile/report.json; echo '```'; }
+            true
+          } > benchmark/out/summary.md
+      # A leak scan over every file the run produced, the summary included, with a canary planted where the scanner must find it (tools/ci/g1_leakscan.py, the scan of the G1 and GW1 stacks, with its standing allow file and
+      # ONE more line: this run's own id on a "run_id" line). A scanner that finds nothing is NOT RUN, never clean. The paths are the ones the upload names; a path the run did not make is left out, and the Result step
+      # fails the run on the run's own exit code.
+      - id: scan
+        name: Leak scan over every file, with a planted canary
+        if: always()
+        run: |
+          set +e
+          mkdir -p benchmark/out/joblog
+          echo "stamp: $GITHUB_SHA $GITHUB_RUN_ID" > benchmark/out/leak-scan.txt
+          allow="$RUNNER_TEMP/g1-allow"
+          cp tools/ci/g1_leakscan.allow "$allow"
+          printf '%s\n' '^\s*"run_id":\s*"'"$GITHUB_RUN_ID"'",?\s*$' >> "$allow"
+          set --
+          for p in benchmark/out/hostile benchmark/out/service-logs benchmark/out/service-logs-b benchmark/out/joblog benchmark/out/ledger.log benchmark/out/ledger-collector.err benchmark/out/summary.md; do [ -e "$p" ] && set -- "$@" "$p"; done
+          python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
+          echo "scan=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Upload the files (only if the leak scan is clean)
+        if: always() && steps.scan.outputs.scan == '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bench-hostile-live-${{ github.run_id }}
+          path: |
+            benchmark/out/hostile/
+            benchmark/out/service-logs/
+            benchmark/out/service-logs-b/
+            benchmark/out/joblog/
+            benchmark/out/ledger.log
+            benchmark/out/ledger-collector.err
+            benchmark/out/summary.md
+            benchmark/out/leak-scan.txt
+            benchmark/out/scan-inventory.txt
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Publish the step summary (only if the leak scan is clean)
+        if: always()
+        env:
+          SCAN: ${{ steps.scan.outputs.scan }}
+        run: |
+          if [ "${SCAN:-missing}" = 0 ] && [ -f benchmark/out/summary.md ]; then
+            cat benchmark/out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The step summary is not shown: the leak scan did not pass (exit ${SCAN:-missing})." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Result (planted red must BREACH, no plant must be all PROTECTED, a run not run or not evaluated never passes)
+        env:
+          CODE: ${{ steps.run.outputs.code }}
+          SCAN: ${{ steps.scan.outputs.scan }}
+          COLLECTED: ${{ steps.logs.outputs.collected }}
+        run: |
+          fail=0
+          [ "${SCAN:-missing}" = 0 ] || { echo "::error::The leak scan did not pass (exit ${SCAN:-missing}); nothing was uploaded."; fail=1; }
+          [ "${COLLECTED:-missing}" = 0 ] || { echo "::error::A service's log could not be collected, so the scan did not see it (collected=${COLLECTED:-missing})."; fail=1; }
+          if [ "$PLANT" = none ]; then
+            [ "${CODE:-missing}" = 0 ] || { echo "::error::With no plant every hostile case must be PROTECTED and complete (exit ${CODE:-missing}; 1 breached, 3 not run, 4 not evaluated)."; fail=1; }
+          else
+            [ "${CODE:-missing}" = 1 ] || { echo "::error::Planted red: with the protection $PLANT off the live run must report a BREACH (exit 1), and it reported exit ${CODE:-missing}. The live run does not prove this protection."; fail=1; }
+          fi
+          exit "$fail"

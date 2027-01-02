@@ -12,7 +12,7 @@ BEN-41 (F-8 completion):
   evidence-gates --run-id R --results PATH --reconstructions F --out F                SoT 38.3 rows 7, 16, 17, 18 from the run's own evidence; exit 0 only when all five gates are evaluated and zero
                  [--tenant T] [--probes F] [--canaries F] [--pack F]... [--binding F]...
   (claim and curve also read the document: `claim --supplementary F`; a curve point may name `"supplementary": "<file in the sweep's folder>"`)
-  autonomy-plan  --pack F --run-prefix P --source FIXTURE|RUN --out F                 PROPOSED: the five-mode ladder over the pack's governed writes (a plan for the Benchmark Owner to confirm)
+  autonomy-plan  --pack F --run-prefix P --source FIXTURE|RUN --out F                 PROPOSED until the operator mode-setting route exists: the five-mode ladder over the pack's governed writes
   sweep          --plan F --out F                                                     the sweep file `curve` reads, from the plan and one `<point_id>.scorecard.json` per point beside it
   provider-switch --a-scorecard F --a-provenance F --b-scorecard F --b-provenance F   SoT 38.2 provider switch: every gate zero in both runs and the same code revision
                  [--a-code-revision R --b-code-revision R] --out F
