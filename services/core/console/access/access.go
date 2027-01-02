@@ -66,7 +66,7 @@ func permissionOf(k contracts.ConsoleCommonV1ActionKind) (string, bool) {
 }
 
 // The permissions the enterprise's groups may carry (A2022): exactly the four writes of the ops role.
-var permissionNames = map[string]bool{"mode.change": true, "brake.engage": true, "brake.clear": true, "handoff.open": true}
+var permissionNames = map[string]bool{"mode.change": true, "brake.engage": true, "brake.clear": true, "handoff.open": true, "held.override": true, "held.decide": true}
 
 // ActionsFor returns the actions of the role that a person holding these permissions may start: an action that needs a permission is offered only with it; the approver's answer needs none of
 // this map's. The order is the role's.

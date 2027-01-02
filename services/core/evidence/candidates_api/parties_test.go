@@ -10,20 +10,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 type partiesFake struct {
 	known  string
 	err    error
-	scopes []adapters.Scope
+	scopes []sourceread.Scope
 }
 
-func (p *partiesFake) Known(_ context.Context, scope adapters.Scope, name string) (bool, error) {
+func (p *partiesFake) Known(_ context.Context, scope sourceread.Scope, name string) (bool, error) {
 	p.scopes = append(p.scopes, scope)
 	return name == p.known, p.err
 }
@@ -41,7 +41,7 @@ func partyTable(t *testing.T) candidatefields.Table {
 
 func partyReader(t *testing.T, s *source, p candidates_api.PartyHistory) candidates_api.Reader {
 	t.Helper()
-	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: partyTable(t), Parties: p})
+	r, err := candidates_api.New(candidates_api.Config{Source: via(s), SourceID: tSource, Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: partyTable(t), Parties: p})
 	if err != nil {
 		t.Fatal(err)
 	}

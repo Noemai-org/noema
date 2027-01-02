@@ -66,7 +66,7 @@ class EnumsV6(unittest.TestCase):
             self.assertIn(needle, text)
 
     def test_the_registry_holds_it(self):  # DEC-2026-10-16 money-and-value-lists §2.4
-        self.assertEqual(drift.newest_enums_name(SCHEMAS), "enums.v6.json")
+        self.assertEqual(drift.newest_enums_name(SCHEMAS), "enums.v7.json")  # TRU-14: v7 is v6 plus two codes (test_enums_v7.py)
         self.assertIn(f"`{CODE}`", (CONTRACTS / "state-registry.md").read_text(encoding="utf-8"))
 
     def test_the_older_lists_refuse_it(self):

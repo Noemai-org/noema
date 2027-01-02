@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/sourceread"
@@ -25,49 +25,49 @@ const (
 var (
 	tsKey   = "idk_v1_" + strings.Repeat("0a", 32)
 	tsHash  = "sha256:" + strings.Repeat("ab", 32)
-	tsProv  = adapters.Provenance{RawHash: tsHash, DataSource: "stand-in", Synthetic: true}
+	tsProv  = finread.Provenance{RawHash: tsHash, DataSource: "stand-in", Synthetic: true}
 	tsScope = sourceread.Scope{TenantID: "ten_aa", PrincipalID: "usr_ab12"}
 )
 
 // tsPorts answers the three ports with fixed answers and keeps what it was asked.
 type tsPorts struct {
-	ledger adapters.LedgerRead
-	sw     adapters.SwitchRead
-	dest   adapters.DestinationRead
+	ledger finread.LedgerRead
+	sw     finread.SwitchRead
+	dest   finread.DestinationRead
 	err    error
 	asked  []string
 }
 
-func (p *tsPorts) ask(port string, s adapters.Scope, ref string) {
+func (p *tsPorts) ask(port string, s finread.Scope, ref string) {
 	p.asked = append(p.asked, strings.Join([]string{port, s.TenantID, s.PrincipalID, ref}, " "))
 }
-func (p *tsPorts) LedgerEntries(_ context.Context, s adapters.Scope, ref string) (adapters.LedgerRead, error) {
+func (p *tsPorts) LedgerEntries(_ context.Context, s finread.Scope, ref string) (finread.LedgerRead, error) {
 	p.ask("ledger", s, ref)
 	return p.ledger, p.err
 }
-func (p *tsPorts) SwitchStatus(_ context.Context, s adapters.Scope, ref string) (adapters.SwitchRead, error) {
+func (p *tsPorts) SwitchStatus(_ context.Context, s finread.Scope, ref string) (finread.SwitchRead, error) {
 	p.ask("switch", s, ref)
 	return p.sw, p.err
 }
-func (p *tsPorts) DestinationStatus(_ context.Context, s adapters.Scope, ref string) (adapters.DestinationRead, error) {
+func (p *tsPorts) DestinationStatus(_ context.Context, s finread.Scope, ref string) (finread.DestinationRead, error) {
 	p.ask("destination", s, ref)
 	return p.dest, p.err
 }
 
-func tsEntry(id, posted string, version int64, status adapters.PostingStatus) adapters.LedgerEntry {
-	return adapters.LedgerEntry{EntryID: id, AccountRef: "acc_1", TransactionRef: "TX1", EntryType: adapters.EntryDebit, AmountMinor: 9007199254740991, Currency: "NGN", PostingStatus: status,
+func tsEntry(id, posted string, version int64, status finread.PostingStatus) finread.LedgerEntry {
+	return finread.LedgerEntry{EntryID: id, AccountRef: "acc_1", TransactionRef: "TX1", EntryType: finread.EntryDebit, AmountMinor: 9007199254740991, Currency: "NGN", PostingStatus: status,
 		PostedAt: posted, Version: version}
 }
 
 func sound() *tsPorts {
-	second := tsEntry("e2", "2026-11-11T08:00:05+01:00", 11, adapters.PostingPosted)
-	second.OriginalKey, second.OriginalCorrelation, second.OriginalCapability, second.OriginalTarget, second.Finality = tsKey, "corr_11", "acme.cap.x", "acme.transaction:TX0", adapters.FinalityIrrevocable
-	first := tsEntry("e1", "2026-11-11T08:00:00Z", 9, adapters.PostingPosted)
+	second := tsEntry("e2", "2026-11-11T08:00:05+01:00", 11, finread.PostingPosted)
+	second.OriginalKey, second.OriginalCorrelation, second.OriginalCapability, second.OriginalTarget, second.Finality = tsKey, "corr_11", "acme.cap.x", "acme.transaction:TX0", finread.FinalityIrrevocable
+	first := tsEntry("e1", "2026-11-11T08:00:00Z", 9, finread.PostingPosted)
 	first.Finality = "SOMETHING_ELSE" // not one of the three words: the same as none (A1353)
-	return &tsPorts{ledger: adapters.LedgerRead{Entries: []adapters.LedgerEntry{second, first}, Provenance: tsProv},
-		sw: adapters.SwitchRead{Record: adapters.SwitchRecord{SwitchRef: "sw_1", TransactionRef: "TX1", RawCode: "0<0>&", RawCodeLabel: adapters.LabelSynthetic, SemanticStatus: adapters.SwitchSuccess,
+	return &tsPorts{ledger: finread.LedgerRead{Entries: []finread.LedgerEntry{second, first}, Provenance: tsProv},
+		sw: finread.SwitchRead{Record: finread.SwitchRecord{SwitchRef: "sw_1", TransactionRef: "TX1", RawCode: "0<0>&", RawCodeLabel: finread.LabelSynthetic, SemanticStatus: finread.SwitchSuccess,
 			IsTerminal: true, DestinationAck: true, ReceivedAt: "2026-11-11T08:00:05Z", RawPayloadHash: tsHash}, Provenance: tsProv},
-		dest: adapters.DestinationRead{Status: adapters.DestinationStatus{TransactionRef: "TX1", CreditState: adapters.CreditCredited, SettlementState: adapters.SettlementSettled,
+		dest: finread.DestinationRead{Status: finread.DestinationStatus{TransactionRef: "TX1", CreditState: finread.CreditCredited, SettlementState: finread.SettlementSettled,
 			EffectiveAt: "2026-11-11T08:00:10Z", ObservedAt: "2026-11-11T08:59:00Z"}, Provenance: tsProv}}
 }
 
@@ -135,20 +135,20 @@ func finals(t *testing.T, p *tsPorts, fills ...string) []bool {
 // Final is this connector's judgement, state by state (A148, A1254): what can still change is not final, whatever flag stands beside it.
 func TestWhatCanStillChangeIsNotFinal(t *testing.T) {
 	for _, c := range []struct {
-		status    adapters.SwitchSemanticStatus
+		status    finread.SwitchSemanticStatus
 		terminal  bool
 		wantFinal bool
-	}{{adapters.SwitchSuccess, true, true}, {adapters.SwitchSuccess, false, false}, {adapters.SwitchAccepted, true, true}, {adapters.SwitchAccepted, false, false}, {adapters.SwitchRejected, true, true},
-		{adapters.SwitchTimedOut, false, true}, {adapters.SwitchUnknown, true, false}, {adapters.SwitchPending, false, false}, {adapters.SwitchPending, true, false}} {
+	}{{finread.SwitchSuccess, true, true}, {finread.SwitchSuccess, false, false}, {finread.SwitchAccepted, true, true}, {finread.SwitchAccepted, false, false}, {finread.SwitchRejected, true, true},
+		{finread.SwitchTimedOut, false, true}, {finread.SwitchUnknown, true, false}, {finread.SwitchPending, false, false}, {finread.SwitchPending, true, false}} {
 		p := sound()
 		p.sw.Record.SemanticStatus, p.sw.Record.IsTerminal = c.status, c.terminal
 		if got := finals(t, p, tsSwitch); !reflect.DeepEqual(got, []bool{c.wantFinal}) {
 			t.Errorf("switch %s, terminal %v: final %v, want %v", c.status, c.terminal, got, c.wantFinal)
 		}
 	}
-	settled := map[adapters.SettlementState]bool{adapters.SettlementNotRequired: true, adapters.SettlementSettled: true, adapters.SettlementFailed: true, adapters.SettlementReversed: true,
-		adapters.SettlementPending: false, adapters.SettlementReversalPending: false, adapters.SettlementUnknown: false}
-	credited := map[adapters.CreditState]bool{adapters.CreditNotApplicable: true, adapters.CreditCredited: true, adapters.CreditNotCredited: true, adapters.CreditPending: false, adapters.CreditUnknown: false}
+	settled := map[finread.SettlementState]bool{finread.SettlementNotRequired: true, finread.SettlementSettled: true, finread.SettlementFailed: true, finread.SettlementReversed: true,
+		finread.SettlementPending: false, finread.SettlementReversalPending: false, finread.SettlementUnknown: false}
+	credited := map[finread.CreditState]bool{finread.CreditNotApplicable: true, finread.CreditCredited: true, finread.CreditNotCredited: true, finread.CreditPending: false, finread.CreditUnknown: false}
 	for ss, sf := range settled {
 		for cs, cf := range credited {
 			p := sound()
@@ -159,7 +159,7 @@ func TestWhatCanStillChangeIsNotFinal(t *testing.T) {
 		}
 	}
 	p := sound()
-	p.ledger.Entries = append(p.ledger.Entries, tsEntry("e3", "2026-11-11T09:00:00Z", 1, adapters.PostingPending))
+	p.ledger.Entries = append(p.ledger.Entries, tsEntry("e3", "2026-11-11T09:00:00Z", 1, finread.PostingPending))
 	if got := finals(t, p, tsLedger); got[0] {
 		t.Error("a ledger with a pending posting is final")
 	}
@@ -180,7 +180,7 @@ func TestAnEmptyLedgerIsNoFact(t *testing.T) {
 }
 
 func TestAnAnswerThatCannotBeUsedIsAFailureWithTheHashOfItsBytes(t *testing.T) {
-	broken := adapters.Provenance{RawHash: tsHash} // no label: its hash vouches for nothing
+	broken := finread.Provenance{RawHash: tsHash} // no label: its hash vouches for nothing
 	for name, c := range map[string]struct {
 		edit    func(*tsPorts)
 		failure sourceread.ReadFailure
@@ -188,7 +188,7 @@ func TestAnAnswerThatCannotBeUsedIsAFailureWithTheHashOfItsBytes(t *testing.T) {
 	}{
 		"unavailable": {func(p *tsPorts) { p.ledger.Unavailable, p.sw.Unavailable, p.dest.Unavailable = true, true, true }, sourceread.FailureUnavailable, tsHash},
 		"unavailable and not labelled": {func(p *tsPorts) {
-			p.ledger, p.sw, p.dest = adapters.LedgerRead{Unavailable: true, Provenance: broken}, adapters.SwitchRead{Unavailable: true, Provenance: broken}, adapters.DestinationRead{Unavailable: true, Provenance: broken}
+			p.ledger, p.sw, p.dest = finread.LedgerRead{Unavailable: true, Provenance: broken}, finread.SwitchRead{Unavailable: true, Provenance: broken}, finread.DestinationRead{Unavailable: true, Provenance: broken}
 		}, sourceread.FailureUnavailable, ""},
 		"a time that does not parse": {func(p *tsPorts) {
 			p.ledger.Entries[0].PostedAt, p.sw.Record.ReceivedAt, p.dest.Status.EffectiveAt = "yesterday", "yesterday", "yesterday"
@@ -214,7 +214,7 @@ func TestAnAnswerThatCannotBeUsedIsAFailureWithTheHashOfItsBytes(t *testing.T) {
 		}
 	}
 	p = sound()
-	p.err = &adapters.ReadError{Failure: adapters.ReadNotFound, RawHash: tsHash}
+	p.err = &finread.ReadError{Failure: finread.ReadNotFound, RawHash: tsHash}
 	for _, fills := range tsReads {
 		if _, err := tsSource(p).Read(t.Context(), tsScope, tsReq(fills...)); !errors.Is(err, p.err) {
 			t.Errorf("%v: %v, want the port's own error", fills, err)

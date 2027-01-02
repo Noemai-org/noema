@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "hold_version": "hv_0123456789abcdefABCDEF",
+  "decision": "RECORD_OUTCOME",
+  "reason": "The target's own statement shows the change.",
+  "observed": "HAPPENED"
+}

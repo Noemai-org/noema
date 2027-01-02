@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/adapters/targetread"
 )
 
@@ -123,14 +123,14 @@ func book(t *testing.T) (*fakeBook, *Accounts) {
 	return f, a
 }
 
-func find(t *testing.T, a *Accounts, q adapters.TransactionQuery) (adapters.CandidatePage, error) {
+func find(t *testing.T, a *Accounts, q finread.TransactionQuery) (finread.CandidatePage, error) {
 	if q.Limit == 0 {
 		q.Limit = 10
 	}
 	return a.FindCandidates(deadline(t), scope, q)
 }
 
-func refs(p adapters.CandidatePage) string {
+func refs(p finread.CandidatePage) string {
 	var out []string
 	for _, c := range p.Items {
 		out = append(out, c.TransactionRef)
@@ -140,45 +140,45 @@ func refs(p adapters.CandidatePage) string {
 
 func TestCandidatesAreThePrincipalsPostingsWithTheTimeAndCounterpartyOfTheNote(t *testing.T) {
 	_, a := book(t)
-	got, err := find(t, a, adapters.TransactionQuery{})
+	got, err := find(t, a, finread.TransactionQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := adapters.Candidate{TransactionRef: "x.tx:TX100", AccountRef: "acc_1", Direction: adapters.DirectionOutgoing, AmountMinor: 500050, Currency: "NGN",
+	want := finread.Candidate{TransactionRef: "x.tx:TX100", AccountRef: "acc_1", Direction: finread.DirectionOutgoing, AmountMinor: 500050, Currency: "NGN",
 		Counterparty: "ben_0001", OccurredAt: "2026-10-01T07:10:00+01:00"}
-	if refs(got) != "x.tx:TX200 x.tx:TX100" || got.Items[1] != want || got.Items[0].Direction != adapters.DirectionIncoming || got.Items[0].Counterparty != "" || !got.Complete ||
+	if refs(got) != "x.tx:TX200 x.tx:TX100" || got.Items[1] != want || got.Items[0].Direction != finread.DirectionIncoming || got.Items[0].Counterparty != "" || !got.Complete ||
 		got.Provenance.Validate() != nil || got.Provenance.DataSource != "test-book" {
 		t.Fatalf("%+v", got)
 	}
 	for name, c := range map[string]struct {
-		q    adapters.TransactionQuery
+		q    finread.TransactionQuery
 		want string
 	}{
-		"from":         {adapters.TransactionQuery{From: "2026-10-01T08:00:00+01:00"}, "x.tx:TX200"},
-		"to":           {adapters.TransactionQuery{To: "2026-10-01T08:00:00+01:00"}, "x.tx:TX100"},
-		"amount range": {adapters.TransactionQuery{AmountMinMinor: 500050, AmountMaxMinor: 500050}, "x.tx:TX100"},
-		"counterparty": {adapters.TransactionQuery{Counterparty: "ben_0001"}, "x.tx:TX100"},
-		"own account":  {adapters.TransactionQuery{AccountRef: "acc_1"}, "x.tx:TX200 x.tx:TX100"},
+		"from":         {finread.TransactionQuery{From: "2026-10-01T08:00:00+01:00"}, "x.tx:TX200"},
+		"to":           {finread.TransactionQuery{To: "2026-10-01T08:00:00+01:00"}, "x.tx:TX100"},
+		"amount range": {finread.TransactionQuery{AmountMinMinor: 500050, AmountMaxMinor: 500050}, "x.tx:TX100"},
+		"counterparty": {finread.TransactionQuery{Counterparty: "ben_0001"}, "x.tx:TX100"},
+		"own account":  {finread.TransactionQuery{AccountRef: "acc_1"}, "x.tx:TX200 x.tx:TX100"},
 	} {
 		p, err := find(t, a, c.q)
 		if err != nil || refs(p) != c.want {
 			t.Errorf("%s: %q %v, want %q", name, refs(p), err, c.want)
 		}
 	}
-	if _, err := find(t, a, adapters.TransactionQuery{Limit: 1}); failure(err) != adapters.ReadMalformed {
+	if _, err := find(t, a, finread.TransactionQuery{Limit: 1}); failure(err) != finread.ReadMalformed {
 		t.Errorf("more rows than the limit are never cut: %v", err)
 	}
-	if _, err := find(t, a, adapters.TransactionQuery{Cursor: "x"}); failure(err) != adapters.ReadInvalid {
+	if _, err := find(t, a, finread.TransactionQuery{Cursor: "x"}); failure(err) != finread.ReadInvalid {
 		t.Errorf("a cursor: %v", err)
 	}
 }
 
 func TestNothingOfAnotherPrincipalIsReadOrOwned(t *testing.T) {
 	f, a := book(t)
-	if _, err := find(t, a, adapters.TransactionQuery{AccountRef: "acc_2"}); failure(err) != adapters.ReadNotFound {
+	if _, err := find(t, a, finread.TransactionQuery{AccountRef: "acc_2"}); failure(err) != finread.ReadNotFound {
 		t.Errorf("another principal's account looks absent: %v", err)
 	}
-	if _, err := a.LedgerEntries(deadline(t), scope, "x.tx:TX900"); failure(err) != adapters.ReadNotFound {
+	if _, err := a.LedgerEntries(deadline(t), scope, "x.tx:TX900"); failure(err) != finread.ReadNotFound {
 		t.Errorf("another principal's transaction looks absent: %v", err)
 	}
 	for ref, want := range map[string]bool{"x.tx:TX100": true, "x.tx:TX900": false, "x.tx:TX404": false} {
@@ -192,16 +192,16 @@ func TestNothingOfAnotherPrincipalIsReadOrOwned(t *testing.T) {
 		}
 	}
 	f.asked = nil
-	stranger := adapters.Scope{TenantID: "ten_aa", PrincipalID: "prn_0404"}
-	if _, err := a.FindCandidates(deadline(t), stranger, adapters.TransactionQuery{Limit: 10}); failure(err) != adapters.ReadUnauthorized {
+	stranger := finread.Scope{TenantID: "ten_aa", PrincipalID: "prn_0404"}
+	if _, err := a.FindCandidates(deadline(t), stranger, finread.TransactionQuery{Limit: 10}); failure(err) != finread.ReadUnauthorized {
 		t.Errorf("an unknown principal: %v", err)
 	}
-	other := adapters.Scope{TenantID: "ten_bb", PrincipalID: "prn_0001"}
-	if _, err := a.FindCandidates(deadline(t), other, adapters.TransactionQuery{Limit: 10}); failure(err) != adapters.ReadUnauthorized {
+	other := finread.Scope{TenantID: "ten_bb", PrincipalID: "prn_0001"}
+	if _, err := a.FindCandidates(deadline(t), other, finread.TransactionQuery{Limit: 10}); failure(err) != finread.ReadUnauthorized {
 		t.Errorf("another tenant: %v", err)
 	}
 	f.external[11] = "acc_2" // the account map points at someone else's account
-	if got, err := find(t, a, adapters.TransactionQuery{}); failure(err) != adapters.ReadMalformed || len(got.Items) != 0 {
+	if got, err := find(t, a, finread.TransactionQuery{}); failure(err) != finread.ReadMalformed || len(got.Items) != 0 {
 		t.Errorf("an account that is not the one asked for: %v %+v", err, got)
 	}
 }
@@ -223,7 +223,7 @@ func TestAPostingWhoseNoteCannotBeReadIsUnknownNeverGuessed(t *testing.T) {
 	} {
 		f, a := book(t)
 		f.rows[11][1] = row(2, "TX100", "withdrawal", "5000.500000", bad, false)
-		got, err := find(t, a, adapters.TransactionQuery{})
+		got, err := find(t, a, finread.TransactionQuery{})
 		if err != nil || refs(got) != "x.tx:TX200" || got.Complete || got.ProvesAbsence() {
 			t.Errorf("%s: candidates %q complete=%v %v", name, refs(got), got.Complete, err)
 		}
@@ -239,7 +239,7 @@ func TestAPostingWhoseNoteCannotBeReadIsUnknownNeverGuessed(t *testing.T) {
 	} {
 		f, a := book(t)
 		f.rows[11] = append(f.rows[11], odd)
-		if got, err := find(t, a, adapters.TransactionQuery{}); err != nil || got.Complete || refs(got) != "x.tx:TX200 x.tx:TX100" {
+		if got, err := find(t, a, finread.TransactionQuery{}); err != nil || got.Complete || refs(got) != "x.tx:TX200 x.tx:TX100" {
 			t.Errorf("%s: %q complete=%v %v", name, refs(got), got.Complete, err)
 		}
 	}
@@ -251,8 +251,8 @@ func TestTheLedgerReadGivesThePostingAndAReversalOnlyWhenItsTimeIsKnown(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	posted := adapters.LedgerEntry{EntryID: "le_TX100_1", AccountRef: "acc_1", TransactionRef: "x.tx:TX100", EntryType: adapters.EntryDebit, AmountMinor: 500050, Currency: "NGN",
-		PostingStatus: adapters.PostingPosted, PostedAt: "2026-10-01T07:10:00+01:00", Version: 1}
+	posted := finread.LedgerEntry{EntryID: "le_TX100_1", AccountRef: "acc_1", TransactionRef: "x.tx:TX100", EntryType: finread.EntryDebit, AmountMinor: 500050, Currency: "NGN",
+		PostingStatus: finread.PostingPosted, PostedAt: "2026-10-01T07:10:00+01:00", Version: 1}
 	if got.Unavailable || len(got.Entries) != 1 || got.Entries[0] != posted || got.Provenance.Validate() != nil {
 		t.Fatalf("%+v", got)
 	}
@@ -260,8 +260,8 @@ func TestTheLedgerReadGivesThePostingAndAReversalOnlyWhenItsTimeIsKnown(t *testi
 	f.rows[11][1] = row(2, "TX100", "withdrawal", "5000.500000", withReversal, true)
 	got, err = a.LedgerEntries(deadline(t), scope, "x.tx:TX100")
 	original, reversal := posted, posted
-	original.PostingStatus, original.Version = adapters.PostingReversed, 2
-	reversal.EntryID, reversal.EntryType, reversal.PostedAt = "le_TX100_2", adapters.EntryReversal, "2026-10-01T07:11:00+01:00"
+	original.PostingStatus, original.Version = finread.PostingReversed, 2
+	reversal.EntryID, reversal.EntryType, reversal.PostedAt = "le_TX100_2", finread.EntryReversal, "2026-10-01T07:11:00+01:00"
 	if err != nil || len(got.Entries) != 2 || got.Entries[0] != original || got.Entries[1] != reversal {
 		t.Fatalf("reversed: %+v %v", got, err)
 	}
@@ -275,16 +275,16 @@ func TestAFailedAccountReadIsUnavailable(t *testing.T) {
 	for _, status := range []int{408, 429, 500, 503, 302} {
 		f, a := book(t)
 		f.status = status
-		_, e1 := find(t, a, adapters.TransactionQuery{})
+		_, e1 := find(t, a, finread.TransactionQuery{})
 		_, e2 := a.LedgerEntries(deadline(t), scope, "x.tx:TX100")
 		_, e3 := a.Owns(deadline(t), scope, "x.tx:TX100")
-		if failure(e1) != adapters.ReadUnavailable || failure(e2) != adapters.ReadUnavailable || failure(e3) != adapters.ReadUnavailable {
+		if failure(e1) != finread.ReadUnavailable || failure(e2) != finread.ReadUnavailable || failure(e3) != finread.ReadUnavailable {
 			t.Errorf("%d: %v / %v / %v", status, e1, e2, e3)
 		}
 	}
 	f, a := book(t)
 	f.unlabelled = true
-	if _, err := find(t, a, adapters.TransactionQuery{}); failure(err) != adapters.ReadMalformed {
+	if _, err := find(t, a, finread.TransactionQuery{}); failure(err) != finread.ReadMalformed {
 		t.Errorf("identity not labelled synthetic: %v", err)
 	}
 }

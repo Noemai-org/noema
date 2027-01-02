@@ -266,7 +266,7 @@ class Exemptions(unittest.TestCase):
 
     def test_the_committed_list_is_the_four_of_a1148_the_one_of_a1177_and_the_ones_that_follow(self) -> None:
         listed = json.loads((Path(__file__).resolve().parent / "core_frozen_exemptions.json").read_text(encoding="utf-8"))
-        self.assertEqual({n: e["ruling"] for n, e in listed.items()}, {"1185": "A1177", "1292": "A1148", "1464": "A1148", "1466": "A1148", "1467": "A1148", "1511": "A1271", "1516": "A1322", "1625": "A1785", "1777": "A2127", "1942": "A2309", "1943": "A2307, A2308, A2309", "1945": "A2309"})
+        self.assertEqual({n: e["ruling"] for n, e in listed.items()}, {"1185": "A1177", "1292": "A1148", "1464": "A1148", "1466": "A1148", "1467": "A1148", "1511": "A1271", "1516": "A1322", "1625": "A1785", "1777": "A2127", "1942": "A2309", "1943": "A2307, A2308, A2309", "1945": "A2309", "2004": "the Architect's order of 30 Dec 2026 (number assigned by the Steward)", "1908": "Founder standing orders of 30 Dec 2026, item 14"})
         for number, entry in listed.items():
             self.assertTrue(entry["reason"].strip(), number)
 
@@ -345,6 +345,24 @@ class Workflow(unittest.TestCase):
     def test_the_core_binary_is_built_reproducibly_before_and_after_the_packs_run_and_compared(self) -> None:
         self.assertEqual(self.TEXT.count("go build -trimpath"), 2)
         self.assertIn("cmp ", self.TEXT)
+
+    def test_a_pull_request_runs_again_when_its_body_title_or_base_is_edited_and_what_it_checks_is_unchanged(self) -> None:
+        # A2404: `edited` is added to the three default types; push to main and the steps are as they were.
+        import yaml
+
+        doc = yaml.safe_load(self.TEXT)
+        self.assertEqual(["opened", "synchronize", "reopened", "edited"], doc[True]["pull_request"]["types"])
+        self.assertEqual({"branches": ["main"]}, doc[True]["push"])
+        self.assertEqual({"contents": "read"}, doc["permissions"])
+        self.assertNotIn("if", doc["jobs"]["core-frozen-diff"])
+        names = [s.get("name") or s.get("uses", "") for s in doc["jobs"]["core-frozen-diff"]["steps"]]
+        for kept in ("The core is byte-identical", "Scope (A1053)", "Is this change pack-only?", "Build the core binary after the packs run, and compare"):
+            self.assertTrue(any(n.startswith(kept) for n in names), kept)
+        # the steps that judge a pull request still run for every type of event, none is limited to one action
+        # an edit has its own concurrency group: it cannot cancel the run of the current commit (tools/ci/test_workflow_concurrency.py), and the cancel-in-progress rule stays pull-request only
+        self.assertIn("-${{ github.event.action == 'edited' && 'metadata' || 'code' }}", doc["concurrency"]["group"])
+        self.assertEqual("${{ github.event_name == 'pull_request' }}", doc["concurrency"]["cancel-in-progress"])
+        self.assertEqual(1, self.TEXT.count("github.event.action"))
 
     def test_the_conformance_packs_run_with_the_fin_pack_and_every_conformance_file(self) -> None:
         self.assertIn("packs/conformance/*.json", self.TEXT)

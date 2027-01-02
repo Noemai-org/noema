@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/compiled-proposal.v1.json",
+  "title": "Compiled proposal (ING-01)",
+  "description": "ING-01 (design v4.3 §8; A2062, A2063, A2075, A2076, A2103; REQ-TRU-024): the validated proposal the proposal compiler, a module of Understanding, makes from one propose request. Compiling proves the request is well formed; it never proves what the principal wanted, and it can never produce an ALLOW or a grant. agent_supplied is the propose body exactly as received and parsed, the only part an agent wrote; everything else is Noema's: the operation contract version, the value origins, the text classes and the proposal hash. The same input, versions and session give the same proposal and hash. It carries no principal, permission, proof of intent or decision: those are in the decision envelope. Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's major and minor version; this file is major 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "proposal_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+    },
+    "proposal_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+    },
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+    },
+    "request_body_hash": {
+      "description": "SHA-256 over the exact bytes received (design §5.3).",
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+    },
+    "operation": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationRef"
+    },
+    "agent_supplied": {
+      "$ref": "https://contracts.noema.invalid/agent-verb-request.v1.json#/$defs/ProposeBody"
+    },
+    "values": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SlotName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/CompiledValue"
+      }
+    },
+    "annotations": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SlotName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/CompiledAnnotation"
+      }
+    },
+    "text_classes": {
+      "description": "The class of every text field, from the operation contract (design §8.3).",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SlotName"
+      },
+      "additionalProperties": {
+        "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TextClass"
+      }
+    },
+    "external_content_used": {
+      "description": "Whether any value came from external content read through Noema (off by default, design §8.3, §15.2).",
+      "type": "boolean"
+    },
+    "compiled_at": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "proposal_id",
+    "proposal_hash",
+    "request_id",
+    "request_body_hash",
+    "operation",
+    "agent_supplied",
+    "values",
+    "annotations",
+    "text_classes",
+    "external_content_used",
+    "compiled_at"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "RecordEvidence": {
+      "description": "What a RECORD value carries (design §8.2, A2075): its source, the field it is authoritative for, the read time and freshness, the scope, and whether the read was complete.",
+      "type": "object",
+      "properties": {
+        "source_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SourceRef"
+        },
+        "authoritative_for": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+        },
+        "read_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "fresh_until": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "scope_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ScopeRef"
+        },
+        "read_complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_ref",
+        "authoritative_for",
+        "read_at",
+        "fresh_until",
+        "scope_ref",
+        "read_complete"
+      ],
+      "additionalProperties": false
+    },
+    "CompiledValue": {
+      "description": "One value with the origin Noema computed (design §8.2). The agent cannot assert the origin.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TypedValue"
+        },
+        "origin": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ValueOrigin"
+        },
+        "record_evidence": {
+          "$ref": "#/$defs/RecordEvidence"
+        },
+        "comparison_form": {
+          "description": "For text: the separate comparison form Noema computed; the original is kept as sent in value (design §8.1).",
+          "type": "string",
+          "minLength": 1
+        },
+        "declared_external": {
+          "description": "The agent declared that this value came from outside content. It only tightens (design §8.2).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "value",
+        "origin",
+        "declared_external"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "const": "RECORD"
+              }
+            },
+            "required": [
+              "origin"
+            ]
+          },
+          "then": {
+            "required": [
+              "record_evidence"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "enum": [
+                  "PRINCIPAL",
+                  "CONTRACT",
+                  "AGENT"
+                ]
+              }
+            },
+            "required": [
+              "origin"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "record_evidence"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "CompiledAnnotation": {
+      "description": "An annotation: bounded, labelled unverified and never used by Trust (design §8.3).",
+      "type": "object",
+      "properties": {
+        "text": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/Text"
+        },
+        "label": {
+          "const": "UNVERIFIED"
+        },
+        "text_class": {
+          "const": "ANNOTATION"
+        }
+      },
+      "required": [
+        "text",
+        "label",
+        "text_class"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

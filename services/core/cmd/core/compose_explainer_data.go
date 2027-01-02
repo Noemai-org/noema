@@ -108,7 +108,7 @@ func explainerCandidates(env Env, clk clock.Clock, v packload.Pack, pack []byte)
 		if src == nil || src.Client == nil {
 			return nil, nil
 		}
-		reader, err := candidates_api.New(candidates_api.Config{Source: src.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind, Fields: fields})
+		reader, err := candidates_api.New(candidates_api.Config{Source: src.CandidateSearch(), SourceID: candidateSourceID(env, data.resourceKind), Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind, Fields: fields})
 		if err != nil {
 			return nil, fmt.Errorf("cmd/core: the explainer's candidates read cannot be built")
 		}

@@ -95,7 +95,9 @@ func (c Clarifications) ByID(ctx context.Context, tenantID, clarificationID stri
 	return Asked{}, false, ErrClarificationAmbiguous
 }
 
-// fill reads the clarification member as the contract has it (clarification.v1): a document that is not exactly the contract is an error and no question.
+// fill reads the clarification member as the contract has it: a document that is not exactly the contract is an error and no question. The document has no version member, and clarification.v2
+// (A2224(b)) has the same members as clarification.v1 with stricter strings, so a stored question of either major decodes the same way and is read as stored (stored data is immutable; no question is
+// rewritten or re-judged on read).
 func (a *Asked) fill(raw []byte) error {
 	var c contracts.ClarificationV1
 	if err := c.UnmarshalJSON(raw); err != nil {

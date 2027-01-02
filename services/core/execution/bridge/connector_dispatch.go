@@ -9,13 +9,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/binding"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/ports"
 )
 
-// Applier is the connector's write: one apply, as action-connector.v1 defines it. A connector built from binding data satisfies it. It is a port of plain contract types, so this package imports no
-// adapter (INV-14).
-type Applier interface {
-	Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse
-}
+// Applier is the connector's write: one apply, as action-connector.v1 defines it, and the core's generic ActionConnector port (A1052). A connector built from binding data satisfies it. It is a port of
+// plain contract types, so this package imports no adapter (INV-14).
+type Applier = ports.ActionConnector
 
 // ConnectorDispatcher is the generic dispatcher of a governed write (GW1, A1320; REQ-EXE-006, REQ-EXE-007, REQ-EXE-011; INV-03, INV-07, INV-12), the generic connector port that
 // replaced the per-capability case switch (EXE-16). The pack's descriptor decides the connector command and the parameter names (Table.Resolve); the grant decides the subject, the key, the slot and the expected

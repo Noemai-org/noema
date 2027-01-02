@@ -278,15 +278,15 @@ func TestAFailingSignerRecordsAndStoresNothing(t *testing.T) {
 // failingSigner names the Record key and then fails to sign.
 type failingSigner struct{ *signing.Ring }
 
-func (failingSigner) SignJCS(signing.Tag, []byte) (signing.Signed, error) {
+func (failingSigner) SignJCS(context.Context, signing.Tag, []byte) (signing.Signed, error) {
 	return signing.Signed{}, errors.New("no key")
 }
 
 // wrongIdentity answers with a key ID of another identity.
 type wrongIdentity struct{ *signing.Ring }
 
-func (w wrongIdentity) SignJCS(tag signing.Tag, jcs []byte) (signing.Signed, error) {
-	s, err := w.Ring.SignJCS(tag, jcs)
+func (w wrongIdentity) SignJCS(ctx context.Context, tag signing.Tag, jcs []byte) (signing.Signed, error) {
+	s, err := w.Ring.SignJCS(ctx, tag, jcs)
 	s.KeyID = strings.Replace(s.KeyID, "core-record", "core-trust", 1)
 	return s, err
 }
