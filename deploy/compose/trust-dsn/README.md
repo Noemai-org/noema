@@ -24,7 +24,7 @@ A one-shot step that writes the connection files (DSNs) the core reads for each 
 
 - Runs once as root in a container with no network, `cap_drop: [ALL]` plus the few capabilities the Compose file lists, never `DAC_OVERRIDE`; prints file names only, never a value (AGENT-13, INV-29).
 - `deploy/` is a Tier 1 path (AGENTS.md section 11) and `/deploy/compose/` has a line in `.github/CODEOWNERS` (both founders), so a change needs SR, a founder approval and green CI.
-- Tenant list is `NOEMA_TENANTS`; the shared tenant password is a Compose file secret.
+- Tenant list is `NOEMA_TENANTS`; each power login's own secret is a file under `power_logins/<group>__<tenant>` (SEC-15, DEBT-13); there is no shared tenant password and no Compose secret.
 
 ## What it needs
 
