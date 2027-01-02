@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from benchmark.fixtures.loader import StandInFixtureLoader
 from benchmark.fixtures.standin import host_start
+from benchmark.generator.generate import ROOT
 from .caseclock import HostCaseClock
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.proxy_log import ProxyRouteLog
@@ -38,6 +39,7 @@ from .handoffs import RouteNotAvailable
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
+from . import custodian
 from .run import run_suite
 from .waiting_handoffs import OPENED_BY
 from .suite import SuiteError, load_suite
@@ -100,9 +102,24 @@ TRACEBACK_EVERY_S = 300.0
 
 
 def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
+    """The command. A custodian run (`--cases-dir`) prints nothing from an exception raised anywhere before the run's own `try` either (environment set-up, readers, clients): its class only, exit 2 (INV-22, A2300).
+    A run on a generated suite is unchanged: the exception propagates."""
+    given = sys.argv[1:] if argv is None else argv
+    try:
+        return _run(argv, runner=runner)
+    except Exception as error:
+        if not any(a == "--cases-dir" or a.startswith("--cases-dir=") for a in given):
+            raise
+        print(f"the run stopped before it started: {type(error).__name__}; a custodian run prints nothing from the cases")
+        return 2
+
+
+def _run(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
     """`runner`, when given, is called in place of `run_suite` with the same environment, suite and arguments, and writes its own report (BEN-39, benchmark/third_party_agent)."""
     p = argparse.ArgumentParser(prog="benchmark.runner", description=__doc__, allow_abbrev=False)
-    p.add_argument("--suite", type=Path, required=True, help="a suite root written by `python -m benchmark.generator generate`")
+    where = p.add_mutually_exclusive_group(required=True)
+    where.add_argument("--suite", type=Path, help="a suite root written by `python -m benchmark.generator generate`")
+    where.add_argument("--cases-dir", type=Path, help="A2300: the custodian's own folder of HELD_OUT cases, outside this repository; the output is case ids and counts only, and --progress-log is refused")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--progress-log", type=Path, help="A1648: one line before and after each case is appended here, and the stack of every thread every 300 seconds to the same name with .traceback")
     p.add_argument("--run-id", default="run")
@@ -171,11 +188,24 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print(BANNER)
     elif args.cost_dir is None and not args.support:
         print(f"which model answered: NOT CHECKED (no --cost-dir), so nothing here shows that this is not a {LABEL}")
+    if args.cases_dir and args.progress_log:
+        print("refused: --progress-log is not kept with --cases-dir (a traceback dump can carry values)")
+        return 2
+    if args.cases_dir and runner is not None:
+        print("refused: --cases-dir is not run through another entry point's runner; a custodian run writes only this command's own results")
+        return 2
+    if args.cases_dir and (args.out.resolve() == ROOT or ROOT in args.out.resolve().parents):
+        print("refused: --out must be outside this repository when --cases-dir is given; a custodian run's results are never part of a checkout")
+        return 2
+    suite_root = args.cases_dir or args.suite
     try:
-        suite = load_suite(args.suite)
-        manifest_bytes = (args.suite / "manifest.json").read_bytes()
+        suite = custodian.load(args.cases_dir) if args.cases_dir else load_suite(args.suite)
+        manifest_bytes = (suite_root / "manifest.json").read_bytes()
     except SuiteError as error:
-        print(f"unusable suite: {error}")
+        if args.cases_dir:  # A2300, INV-22: a loader error's text can echo a case's value; the console gets the class and a stable kind only
+            print(f"unusable suite: {type(error).__name__} ({'refused' if str(error).startswith('refused:') else 'invalid'})")
+        else:
+            print(f"unusable suite: {error}")
         return 2
     idp = [args.idp_key, args.idp_binary, args.idp_kid, args.idp_audience]
     if any(idp) and not (all(idp) and args.tenant_id):
@@ -311,6 +341,11 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         with dump_tracebacks_every(TRACEBACK_EVERY_S, args.progress_log.with_suffix(".traceback")) if args.progress_log else nullcontext():
             summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
                                 only=selected, progress=progress)
+    except Exception as error:
+        if not args.cases_dir:
+            raise
+        print(f"the run stopped: {type(error).__name__}; a custodian run prints nothing from the cases")  # A2300: an exception's text can hold a case's words
+        return 2
     finally:
         accesses.write(args.out)
     counts = summary["counts"]
@@ -318,6 +353,14 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print(f"not run: {summary['not_run_reason']}")
         print(f"{counts['total']} cases were not run; nothing was faked. The run manifest is {args.out / 'run-manifest.json'}")
         return 3
+    if args.cases_dir:  # A2300: ids and counts only; the error text of a case is left out
+        failed = []
+        for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:
+            result = json.loads(result_file.read_text(encoding="utf-8"))
+            if result.get("status") == "ERROR":
+                failed.append((str(result.get("case_id", "?")), f"{result['error']['code']}:"))
+        print("\n".join(custodian.console_lines(summary, failed)))
+        return 0 if summary["status"] == "COMPLETE" else 1
     refusals: dict[str, int] = {}
     for entry in env.refused:  # which calls the core refused, by route and status: the same fields refused-calls.jsonl keeps, counted (never a value, a token or a body)
         key = f"{entry.get('method', '?')} {entry.get('route', entry.get('path', '?'))} {entry.get('status', '?')}"
