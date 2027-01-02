@@ -143,3 +143,45 @@ func TestThePubCommandPrintsThePublicHalfOnly(t *testing.T) { // SEC-21 (A2010)
 		t.Fatalf("printed %q / %q", out.String(), errb.String())
 	}
 }
+
+// R23 (2 Jan 2027): the soak and release-record kinds. Each has its own label, so a signature made for one never verifies as another.
+var newKinds = map[string]string{
+	"soak-qualification":  "noema/soak-qualification/v1\n",
+	"model-qualification": "noema/model-qualification/v1\n",
+	"release-attestation": "noema/release-attestation/v1\n",
+}
+
+func TestEachNewKindHasItsOwnExactLabel(t *testing.T) { // SEC-21, REL-03
+	seen := map[string]bool{"noema/connector-qualification/v2\n": true}
+	for kind, want := range newKinds {
+		m, err := message(kind, []byte(`{"a":1}`))
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		if string(m) != want+`{"a":1}` {
+			t.Fatalf("%s: message %q", kind, m)
+		}
+		if seen[want] {
+			t.Fatalf("%s: label %q is not distinct", kind, want)
+		}
+		seen[want] = true
+	}
+}
+
+func TestASignatureForOneKindDoesNotVerifyAsAnother(t *testing.T) { // SEC-21, REL-03: domain separation
+	dir := t.TempDir()
+	key := write(t, dir, "k.key", seedHex+"\n", 0o400)
+	pub := write(t, dir, "k.pub", pubHex+"\n", 0o644)
+	body := write(t, dir, "b.json", `{"x":1}`, 0o644)
+	var sig, errb bytes.Buffer
+	if code := run([]string{"sign", "-kind", "soak-qualification", "-key", key, "-key-id", "soak.ed25519.1", "-in", body}, &sig, &errb); code != 0 {
+		t.Fatalf("sign: %s", errb.String())
+	}
+	s := strings.TrimSpace(sig.String())
+	for kind, want := range map[string]int{"soak-qualification": 0, "model-qualification": 1, "release-attestation": 1, "connector-qualification": 1} {
+		var out, e bytes.Buffer
+		if got := run([]string{"verify", "-kind", kind, "-pub", pub, "-in", body, "-sig", s}, &out, &e); got != want {
+			t.Fatalf("verify as %s: exit %d, want %d", kind, got, want)
+		}
+	}
+}

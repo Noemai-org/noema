@@ -38,3 +38,18 @@ class Prepare(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Kinds(unittest.TestCase):
+    """R23: the soak and release-record kinds carry no tenant; only the connector qualification is signed for a tenant."""
+
+    def test_the_new_kinds_sign_the_record_without_sig_and_without_a_tenant(self) -> None:
+        for kind in ("soak-qualification", "model-qualification", "release-attestation"):
+            self.assertEqual(prepare.body(REC, "", kind=kind), '{"a":"x","b":2,"schema_version":"1.0"}', kind)
+            self.assertEqual(prepare.body(REC, "t1", kind=kind), '{"a":"x","b":2,"schema_version":"1.0"}', kind)
+
+    def test_an_unknown_kind_and_a_tenantless_connector_record_are_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            prepare.body(REC, "t1", kind="receipt")
+        with self.assertRaises(ValueError):
+            prepare.body(REC, "", kind="connector-qualification")
