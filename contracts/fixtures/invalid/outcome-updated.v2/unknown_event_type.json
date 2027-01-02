@@ -1,0 +1,14 @@
+{
+  "schema_version": "2.0",
+  "event_id": "evt_01J9XB",
+  "correlation_id": "corr_4c21f9",
+  "occurred_at": "2027-01-02T09:48:36Z",
+  "sig": {
+    "key_id": "tenant-webhook-1",
+    "value": "c2ln"
+  },
+  "event_type": "action.paused",
+  "proposal_id": "prp_01J9XC",
+  "hold_reason": "AWAITING_AUTHENTICATED_CONFIRMATION",
+  "summary": "The action is held and waits for a confirmation."
+}

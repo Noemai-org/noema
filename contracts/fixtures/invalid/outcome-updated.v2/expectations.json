@@ -1,0 +1,11 @@
+{
+  "held_without_reason.json": "oneOf",
+  "held_with_a_verdict.json": "oneOf",
+  "hold_reason_outside_the_list.json": "oneOf",
+  "expired_with_a_reason.json": "oneOf",
+  "unknown_event_type.json": "oneOf",
+  "summary_with_account_number.json": "oneOf",
+  "carries_tenant_id.json": "oneOf",
+  "missing_signature.json": "oneOf",
+  "outcome_without_verdict.json": "oneOf"
+}
