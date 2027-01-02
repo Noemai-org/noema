@@ -12,23 +12,26 @@ All objects the check writes are SYNTHETIC and live under `ci-probe/`.
 
 SEC-14 (evaluation, done), SEC-16 (anchoring confirmed running), REC-07 (the anchor publisher); REQ-AUD-007. The policies below are tested, as text, by `deploy/spike/anchor-store/test_anchor_policies.py` against every row of `aws_check.py` (see "What each row of the check needs"). That test does not call AWS.
 
-## Three values you choose, and what this script will not choose
+## The three values (decided by the Founder, 2 Jan 2027)
 
-| Value | Rule | Chosen by |
-|---|---|---|
-| `BUCKET_NAME` | 3 to 63 characters; lower-case letters, digits and hyphens only; starts and ends with a letter or digit; unique across all of AWS. Use hyphens, not dots. See the examples below. | Founder |
-| `REGION` | One AWS region code shaped like `eu-west-1`, `us-east-2` or `ap-southeast-1`. The check refuses any other shape before it sends a request. | Founder |
-| `RETENTION_DAYS` | The default Compliance retention, in whole days. The smallest S3 accepts is 1. **Nobody, the root user included, can remove or shorten it once an object has it**, so for a test bucket keep it short. This script does not pick it. | Founder |
+| Value | Decision |
+|---|---|
+| `BUCKET_NAME` | `noema-anchor-test-` followed by six lower-case letters or digits, chosen by the Founder (for example `noema-anchor-test-7k2q9m`). The name must be unique across all of AWS; if AWS says it is taken, choose another six. |
+| `REGION` | `eu-west-3`. |
+| `RETENTION_DAYS` | `1`. The default Compliance retention is 1 day. **Nobody, the root user included, can remove or shorten it once an object has it.** |
+
+The lifecycle rule uses 1 day for expiry and 1 day for noncurrent versions (Part 1 step 10).
 
 What the check's own validators accept (`aws_check.py`, `_BUCKET` and `_REGION`); the test runs every line against the real patterns:
 
 ```text name-examples
 bucket accept: anchor-test-7k2q9m
-bucket accept: noema-anchor-test-01
+bucket accept: noema-anchor-test-01a9z0
 bucket refuse: Anchor_Test
 bucket refuse: ab
 bucket refuse: anchor..test
 bucket refuse: -anchor-test
+region accept: eu-west-3
 region accept: eu-west-1
 region accept: us-east-2
 region accept: ap-southeast-1

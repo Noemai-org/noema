@@ -237,6 +237,18 @@ class PolicyDocument(unittest.TestCase):
         need = re.findall(r'"(ANCHOR_[A-Z_]+)"', re.search(r"need = \[(.*?)\]", src, re.S).group(1))
         self.assertEqual(sorted(need), sorted(re.findall(r"\$\{\{ (?:vars|secrets)\.(ANCHOR_[A-Z_]+) \}\}", wf)), "check and workflow disagree on names")
 
+    def test_the_founders_values_and_the_selftest_paths(self):
+        """R27, R45 (2 Jan 2027): the values are the Founder's; a change to the script or to this test triggers the self-test."""
+        for must in ("noema-anchor-test-", "`eu-west-3`", "| `RETENTION_DAYS` | `1`."):
+            self.assertIn(must, self.text)
+        ok = re.compile(r"noema-anchor-test-[a-z0-9]{6}")
+        self.assertTrue(ok.fullmatch("noema-anchor-test-7k2q9m") and ac._BUCKET.fullmatch("noema-anchor-test-7k2q9m"))
+        ac.Store(ac.aws_endpoint("eu-west-3"), "eu-west-3", "noema-anchor-test-7k2q9m", "k", "s")
+        wf = read(WORKFLOW)
+        paths = re.search(r"pull_request:\n\s+paths: \[(.*?)\]", wf).group(1)
+        for p in ("deploy/spike/anchor-store/test_anchor_policies.py", "docs/security/anchor-aws-click-script.md"):
+            self.assertIn("'%s'" % p, paths, "anchor-aws.yml paths: must list " + p)
+
     def test_the_settings_the_check_depends_on_are_in_the_steps(self):
         for must in ("Object Lock", "Compliance", "Versioning", "ci-probe/", "Block all public access", "Create access key", WRITER, VERIFIER,
                      "Default retention", "Lifecycle", "Bucket policy"):

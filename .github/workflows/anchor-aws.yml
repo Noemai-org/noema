@@ -6,7 +6,7 @@
 name: anchor-aws
 on:
   pull_request:
-    paths: ['deploy/spike/anchor-store/aws_check.py', 'deploy/spike/anchor-store/test_aws_check.py', 'deploy/spike/anchor-store/s3.py', '.github/workflows/anchor-aws.yml']
+    paths: ['deploy/spike/anchor-store/aws_check.py', 'deploy/spike/anchor-store/test_aws_check.py', 'deploy/spike/anchor-store/s3.py', 'deploy/spike/anchor-store/test_anchor_policies.py', 'docs/security/anchor-aws-click-script.md', '.github/workflows/anchor-aws.yml']
   workflow_dispatch:
   schedule:
     - cron: '41 5 * * 1'
