@@ -196,6 +196,30 @@ func (w *WriteRunner) ContinueAfterConfirmation(ctx context.Context, s Session, 
 	return u.evaluate(intentRef)
 }
 
+// ContinueAfterOverride takes an investigation that Trust could not decide (BLOCKED_UNKNOWN) to a fresh evaluation once the Record holds an operator's override of its hold (R22, the Architect's ruling of
+// 2 Jan 2027; UI-08, O9; REQ-TRU-017; INV-01, INV-03, INV-17; AGENT-08). It is the confirmation's twin with one difference: the state is BLOCKED_UNKNOWN and no other (WAITING and ESCALATING are excluded). The runner
+// reads nothing about the override: it moves, reads the evidence again (a new snapshot) and asks Trust, which decides with no model on the path; a grant, if Trust issues one, is a new grant of the new decision, and
+// the override is spent once by trust/held.Release (a hold has one release) after that decision. The move does not use the timer's budget. Any other state is ErrNotResumable: nothing moves, so a second call for one
+// override does nothing. The turn's receipt is the investigation's own recorded input (A161), and the session is the requester's, never the operator's (INV-12).
+func (w *WriteRunner) ContinueAfterOverride(ctx context.Context, s Session, t Turn, inv Investigation, intentRef string) (Result, error) {
+	if err := w.admitOn(ctx, s, t, inputReceived, proposalReceived); err != nil {
+		return Result{}, err
+	}
+	if inv.ID != t.InvestigationID || intentRef == "" {
+		return Result{}, ErrBadTurn
+	}
+	if inv.State != "BLOCKED_UNKNOWN" {
+		return Result{Investigation: inv}, fmt.Errorf("%w: %s", ErrNotResumable, inv.State)
+	}
+	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
+	ctx = WithTurnID(ctx, t.RequestID)
+	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w}
+	if err := u.move("EVALUATING"); err != nil {
+		return u.result(""), err
+	}
+	return u.evaluate(intentRef)
+}
+
 // wrun is a run with the write path's budget.
 type wrun struct {
 	run
