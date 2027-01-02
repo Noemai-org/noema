@@ -1,7 +1,7 @@
 package resume_test
 
 // ING-21 (ruling 2 of 1 Jan 2027; REQ-INP-004; INV-12; EC-C03): an agent follows up on its own investigation by reference. Only the owning agent's session opens it: the session's
-// tenant, principal AND agent must be the ones the stored intent names. Another agent's reference, another principal's, another tenant's, a customer's and an unknown one read exactly
+// tenant, principal AND agent must be the ones the stored intent names. Another agent's reference, another principal's, another tenant's, a person's and an unknown one read exactly
 // alike (ErrNotFound); all but the unknown and the other tenant's raise a security event. No database: spies. All data is SYNTHETIC.
 
 import (
@@ -43,7 +43,7 @@ func TestAnotherAgentsInvestigationIsNotFoundAndRaisesASecurityEvent(t *testing.
 	for name, a := range map[string]intentstore.Admitted{
 		"another agent of the same principal": agentPrior(session.PrincipalID, "agt_01J9ZZZZZZZZZZZZZZZZZZZZZZ"),
 		"another principal's agent":           agentPrior("usr_99999", agentSession.AgentID),
-		"a customer's investigation":          agentPrior(session.PrincipalID, ""),
+		"a person's investigation":          agentPrior(session.PrincipalID, ""),
 	} {
 		r, _, st, dn := world(a)
 		if _, err := r.OpenForAgent(context.Background(), agentSession, agentActor, ref); !errors.Is(err, resume.ErrNotFound) {

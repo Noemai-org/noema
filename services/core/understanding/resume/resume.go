@@ -62,7 +62,7 @@ func (r Resolver) Open(ctx context.Context, s understanding.Session, actor, conv
 }
 
 // OpenForAgent is Open for an agent's follow-up (ING-21; ruling 2 of 1 Jan 2027): the same order and the same single answer, and the stored intent must name the session's own principal
-// AND the session's own agent (`principal.agent_id`). Another agent's investigation, another principal's, and a customer's (which names no agent) all end as ErrNotFound with a security event
+// AND the session's own agent (`principal.agent_id`). Another agent's investigation, another principal's, and a person's (which names no agent) all end as ErrNotFound with a security event
 // (REQ-INP-004); the ownership check comes before the state, so none of them learns whether the investigation has ended. An agent session with no agent is ErrNotFound with no read.
 func (r Resolver) OpenForAgent(ctx context.Context, s understanding.AgentSession, actor, conversationRef string) (intentstore.Admitted, error) {
 	if r.Reader == nil || r.States == nil || r.Denials == nil {
@@ -74,7 +74,7 @@ func (r Resolver) OpenForAgent(ctx context.Context, s understanding.AgentSession
 	return r.open(ctx, s.Session, s.AgentID, actor, conversationRef)
 }
 
-// open is the one resolution: agentID is "" for a customer's follow-up and the session's agent for an agent's.
+// open is the one resolution: agentID is "" for a person's follow-up and the session's agent for an agent's.
 func (r Resolver) open(ctx context.Context, s understanding.Session, agentID, actor, conversationRef string) (intentstore.Admitted, error) {
 	if r.Reader == nil || r.States == nil || r.Denials == nil {
 		return intentstore.Admitted{}, errIncomplete
@@ -110,7 +110,7 @@ func (r Resolver) open(ctx context.Context, s understanding.Session, agentID, ac
 	return prior, nil
 }
 
-// ownersOf is the principal and the agent the stored document names: "" for a member it does not carry (a customer's intent names no agent).
+// ownersOf is the principal and the agent the stored document names: "" for a member it does not carry (a person's intent names no agent).
 func ownersOf(doc []byte) (principal, agent string) {
 	var d struct {
 		Principal struct {
