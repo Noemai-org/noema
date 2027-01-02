@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,9 +36,9 @@ func ports() origin.Ports {
 		Resolve: func(context.Context, string) (agentauth.Client, agentauth.KeySet, error) {
 			return agentauth.Client{}, nil, agentauth.ErrRefused
 		},
-		Channels: []agentauth.Channel{agentauth.ChannelAgent},
-		Ops:      []agentauth.Operation{{Scope: "orders:read", Hint: "Look at an order", Changes: "none"}},
-		Device:   func(string) bool { return false },
+		Pack:   packWith(`["agent"]`, "4.0"),
+		Ops:    []agentauth.Operation{{Scope: "orders:read", Hint: "Look at an order", Changes: "none"}},
+		Device: func(string) bool { return false },
 	}
 }
 
@@ -53,7 +54,7 @@ func TestTheCompositionRefusesEachMissingPort(t *testing.T) {
 	for name, drop := range map[string]func(*origin.Ports){
 		"facts": func(p *origin.Ports) { p.Facts = nil }, "now": func(p *origin.Ports) { p.Now = nil }, "session": func(p *origin.Ports) { p.Session = nil },
 		"sign-in": func(p *origin.Ports) { p.SignIn = nil }, "ceilings": func(p *origin.Ports) { p.Ceilings = nil }, "resolve": func(p *origin.Ports) { p.Resolve = nil },
-		"channels": func(p *origin.Ports) { p.Channels = nil }, "issuer": func(p *origin.Ports) { p.Issuer = "" }, "domain": func(p *origin.Ports) { p.Domain = "" },
+		"pack": func(p *origin.Ports) { p.Pack = nil }, "issuer": func(p *origin.Ports) { p.Issuer = "" }, "domain": func(p *origin.Ports) { p.Domain = "" },
 	} {
 		p := ports()
 		drop(&p)
@@ -93,5 +94,43 @@ func TestACompositionWithAnIncompleteMode2RefusesToBuild(t *testing.T) {
 	p.Mode2 = nil
 	if _, err := origin.Compose(cfg(t), p, &store.Store{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// packWith is a minimal SYNTHETIC pack document: the channels come from the pack and from nowhere else (R43, PGE-02).
+func packWith(channels, version string) []byte {
+	ch := ""
+	if channels != "" {
+		ch = `, "channels": ` + channels
+	}
+	return []byte(`{"schema_version": "` + version + `"` + ch + `}`)
+}
+
+func TestTheChannelsTheServerPublishesAreTheOnesThePackNamesAndNoOther(t *testing.T) {
+	for channels, want := range map[string][]string{`["agent"]`: {"agent"}, `["web", "apis"]`: {"apis", "web"}} {
+		p := ports()
+		p.Pack = packWith(channels, "4.0")
+		h, err := origin.Compose(cfg(t), p, &store.Store{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/.well-known/poppy.json", nil))
+		for _, c := range []string{"agent", "apis", "web"} {
+			named := strings.Contains(rec.Body.String(), `"`+c+`"`)
+			if named != slices.Contains(want, c) {
+				t.Errorf("pack channels %s: the discovery file names %s: %v", channels, c, named)
+			}
+		}
+	}
+}
+
+func TestAPackWithNoUsableChannelsComposesNothing(t *testing.T) {
+	for name, pack := range map[string][]byte{"none": packWith("", "4.0"), "empty": packWith("[]", "4.0"), "unknown": packWith(`["voice"]`, "4.0"), "a pack.v3": packWith("", "3.1"), "not json": []byte("{")} {
+		p := ports()
+		p.Pack = pack
+		if _, err := origin.Compose(cfg(t), p, &store.Store{}); err == nil {
+			t.Errorf("composed with a pack with %s", name)
+		}
 	}
 }
