@@ -1,4 +1,4 @@
--- 0246: the UTC days on which a key-rotation alert reached the Record, kept in the database so that a restart does not repeat the day's alert (SEC-24; the Architect's rulings of 31 Dec 2026 item 26 and of 1 Jan 2027; REQ-AUD-001, REQ-SEC-004; INV-11, INV-21). Forward-only: never edited after merge.
+-- 0241: the UTC days on which a key-rotation alert reached the Record, kept in the database so that a restart does not repeat the day's alert (SEC-24; the Architect's rulings of 31 Dec 2026 item 26 and of 1 Jan 2027; REQ-AUD-001, REQ-SEC-004; INV-11, INV-21). Forward-only: never edited after merge.
 -- Number: the next above the highest claimed (0245 is the receipt digest form, 0244 the held release); the first to merge keeps it, the later renumbers (A2237).
 -- No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --

@@ -265,7 +265,7 @@ func (a custodyAlerts) RotationDue(ctx context.Context, tenantID, capabilityID s
 // errAlertedToday is a rotation alert that the database already holds for this tenant, capability and UTC day (a process that restarted, or another one): nothing is written again.
 var errAlertedToday = errors.New("cmd/core: the rotation alert of this UTC day is already on the Record")
 
-// write appends the alert. With a day, the day is claimed first in the same transaction (rotation_alert_day, 0246): a day that is already claimed writes nothing and returns errAlertedToday, so the
+// write appends the alert. With a day, the day is claimed first in the same transaction (rotation_alert_day, 0241): a day that is already claimed writes nothing and returns errAlertedToday, so the
 // once-for-each-UTC-day rule holds across restarts and across processes, and a failed append leaves the day unclaimed.
 func (a custodyAlerts) write(ctx context.Context, tenantID, capabilityID, alert, part, day string) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, a.in.Timeout)
