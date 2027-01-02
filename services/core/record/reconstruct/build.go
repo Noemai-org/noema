@@ -219,7 +219,7 @@ func assemble(tenantID, correlationID string, span []chain.Row, docs map[string]
 // payloadEntry is the entry of one event in the payloads of the body (reconstruction.v4): the payload as its contract defines it, or nothing when the type has none or the stored payload
 // cannot be served. It adds what was not served to the counts of res.
 func payloadEntry(r chain.Row, stored map[string]any, res *Result) (map[string]any, bool) {
-	out, defined := servePayload(r.EventType, stored)
+	out, defined := servePayloadAt(r.SchemaVersion, r.EventType, stored)
 	if !defined {
 		return nil, false
 	}

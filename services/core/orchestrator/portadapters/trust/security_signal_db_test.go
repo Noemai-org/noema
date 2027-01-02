@@ -5,6 +5,7 @@ package trustport
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -89,9 +90,20 @@ func TestA2411ASecuritySignalIsRecordedAsADecisionRecordV5(t *testing.T) {
 			if _, grants, _ := w.rows(t); grants != 0 {
 				t.Errorf("%s: %d grants", c.name, grants)
 			}
-			// The proof is readable: the reconstruction of the correlation is served, not refused as unprojectable.
-			if _, err := reconstruct.BuildWith(recCtx(t), w.reader, recTenant, "corr_ABC123", reconstruct.Options{Payloads: true}); err != nil {
+			// The proof is readable: the reconstruction of the correlation is served, and a refusal of major 7 is served with its reason, not dropped (R17).
+			res2, err := reconstruct.BuildWith(recCtx(t), w.reader, recTenant, "corr_ABC123", reconstruct.Options{Payloads: true})
+			if err != nil {
 				t.Errorf("%s, switch %v: the reconstruction of the correlation is not served: %v", c.name, switchOn, err)
+			}
+			if c.outcome == decide.Reject {
+				for _, r := range rows {
+					if r.EventType == "TRUST_REFUSED" && r.SchemaVersion != "7.0" {
+						t.Errorf("%s, switch %v: TRUST_REFUSED is written at %s, want 7.0 (the reason is a code of enums.v7)", c.name, switchOn, r.SchemaVersion)
+					}
+				}
+				if res2.Omitted != 0 || res2.Dropped != 0 || !strings.Contains(string(res2.Body), `"SECURITY_SIGNAL"`) {
+					t.Errorf("%s, switch %v: the reconstruction omitted %d and dropped %d payloads, or does not state the reason", c.name, switchOn, res2.Omitted, res2.Dropped)
+				}
 			}
 		}
 	}

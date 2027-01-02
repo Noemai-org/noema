@@ -17,8 +17,17 @@ func (w *Writer) appendTrustRefused(ctx context.Context, tx pgx.Tx, r Request, d
 	if r.Decision.Outcome() != decide.Reject {
 		return nil
 	}
-	if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "TRUST_REFUSED", SchemaVersion: "4.14",
-		ObjectRef: decisionID, Payload: map[string]any{"decision_id": decisionID, "reason_codes": reasonStrings(r.Decision)}}); err != nil {
+	payload := map[string]any{"decision_id": decisionID, "reason_codes": reasonStrings(r.Decision)}
+	var err error
+	if recordIsV5(r.Decision) {
+		// R17: a reason of enums.v7 that minor 4.14 does not list is written at major 7.
+		_, err = w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "TRUST_REFUSED", SchemaVersion: "7.0",
+			ObjectRef: decisionID, Payload: payload})
+	} else {
+		_, err = w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "TRUST_REFUSED", SchemaVersion: "4.14",
+			ObjectRef: decisionID, Payload: payload})
+	}
+	if err != nil {
 		return fmt.Errorf("%sappend TRUST_REFUSED: %w", errPrefix, err)
 	}
 	return nil

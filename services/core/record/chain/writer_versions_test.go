@@ -54,7 +54,11 @@ var declaredWriters = map[string]declared{
 }
 
 // knownDisagreements are writers on this branch whose version is not the table's. Key: "<file>:<function>:<EVENT_TYPE>".
-var knownDisagreements = map[string]string{}
+var knownDisagreements = map[string]string{
+	// R17 (2 Jan 2027): a refusal whose reason is a code of enums.v7 is written at major 7 (record-event.v7.json). The table is record-event-versions.v2, whose entries admit major 4 and 6.0 only; a
+	// table that lists 7.0 is a new major of the table (AGENT-15), which is a change request of its own: owner G2, task TRU-14, [OPEN] OD-P-425.
+	"trust/recorder/trust_refused.go:appendTrustRefused:TRUST_REFUSED": "G2, TRU-14: the table has no major 7 yet (record-event-versions.v3)",
+}
 
 type declared struct {
 	types  []string

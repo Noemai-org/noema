@@ -36,6 +36,8 @@ const (
 	ReceiptTag       Tag = "noema/receipt/v1\n"
 	RecordEventTag   Tag = "noema/record-event/v1\n"
 	RecordEventV6Tag Tag = "noema/record-event/v6\n"
+	// RecordEventV7Tag is the label of record-event.v7, the core reason codes of enums.v7 (TRU-14, R17 of 2 Jan 2027; A1680's rule for a new record major): the record-event tag with the major 7.
+	RecordEventV7Tag Tag = "noema/record-event/v7\n"
 	// RecordEventV8Tag is the label of record-event.v8, the hold event types (ING-22; A1680's rule for a new record major): the record-event tag with the major 8.
 	RecordEventV8Tag  Tag = "noema/record-event/v8\n"
 	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
@@ -49,15 +51,17 @@ const (
 )
 
 func (t Tag) known() bool {
-	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == RecordEventV8Tag || t == OutcomeVerdictTag || t == AnchorCorrectionTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
+	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == RecordEventV7Tag || t == RecordEventV8Tag || t == OutcomeVerdictTag || t == AnchorCorrectionTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
 }
 
 // RecordEventTagFor is the label a Record event is signed and verified under, chosen by the schema_version inside its signed body (A1089, A1680): major 6
-// ("6." followed by anything) is RecordEventV6Tag, major 8 (ING-22) is RecordEventV8Tag, and every other version, major 7 included,, or none, is RecordEventTag. Migration 0072 makes the same choice in the database.
+// ("6." followed by anything) is RecordEventV6Tag, major 8 (ING-22) is RecordEventV8Tag, and every other version, or none, is RecordEventTag. Migration 0072 makes the same choice in the database.
 func RecordEventTagFor(schemaVersion string) Tag {
 	switch {
 	case strings.HasPrefix(schemaVersion, "6."):
 		return RecordEventV6Tag
+	case strings.HasPrefix(schemaVersion, "7."):
+		return RecordEventV7Tag
 	case strings.HasPrefix(schemaVersion, "8."):
 		return RecordEventV8Tag
 	}

@@ -58,7 +58,7 @@ func TestTheWriterRefusesAModeTwoEventOutsideV6(t *testing.T) {
 		{"the v6 kind name in v3", v6Event("GRANT_SPENT", "end_user:usr_SYN01", "", "")},
 		{"an agent actor", v6Event("PROPOSAL_RECEIVED", "agent:agt_SYN01", "", "")},
 		{"an unknown kind in v6", v6Event("SECURITY_EVENT", "end_user:usr_SYN01", "AGENT_SAID_SO", "6.0")},
-		{"major 7", v6Event("PROPOSAL_RECEIVED", "end_user:usr_SYN01", "", "7.0")},
+		{"major 9 (major 7 is admitted since R17, TRU-14, and has its own tests in v7_test.go)", v6Event("PROPOSAL_RECEIVED", "end_user:usr_SYN01", "", "9.0")},
 	}
 	for _, c := range refused {
 		if err := writerAccepts(c.ev); err == nil {

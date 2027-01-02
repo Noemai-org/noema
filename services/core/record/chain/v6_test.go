@@ -101,7 +101,7 @@ func TestTheVerifierReadsV6FromTheSignedVersion(t *testing.T) {
 		{"an agent is never the actor", "PROPOSAL_RECEIVED", "agent:agt_SYN01", "6.0", "6.0"},
 		{"the body says 6.0, the column 4.0", "PROPOSAL_RECEIVED", "end_user:usr_SYN01", "6.0", "4.0"},
 		{"a malformed v6 minor", "PROPOSAL_RECEIVED", "end_user:usr_SYN01", "6.x", "6.x"},
-		{"major 7", "PROPOSAL_RECEIVED", "end_user:usr_SYN01", "7.0", "7.0"},
+		{"major 9 (major 7 is admitted since R17, TRU-14: v7_test.go)", "PROPOSAL_RECEIVED", "end_user:usr_SYN01", "9.0", "9.0"},
 	}
 	for _, c := range bad {
 		_, err := chain.VerifyRows("ten_ver", []chain.Row{v6Row(t, c.typ, c.actor, "", c.body, c.column)})

@@ -359,3 +359,15 @@ The second kind named here before, a later step refused before the policy, is re
 
 ## Duplicate answers (same session, 23:40 WAT)
 - `TestA2411TheSameHoldAskedTwiceAndAtOnceIsOneDecision` (real PostgreSQL; O4, A2161; REQ-TRU-001, INV-03, INV-21): the same held request asked twice, and asked by eight callers at once, is one decision and one hold record, no grant. Hand mutant run and caught: a per-call nonce in the hold's key makes it fail (file restored from a backup copy).
+
+# Session 2027-01-02 01:00 WAT · TRU-14 (the chain admits major 7, R17; stacked on noema#2138)
+
+## Session summary
+- What changed: the chain writes and verifies record-event.v7 (the v6 set, core reason codes of enums.v7) under its own label `noema/record-event/v7` (`record/chain/version.go`, `execution/signing`, `internal/recordsig`, `platform/sigverify`; migration `0242_record_event_v7_signing_label.sql`, the number a claim, C1 renumbers at merge, EL reads it). Trust writes a TRUST_REFUSED whose reason is CAPABILITY_NOT_ENABLED or SECURITY_SIGNAL at 7.0 and every other refusal at 4.14 as before. The reconstruction reader serves an event of major 7 from its own refusal form (`record/reconstruct/payload_allow_v7.go`), which lists the codes of enums.v7: before, the payload of such a refusal was omitted and a member dropped (red seen).
+- Deliberate, recorded changes of existing tests (each encoded "major 7 is refused", which R17 reverses; none weakened, the refusal stays covered at major 9): `chain/v6_internal_test.go`, `chain/v6_test.go`, `chain/v8_test.go`, `signing/record_label_v8_test.go`. `writer_versions_test.go` lists the one disagreement with record-event-versions.v2 (whose entries admit 4.x and 6.0 only): a table of major 3 is its own change request, owner G2, OD-P-425.
+- Tests (REQ-AUD-001, REQ-AUD-003, REQ-AUD-006; INV-10, INV-11): `chain/v7_test.go`, `chain/signing_label_v7_db_test.go`, `signing/record_label_v7_test.go`, `reconstruct/payload_allow_v7_test.go`, and `portadapters/trust/security_signal_db_test.go` (writes 7.0, the reconstruction states the reason).
+- Also: the stray `|||||||` lines of `status/TRU-14.md` removed; `gofmt` of `every_reject_recorded_test.go`.
+- For BO2: a TRUST_REFUSED that names SECURITY_SIGNAL is now major 7; the four v8 hold events are untouched.
+
+## Pre-work for the next agent
+- Exact next step: `hold.Admit` (R16, R20), the operator stop (R21), NO_AUTHORITY_ROUTE (R18), the O9 override (R19).
