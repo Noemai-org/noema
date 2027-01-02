@@ -291,6 +291,21 @@ The second kind named here before, a later step refused before the policy, is re
 - Tests (REQ-TRU-001, REQ-SEC-005, AGENT-15): `trust/grants/record_v5_test.go` (6), red first (the build failed with `SignRecordV5` undefined). Hand mutants run, each fails a test: signing under the v4 label; accepting major 4 in place of 5.
 - Not done, with the reason: the recorder still writes `decision-record.v2` only. Writing a v5 record with CAPABILITY_NOT_ENABLED also needs `record-event.v7`, because the DECISION_MADE payload of `record-event.v6` lists its reason codes inline (`CAPABILITY_MODE_NOT_SET` is there, `CAPABILITY_NOT_ENABLED` is not), and a reader for v5 in the stored-decision replay path (`trust/recorder/inputkey.go` reads v2 only). That is one more contract major, so it is a Founder decision, not a side edit (AGENTS §14).
 
+# Session 2026-12-31 14:30 WAT · TRU-14 (contract first: the HOLD reasons)
+
+## Session summary
+- What changed: a new `contracts/schemas/hold-reason.v1.json`, the closed list of the ten reasons a held action carries (the Founder's list, A2381), with fixtures, an inventory row and a migration note, and regenerated Go and Python models. No existing contract is edited; none reads the list yet.
+- Why: the Founder's order of 31 Dec to ship contract versions first so Trust, the console and the benchmark can build on one list.
+- Risks: a consumer must adopt it by its own new version (the decision record and the console contracts). None does here, so there is no behaviour change.
+- Tests added: `tools/contracts/test_hold_reason_v1.py` (REQ-TRU-010, REQ-STM-001): the exact ten words in order, a word outside is refused, no overlap with `enums.v6` core reasons, inventory note present. Red seen locally (18 errors before the schema existed), green after. Red not observed in CI (written and run locally first).
+- Mutant tried: renaming one word fails the exact-list test; adding `EVALUATION_FAILED` fails the overlap test.
+- Not done here: the capability-status field (pack contract), SECURITY_SIGNAL input, the hold ceiling pack field, and every Trust change that uses the list.
+
+## Pre-work for the next agent
+- Next: the capability-status field for CAPABILITY_NOT_ENABLED (pack contract bump); then the enums version for SECURITY_SIGNAL.
+- Do not touch: merged contract versions.
+||||||| 59489fe47
+
 # Session 2027-01-01 · TRU-14 (build fix: the v5 signer takes a context)
 ## Session summary
 - What changed: `grants.SignRecordV5(ctx, s, r)` takes the caller's context first and passes it to `s.Sign`, as `SignRecordV4` does; the `granttest` wrapper passes `context.Background()`, as its V4 wrapper does. No other caller exists (`grep SignRecordV5(`).
