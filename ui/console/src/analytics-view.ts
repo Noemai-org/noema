@@ -87,7 +87,7 @@ export function AnalyticsScreen({ f, refreshSeconds, refreshKey }: Props) {
       h("p", null, h("a", { className: "console-button", href: exportPath(filters), download: "decurrent-analytics.csv" }, "Export this view as CSV"), h("span", { className: "console-sub" }, " Aggregates only, with each figure's definition.")),
       h(Section, { id: "ana-volume", title: "Volume" }, h("div", { className: "console-grid" }, h(CompareTile, { c: v.requests })),
         h(TrendChart, { t: v.perDay, period: per }), h(Chart, { b: v.byCapabilityAndChannel, period: per }), h(Chart, { b: v.howEnded, period: per })),
-      h(Section, { id: "ana-resolution", title: "Resolution" },
+      h(Section, { id: "ana-resolution", title: "Completion" },
         h("p", { className: "console-sub" }, "Open requests are shown as open and are never counted as failures. A sent action or an answer from the target is not a success: only a verified outcome is."),
         h("div", { className: "console-grid" }, h(RateTile, { r: r.verifiedResolutionRate }), h(RateTile, { r: r.handoffRate }), h(RateTile, { r: r.refusalRate }), h(RateTile, { r: r.unknownRate }), h(Tile, { m: r.answeredWithoutAction }), h(Tile, { m: r.escalationDecisions }))),
       h(Section, { id: "ana-autonomy", title: "Autonomy" },

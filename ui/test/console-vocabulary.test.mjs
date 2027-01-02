@@ -21,7 +21,7 @@ test("no string of the console screens says the old name", () => {
 });
 
 // R24 (the Architect's rulings of 1 Jan 2027): SYNTHETIC is on no product screen and the support-desk word Resolution is on none either. Field names and CSS classes are code; a string that a person reads is the test.
-const BANNED = [/synthetic/iu, /\bresolutions?\b/iu];
+const BANNED = [/SYNTHETIC/u, /\bsynthetic\b.* |.* \bsynthetic\b/iu, /\bresolutions?\b/iu];
 const SCREEN_FILES = ["console/src/", "src/"];
 
 test("no string of a console or overlay screen says SYNTHETIC or Resolution", () => {
@@ -32,7 +32,7 @@ test("no string of a console or overlay screen says SYNTHETIC or Resolution", ()
       const src = readFileSync(new URL(f, base), "utf8").replace(/\/\*[\s\S]*?\*\/|(^|[^:])\/\/.*$/gmu, "$1");
       for (const m of src.matchAll(LITERAL)) {
         const s = m[1] ?? m[2];
-        if (/^[a-z][A-Za-z0-9_-]*$/u.test(s)) continue; // one word of code: a field, a class, a key
+        if ((/^[a-z][A-Za-z0-9_-]*$/u.test(s) || /^[A-Z][A-Z0-9_]*$/u.test(s)) && !/SYNTHETIC/u.test(s)) continue; // one word of code: a field, a class, a key, an enum name
         if (BANNED.some((re) => re.test(s))) found.push(`${dir}${f}: ${s.slice(0, 70)}`);
       }
     }

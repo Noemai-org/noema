@@ -295,7 +295,7 @@ func TestTheAnalyticsHowRequestsEndedAddsUpToTheRequestsAndNeverCallsUnknownASuc
 		got[r["label"].(string)] = r["count"].(int64)
 		sum += r["count"].(int64)
 	}
-	want := map[string]int64{"Verified resolution": 3, "Handed off": 1, "Refused": 1, "Expired": 1, "Answered without an action": 1, "Open: waiting for an approval": 1, "Open: outcome unknown": 1}
+	want := map[string]int64{"Verified completion": 3, "Handed off": 1, "Refused": 1, "Expired": 1, "Answered without an action": 1, "Open: waiting for an approval": 1, "Open: outcome unknown": 1}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%q: %d, want %d (%v)", k, got[k], v, got)

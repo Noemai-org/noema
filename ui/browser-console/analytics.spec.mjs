@@ -27,7 +27,7 @@ const figure = (page, name) => tile(page, name).locator(".console-figure");
 
 test("the analytics has every section of the specification and the filters of the specification", async ({ page }) => {
   await openAnalytics(page);
-  for (const h of ["Volume", "Resolution", "Autonomy", "Speed", "Why Decurrent stopped", "Approvals", "Reliability", "Value", "SHADOW", "Version changes"]) await expect(page.getByRole("heading", { name: h, level: 2 })).toBeVisible();
+  for (const h of ["Volume", "Completion", "Autonomy", "Speed", "Why Decurrent stopped", "Approvals", "Reliability", "Value", "SHADOW", "Version changes"]) await expect(page.getByRole("heading", { name: h, level: 2 })).toBeVisible();
   const filters = page.getByRole("form", { name: "Filters" });
   for (const f of ["Period", "Capability", "Mode", "Channel", "Reason", "Pack version"]) await expect(filters.getByLabel(f, { exact: true })).toBeVisible();
   await expect(filters.getByLabel("Period")).toHaveValue("LAST_7_DAYS");
@@ -113,7 +113,7 @@ test("the export is the current view as CSV, aggregates only, with its definitio
   expect(download.suggestedFilename()).toBe("decurrent-analytics.csv");
   const text = readFileSync(await download.path(), "utf8");
   expect(text.startsWith("# Decurrent console analytics export")).toBe(true);
-  for (const needed of ["# aggregates only", "# SYNTHETIC", "# filters: period=LAST_7_DAYS", "# metric_id,name,definition", "metric_id,name,scope,row,value,numerator,denominator,text"]) expect(text).toContain(needed);
+  for (const needed of ["# aggregates only", "# Bench tenant", "# filters: period=LAST_7_DAYS", "# metric_id,name,definition", "metric_id,name,scope,row,value,numerator,denominator,text"]) expect(text).toContain(needed);
   for (const banned of ["inv_", "corr_", "cfr_", "rcp_", "dec_", "usr_", "hof_", "operator:", "ten_"]) expect(text).not.toContain(banned);
   expect(text).toMatch(/^ana\.how_ended,/mu);
   expect(text).toMatch(/^ana\.autonomy_rate,Autonomy rate,,,,,,No source$/mu); // a figure with no source is in the export as such, never as zero

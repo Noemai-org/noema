@@ -82,7 +82,7 @@ test("A491: parsing a chain without an achieved backend verdict never shows Veri
 test("REQ-UI-003 POC-FR-17: reconstruction sections and masked explanation are presented", async () => {
   const value = await load("full_write_case");
   const html = renderToStaticMarkup(createElement(EvidencePanel, { reconstruction: value }));
-  for (const heading of ["Who", "Request", "Clarification", "Resolution", "Observed state", "Policy", "Authority", "Decision", "Action", "Downstream result", "Verification", "Explanation"]) {
+  for (const heading of ["Who", "Request", "Clarification", "Result", "Observed state", "Policy", "Authority", "Decision", "Action", "Downstream result", "Verification", "Explanation"]) {
     assert.ok(html.includes(`>${heading}</h3>`), heading);
   }
   const explanation = value.sections.find((section) => section.kind === "EXPLANATION").items[0].facts.text;

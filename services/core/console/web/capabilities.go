@@ -211,7 +211,7 @@ func (h *handler) capabilities(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0, len(facts.Capabilities))
 	for _, f := range facts.Capabilities {
 		highest, by := limits(f)
-		evidence := map[string]any{"status": "NOT_NEEDED", "text": "A synthetic tenant needs no evidence record."}
+		evidence := map[string]any{"status": "NOT_NEEDED", "text": "A bench tenant needs no evidence record."}
 		switch {
 		case f.Synthetic:
 		case f.EvidenceMet:

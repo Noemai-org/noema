@@ -45,7 +45,7 @@
     },
     {
       "metric_id": "dash.verified_resolutions",
-      "name": "Verified resolutions",
+      "name": "Verified completions",
       "section": "Today against the same part of the previous period",
       "definition": "Actions that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
@@ -137,42 +137,42 @@
     {
       "metric_id": "ana.verified_resolution_rate",
       "name": "Verified completion rate",
-      "section": "Resolution",
+      "section": "Completion",
       "definition": "Actions with a required action that ended ACHIEVED, over all ended actions with a required action (A1903, verbatim).",
       "computability": "NOT_COMPUTABLE"
     },
     {
       "metric_id": "ana.handoff_rate",
       "name": "Handoff rate",
-      "section": "Resolution",
+      "section": "Completion",
       "definition": "Ended actions with a required action that ended in a verified handoff, over all ended actions with a required action.",
       "computability": "NOT_COMPUTABLE"
     },
     {
       "metric_id": "ana.refusal_rate",
       "name": "Refusal rate",
-      "section": "Resolution",
+      "section": "Completion",
       "definition": "Ended actions with a required action that Trust refused, over all ended actions with a required action.",
       "computability": "NOT_COMPUTABLE"
     },
     {
       "metric_id": "ana.unknown_rate",
       "name": "Unknown-outcome rate",
-      "section": "Resolution",
+      "section": "Completion",
       "definition": "Ended actions with a required action whose outcome is still unknown, over all ended actions with a required action.",
       "computability": "NOT_COMPUTABLE"
     },
     {
       "metric_id": "ana.answered_no_action",
       "name": "Questions answered without an action",
-      "section": "Resolution",
+      "section": "Completion",
       "definition": "Actions that ended COMPLETED with no outcome_verdict and no grant.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
       "metric_id": "ana.handoff_decisions",
       "name": "Handoff decisions (a disposition, not a delivered handoff)",
-      "section": "Resolution",
+      "section": "Completion",
       "definition": "Trust decisions of outcome ESCALATE in the period. Shown under this name until EXE-18 gives a verified handoff.",
       "computability": "COMPUTABLE"
     },

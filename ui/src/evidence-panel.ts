@@ -2,7 +2,7 @@ import { createElement as h } from "react";
 import { ContractError, parseReconstructionV3, type ReconstructionV3SectionKind } from "./contract_types/operator.js";
 
 const headings: Record<ReconstructionV3SectionKind, string> = {
-  WHO: "Who", REQUEST: "Request", AMBIGUITY: "Clarification", RESOLUTION: "Resolution",
+  WHO: "Who", REQUEST: "Request", AMBIGUITY: "Clarification", RESOLUTION: "Result",
   OBSERVED_STATE: "Observed state", POLICY: "Policy", AUTHORITY: "Authority", DECISION: "Decision",
   ACTION: "Action", DOWNSTREAM_RESULT: "Downstream result", VERIFICATION: "Verification", EXPLANATION: "Explanation",
 };

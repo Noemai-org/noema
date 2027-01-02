@@ -247,7 +247,7 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 	out.WriteString("# Decurrent console analytics export\n")
 	out.WriteString("# aggregates only: no action, target, operator, approver or free text\n")
 	if sh.Synthetic {
-		out.WriteString("# SYNTHETIC: this tenant is a bench tenant, and its figures are never real results\n")
+		out.WriteString("# Bench tenant: its figures are never real results\n")
 	}
 	out.WriteString("# as of: " + body["as_of"].(string) + "\n")
 	if p, ok := body["period"].(map[string]any); ok {
