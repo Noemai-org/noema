@@ -37,6 +37,7 @@ COMPONENT = {
     "toolfacade.yml": "synthetic/toolfacade/main.go",
     "ui.yml": "ui/src/App.tsx",
     "ui-console.yml": "services/core/console/app/app.go",
+    "ui-design.yml": "ui/design/src/App.tsx",
     "webhook-relay.yml": "synthetic/webhook_relay/main.go",
 }
 # The kinds of change that no push may skip for the core tests: code, a test (a red commit), a contract, a pack, a migration, deploy, .github (A2207).
@@ -183,6 +184,19 @@ class Workflows(unittest.TestCase):
         self.assertTrue(changed_gate.decide("pull_request", ["services/core/trust/grants/issue_test.go"], gate_regex("core.yml")))
         self.assertTrue(changed_gate.decide("pull_request", ["ui/src/App.test.tsx"], gate_regex("ui.yml")))
         self.assertTrue(changed_gate.decide("pull_request", ["services/model/tests/test_app.py"], gate_regex("model.yml")))
+
+    def test_the_design_folder_runs_its_own_light_check_and_no_other_ui_job(self) -> None:  # ui/design/ is a reference nothing in ui/ imports
+        for files in (["ui/design/src/App.tsx"], ["ui/design/package.json"], ["ui/design/design/words/console-home.json"]):
+            self.assertTrue(changed_gate.decide("pull_request", files, gate_regex("ui-design.yml")), files)
+            for name in ("ui.yml", "ui-console.yml"):
+                self.assertFalse(changed_gate.decide("pull_request", files, gate_regex(name)), f"{name}: {files}")
+
+    def test_only_the_design_folder_is_left_out_of_the_ui_jobs(self) -> None:  # the prefix is that one directory, not a name that starts the same or sits deeper
+        for name in ("ui.yml", "ui-console.yml"):
+            rx = gate_regex(name)
+            for files in (["ui/src/App.tsx"], ["ui/package.json"], ["ui/.dockerignore"], ["ui/console/src/labels.ts"], ["ui/designer/a.ts"], ["ui/design.ts"], ["ui/src/design/a.ts"],
+                          ["ui/design/src/App.tsx", "ui/src/App.tsx"], [f".github/workflows/{name}"]):
+                self.assertTrue(changed_gate.decide("pull_request", files, rx), f"{name}: {files}")
 
     def test_the_core_tests_never_skip_on_code_contracts_packs_migrations_deploy_or_github(self) -> None:  # A2207
         rx = gate_regex("core.yml")

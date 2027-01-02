@@ -1,0 +1,6 @@
+{
+  "event": "CONNECTION_COMPLETED",
+  "invitation_ref": "inv_synth0001",
+  "before": "invited",
+  "after": "connected"
+}

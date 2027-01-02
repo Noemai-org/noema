@@ -1,0 +1,8 @@
+{
+  "event": "CONNECTION_FAILED",
+  "connection_ref": "cnx_synth0001",
+  "invitation_ref": "inv_synth0001",
+  "before": "consented",
+  "after": "not_connected",
+  "failure_reason": "record_append_failed"
+}

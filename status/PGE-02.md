@@ -99,3 +99,27 @@ Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4
 - `connection-event-payload.v1`: a failed event now carries `after: not_connected` (a `const`), so no failure reads as connected; the fixture that said `connected` is now an invalid fixture (`failed_but_says_connected`, keyword `const`), seen failing first.
 - Finding for the Steward: `fresh-sign-in-proof.v1` has an `origin` enum of `console`, `developer`, `website`; it has no person origin, so a Principal's-page resume proof cannot be issued with the right origin until ACC-01 adds one. [OPEN] entry to follow; nothing here invents a value.
 - CONFLICT block on A2305 is in the PR body.
+
+# Session 2027-01-01 (afternoon WAT) · PGE-02 · the connection Record event
+
+## Session summary
+- What changed: `CONNECTION_CHANGED` at record-event.v4 minor 4.20 (v5 byte for byte, v6, reconstruction v4 to v6), its chain writer rule (only the edge; the person by principal kind), fixtures, regenerated models, pins of the earlier minors moved. The held-decision branch ([noema#2057](https://github.com/Noemai-org/noema/pull/2057)) is merged in because 4.20 stands after its 4.19; its two golden files were regenerated.
+- Why: the order of 1 Jan 2027, item 2: the Record comes first (PERD 32.4), so the connect flow needs one event type.
+- Risks: the second PR to merge renumbers (A2304). reconstruction.v6 had no entry for 4.19; it now has both (test_exp01 compares v5 and v6).
+- Tests added: `test_pge02_record_event_v420.py` (10), `connection_changed_test.go` (2). Red commit `2ab8341e3`.
+- Mutants on the writer rule: 4 of 5 caught; the fifth (`m[2] != ""`) is equivalent because the person pattern already needs a non-empty name.
+- Debt: none. Conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: the invitation store and its migration (number taken at merge), then the person routes.
+
+# Session 2027-01-01 (evening WAT) · PGE-02 · the person's pages
+
+## Session summary
+- What changed: `personpage/pages` (connect start, invitation, consent, Device Sign-In behind the tenant switch, My agents with the operator list for operator sessions, the controls); the connect flow's `Consent.Subject` is exported so a stored consent keeps it.
+- Tests added: 13 in `pages_test.go` (E52 to E57 at the route, E8, E26), red commit `8a022ce95`; hand mutants 15, all caught but two equivalent ones.
+- Parked, needs the Steward or the Founder: the database login of the person origin. The store of invitations, consents and connections needs a power of its own (`person_rw`) with one login per tenant, like `console_read` (migration 0230 and `deploy/compose/postgres/init.sh`). `deploy/` is Tier 1 and outside this card's allowlist, so no migration was written. Proposed shape: migration 0245 (above main's highest 0239 and the claims to 0244; taken at merge, A2237) with `connection_invitation`, `agent_connection`, `agent_key_binding`, SECURITY DEFINER functions owned by `record_append`, and a commit function that calls the Record append in the same transaction.
+
+## Pre-work for the next agent
+- Exact next step: the decision on `person_rw`; then the migration and `personpage/store` over `connect.Invites`, `connect.Store` and `pages.Pending`; then the server wiring.
+- Do not touch: `personpage/connect` rules (tested), `record-event` 4.20 (noema#2127).

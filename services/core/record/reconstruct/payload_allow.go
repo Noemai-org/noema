@@ -291,6 +291,34 @@ var payloadTable = map[string][]payloadForm{
 			cond:     &conditional{when: "phase", value: "NOT_STARTED", members: []string{"deadline_at", "remaining", "started_at"}, unless: true, zero: "elapsed"},
 		},
 	},
+	"HOLD_DECISION_RECORDED": {
+		{def: "HoldDecisionRecordedPayload",
+			members: map[string]shape{
+				"hold_ref":       {kind: "string", pats: []string{`^hld_[0-9A-Za-z]{2,32}$`}},
+				"hold_version":   {kind: "string", pats: []string{`^[A-Za-z0-9_-]{16,128}$`}},
+				"decision":       {kind: "string", enum: []string{"OVERRIDE", "REFUSE", "RECHECK", "RECORD_OUTCOME"}},
+				"reason_hash":    {kind: "string", pats: []string{`^sha256:[0-9a-f]{64}$`}},
+				"reason_masked":  {kind: "string", maxLen: 500, text: textDigits}, // O9: the operator's words after the standard redactor, never more than 500 characters, no run of five digits
+				"evidence_hash":  {kind: "string", pats: []string{`^sha256:[0-9a-f]{64}$`}},
+				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
+				"observed":       {kind: "string", enum: []string{"HAPPENED", "DID_NOT_HAPPEN"}},
+			},
+			required: []string{"decision", "evidence_hash", "hold_ref", "hold_version", "policy_version", "reason_hash"},
+		},
+	},
+	"CONNECTION_CHANGED": {
+		{def: "ConnectionChangedPayload",
+			members: map[string]shape{
+				"event":          {kind: "string", enum: []string{"INVITATION_CREATED", "INVITATION_CONSUMED", "INVITATION_REVOKED", "CONNECTION_SIGNIN_RESULT", "CONNECTION_CONSENTED", "CONNECTION_COMPLETED", "CONNECTION_FAILED", "CONNECTION_REVOKED", "CONNECTION_KEY_CHANGED"}},
+				"connection_ref": {kind: "string", pats: []string{`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`}},
+				"invitation_ref": {kind: "string", pats: []string{`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`}},
+				"before":         {kind: "string", pats: []string{`^[a-z][a-z_]{0,39}$`}},
+				"after":          {kind: "string", pats: []string{`^[a-z][a-z_]{0,39}$`}},
+				"failure_reason": {kind: "string", enum: []string{"no_single_record", "wrong_person", "agent_not_approved", "key_already_bound", "consent_voided", "invitation_unusable", "record_append_failed", "approval_withdrawn", "agent_never_redeemed", "browser_closed"}},
+			},
+			required: []string{"connection_ref", "event"},
+		},
+	},
 	"POLICY_NO_RULE_MATCHED": {
 		{def: "PolicyNoRuleMatchedPayload",
 			members: map[string]shape{

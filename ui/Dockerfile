@@ -7,6 +7,7 @@ COPY tsconfig.json index.html ./
 COPY scripts ./scripts
 COPY src ./src
 COPY console ./console
+COPY shared ./shared
 RUN npm run build
 # The console is its own bundle and host (design note 3): the customer image copies dist without it.
 RUN rm -rf dist/console

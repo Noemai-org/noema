@@ -109,6 +109,35 @@ class RecordEventV6ConfirmationReceivedPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['approval'])
 
 
+class RecordEventV6ConnectionChangedPayloadEvent(StrEnum):
+    """What changed. Source: record-event.v6.json#$defs/ConnectionChangedPayload/properties/event"""
+
+    INVITATION_CREATED = 'INVITATION_CREATED'
+    INVITATION_CONSUMED = 'INVITATION_CONSUMED'
+    INVITATION_REVOKED = 'INVITATION_REVOKED'
+    CONNECTION_SIGNIN_RESULT = 'CONNECTION_SIGNIN_RESULT'
+    CONNECTION_CONSENTED = 'CONNECTION_CONSENTED'
+    CONNECTION_COMPLETED = 'CONNECTION_COMPLETED'
+    CONNECTION_FAILED = 'CONNECTION_FAILED'
+    CONNECTION_REVOKED = 'CONNECTION_REVOKED'
+    CONNECTION_KEY_CHANGED = 'CONNECTION_KEY_CHANGED'
+
+
+class RecordEventV6ConnectionChangedPayloadFailureReason(StrEnum):
+    """For CONNECTION_FAILED only: one fixed reason, never a description. Source: record-event.v6.json#$defs/ConnectionChangedPayload/properties/failure_reason"""
+
+    NO_SINGLE_RECORD = 'no_single_record'
+    WRONG_PERSON = 'wrong_person'
+    AGENT_NOT_APPROVED = 'agent_not_approved'
+    KEY_ALREADY_BOUND = 'key_already_bound'
+    CONSENT_VOIDED = 'consent_voided'
+    INVITATION_UNUSABLE = 'invitation_unusable'
+    RECORD_APPEND_FAILED = 'record_append_failed'
+    APPROVAL_WITHDRAWN = 'approval_withdrawn'
+    AGENT_NEVER_REDEEMED = 'agent_never_redeemed'
+    BROWSER_CLOSED = 'browser_closed'
+
+
 class RecordEventV6ConnectorQualifiedPayloadTier(StrEnum):
     """RecordEventV6ConnectorQualifiedPayloadTier Source: record-event.v6.json#$defs/ConnectorQualifiedPayload/properties/tier"""
 
@@ -256,6 +285,30 @@ class RecordEventV6GrantVoidedPayloadFromStatus(StrEnum):
 
 # RecordEventV6HandoffRef. Source: record-event.v6.json#$defs/HandoffRef
 RecordEventV6HandoffRef: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ahof_[0-9A-Za-z]{2,32}\\Z')]
+
+
+class RecordEventV6HoldDecisionRecordedPayloadDecision(StrEnum):
+    """What the operator decided. Source: record-event.v6.json#$defs/HoldDecisionRecordedPayload/properties/decision"""
+
+    OVERRIDE = 'OVERRIDE'
+    REFUSE = 'REFUSE'
+    RECHECK = 'RECHECK'
+    RECORD_OUTCOME = 'RECORD_OUTCOME'
+
+
+class RecordEventV6HoldDecisionRecordedPayloadObserved(StrEnum):
+    """For RECORD_OUTCOME only: what the operator says they saw. An attestation, never a verdict. Source: record-event.v6.json#$defs/HoldDecisionRecordedPayload/properties/observed"""
+
+    HAPPENED = 'HAPPENED'
+    DID_NOT_HAPPEN = 'DID_NOT_HAPPEN'
+
+
+# RecordEventV6HoldRef. Source: record-event.v6.json#$defs/HoldRef
+RecordEventV6HoldRef: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ahld_[0-9A-Za-z]{2,32}\\Z')]
+
+
+# RecordEventV6HoldVersion. Source: record-event.v6.json#$defs/HoldVersion
+RecordEventV6HoldVersion: TypeAlias = Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9_-]{16,128}\\Z')]
 
 
 # RecordEventV6IncidentId. Source: record-event.v6.json#$defs/IncidentId
@@ -455,6 +508,8 @@ class RecordEventV6RecordEventType(StrEnum):
     PROPOSAL_RECEIVED = 'PROPOSAL_RECEIVED'
     PROPOSAL_DEDUPLICATED = 'PROPOSAL_DEDUPLICATED'
     AGENT_KEY_LIST_STATE_CHANGED = 'AGENT_KEY_LIST_STATE_CHANGED'
+    HOLD_DECISION_RECORDED = 'HOLD_DECISION_RECORDED'
+    CONNECTION_CHANGED = 'CONNECTION_CHANGED'
 
 
 class RecordEventV6RevalidationFailedPayload(ContractModel):
@@ -595,6 +650,19 @@ class RecordEventV6WorkOrderIssuedPayloadTier(StrEnum):
     """RecordEventV6WorkOrderIssuedPayloadTier Source: record-event.v6.json#$defs/WorkOrderIssuedPayload/properties/tier"""
 
     C = 'C'
+
+
+class RecordEventV6ConnectionChangedPayload(ContractModel):
+    """The payload of a CONNECTION_CHANGED event: one change to an agent's connection to a person (PGE-02; REQ-AUD-001, REQ-PGE-003; INV-12, INV-25; AGENT-13; design v3.4 sections 8.3C item 3 and 8.3D; the Architect's order ... Source: record-event.v6.json#$defs/ConnectionChangedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    event: RecordEventV6ConnectionChangedPayloadEvent
+    connection_ref: Annotated[str, StringConstraints(pattern='\\A[a-z]{2,6}_[0-9A-Za-z_]{2,64}\\Z')]
+    invitation_ref: Annotated[str, StringConstraints(pattern='\\A[a-z]{2,6}_[0-9A-Za-z_]{2,64}\\Z')] | None = Field(default=None)
+    before: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z_]{0,39}\\Z')] | None = Field(default=None)
+    after: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z_]{0,39}\\Z')] | None = Field(default=None)
+    failure_reason: RecordEventV6ConnectionChangedPayloadFailureReason | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['after', 'before', 'failure_reason', 'invitation_ref'])
 
 
 class RecordEventV6ConnectorQualifiedPayload(ContractModel):
@@ -743,6 +811,21 @@ class RecordEventV6HandoffOpenedPayload(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     handoff_ref: RecordEventV6HandoffRef
+
+
+class RecordEventV6HoldDecisionRecordedPayload(ContractModel):
+    """The payload of a HOLD_DECISION_RECORDED event: an authorised operator's one decision on a held action (UI-08; REQ-TRU-017, REQ-TRU-007, REQ-AUD-001; INV-03, INV-04, INV-07, INV-12, INV-17; AGENT-08, AGENT-13; O9 of do... Source: record-event.v6.json#$defs/HoldDecisionRecordedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    hold_ref: RecordEventV6HoldRef
+    hold_version: RecordEventV6HoldVersion
+    decision: RecordEventV6HoldDecisionRecordedPayloadDecision
+    reason_hash: CommonV3Hash
+    reason_masked: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9٠-٩۰-۹߀-߉०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯෦-෯๐-๙໐-໙༠-༩၀-၉႐-႙០-៩᠐-᠙᥆-᥏᧐-᧙᪀-᪉᪐-᪙᭐-᭙᮰-᮹᱀-᱉᱐-᱙꘠-꘩꣐-꣙꤀-꤉꧐-꧙꧰-꧹꩐-꩙꯰-꯹０-９𐒠-𐒩𐴰-𐴹𑁦-𑁯𑃰-𑃹𑄶-𑄿𑇐-𑇙𑋰-𑋹𑑐-𑑙𑓐-𑓙𑙐-𑙙𑛀-𑛉𑜰-𑜹𑣠-𑣩𑥐-𑥙𑱐-𑱙𑵐-𑵙𑶠-𑶩𑽐-𑽙𖩠-𖩩𖫀-𖫉𖭐-𖭙𝟎-𝟿𞅀-𞅉𞋰-𞋹𞓰-𞓹𞥐-𞥙🯰-🯹](?:[\t-\r\x1c- (-)\\--/:\\[\\]_{}\x85\xa0\xad·̀-ͯ҃-҉֊֑-ֿׁ-ׂׄ-ׇׅ\u0600-\u0605ؐ-ؚ\u061cً-ٰٟۖ-\u06dd۟-ۤۧ-۪ۨ-ۭ\u070fܑܰ-݊ަ-ް߫-߽߳ࠖ-࠙ࠛ-ࠣࠥ-ࠧࠩ-࡙࠭-࡛\u0890-\u0891࢘-࢟࣊-ःऺ-़ा-ॏ॑-ॗॢ-ॣঁ-ঃ়া-ৄে-ৈো-্ৗৢ-ৣ৾ਁ-ਃ਼ਾ-ੂੇ-ੈੋ-੍ੑੰ-ੱੵઁ-ઃ઼ા-ૅે-ૉો-્ૢ-ૣૺ-૿ଁ-ଃ଼ା-ୄେ-ୈୋ-୍୕-ୗୢ-ୣஂா-ூெ-ைொ-்ௗఀ-ఄ఼ా-ౄె-ైొ-్ౕ-ౖౢ-ౣಁ-ಃ಼ಾ-ೄೆ-ೈೊ-್ೕ-ೖೢ-ೣೳഀ-ഃ഻-഼ാ-ൄെ-ൈൊ-്ൗൢ-ൣඁ-ඃ්ා-ුූෘ-ෟෲ-ෳัิ-ฺ็-๎ັິ-ຼ່-໎༘-༹༙༵༷-༿ཱ-྄྆-྇ྍ-ྗྙ-ྼ࿆ါ-ှၖ-ၙၞ-ၠၢ-ၤၧ-ၭၱ-ၴႂ-ႍႏႚ-ႝ፝-፟᐀\u1680᚛-᚜ᜒ-᜕ᜲ-᜴ᝒ-ᝓᝲ-ᝳ឴-៓៝᠆᠋-᠏ᢅ-ᢆᢩᤠ-ᤫᤰ-᤻ᨗ-ᨛᩕ-ᩞ᩠-᩿᩼᪰-ᫎᬀ-ᬄ᬴-᭄᭫-᭳ᮀ-ᮂᮡ-ᮭ᯦-᯳ᰤ-᰷᳐-᳔᳒-᳨᳭᳴᳷-᳹᷀-᷿\u2000-―‚„\u2028-\u202f⁅-⁆\u205f-\u2064\u2066-\u206f⁽-⁾₍-₎⃐-⃰−⌈-⌋〈-〉❨-❵⟅-⟆⟦-⟯⦃-⦘⧘-⧛⧼-⧽⳯-⵿⳱ⷠ-ⷿ⸗⸚⸢-⸩⸺-⸻⹀⹂⹕-⹝\u3000〈-】〔-〟〪-〰゙-゚゠・꙯-꙲ꙴ-꙽ꚞ-ꚟ꛰-꛱ꠂ꠆ꠋꠣ-ꠧ꠬ꢀ-ꢁꢴ-ꣅ꣠-꣱ꣿꤦ-꤭ꥇ-꥓ꦀ-ꦃ꦳-꧀ꧥꨩ-ꨶꩃꩌ-ꩍꩻ-ꩽꪰꪲ-ꪴꪷ-ꪸꪾ-꪿꫁ꫫ-ꫯꫵ-꫶ꯣ-ꯪ꯬-꯭ﬞ﴾-﴿︀-️︗-︘︠-︯︱-︲︵-﹄﹇-﹈﹘-﹞﹣\ufeff（-）－-／：［］＿｛｝｟-｠｢-｣\ufff9-\ufffb𐇽𐋠𐍶-𐍺𐨁-𐨃𐨅-𐨆𐨌-𐨏𐨸-𐨿𐨺𐫥-𐫦𐴤-𐴧𐺫-𐺭𐻽-𐻿𐽆-𐽐𐾂-𐾅𑀀-𑀂𑀸-𑁆𑁰𑁳-𑁴𑁿-𑂂𑂰-𑂺\U000110bd𑃂\U000110cd𑄀-𑄂𑄧-𑄴𑅅-𑅆𑅳𑆀-𑆂𑆳-𑇀𑇉-𑇌𑇎-𑇏𑈬-𑈷𑈾𑉁𑋟-𑋪𑌀-𑌃𑌻-𑌼𑌾-𑍄𑍇-𑍈𑍋-𑍍𑍗𑍢-𑍣𑍦-𑍬𑍰-𑍴𑐵-𑑆𑑞𑒰-𑓃𑖯-𑖵𑖸-𑗀𑗜-𑗝𑘰-𑙀𑚫-𑚷𑜝-𑜫𑠬-𑠺𑤰-𑤵𑤷-𑤸𑤻-𑤾𑥀𑥂-𑥃𑧑-𑧗𑧚-𑧠𑧤𑨁-𑨊𑨳-𑨹𑨻-𑨾𑩇𑩑-𑩛𑪊-𑪙𑰯-𑰶𑰸-𑰿𑲒-𑲧𑲩-𑲶𑴱-𑴶𑴺𑴼-𑴽𑴿-𑵅𑵇𑶊-𑶎𑶐-𑶑𑶓-𑶗𑻳-𑻶𑼀-𑼁𑼃𑼴-𑼺𑼾-𑽂\U00013430-𓑀𓑇-𓑕𖫰-𖫴𖬰-𖬶𖽏𖽑-𖾇𖾏-𖾒𖿤𖿰-𖿱𛲝-𛲞\U0001bca0-\U0001bca3𜼀-𜼭𜼰-𜽆𝅥-𝅩𝅭-𝆂𝆅-𝆋𝆪-𝆭𝉂-𝉄𝨀-𝨶𝨻-𝩬𝩵𝪄𝪛-𝪟𝪡-𝪯𞀀-𞀆𞀈-𞀘𞀛-𞀡𞀣-𞀤𞀦-𞀪𞂏𞄰-𞄶𞊮𞋬-𞋯𞓬-𞣐𞓯-𞣖𞥄-𞥊\U000e0001\U000e0020-\U000e007f󠄀-󠇯]*[0-9٠-٩۰-۹߀-߉०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯෦-෯๐-๙໐-໙༠-༩၀-၉႐-႙០-៩᠐-᠙᥆-᥏᧐-᧙᪀-᪉᪐-᪙᭐-᭙᮰-᮹᱀-᱉᱐-᱙꘠-꘩꣐-꣙꤀-꤉꧐-꧙꧰-꧹꩐-꩙꯰-꯹０-９𐒠-𐒩𐴰-𐴹𑁦-𑁯𑃰-𑃹𑄶-𑄿𑇐-𑇙𑋰-𑋹𑑐-𑑙𑓐-𑓙𑙐-𑙙𑛀-𑛉𑜰-𑜹𑣠-𑣩𑥐-𑥙𑱐-𑱙𑵐-𑵙𑶠-𑶩𑽐-𑽙𖩠-𖩩𖫀-𖫉𖭐-𖭙𝟎-𝟿𞅀-𞅉𞋰-𞋹𞓰-𞓹𞥐-𞥙🯰-🯹]){4})(?![\\s\\S]*[0-9٠-٩۰-۹߀-߉०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯෦-෯๐-๙໐-໙༠-༩၀-၉႐-႙០-៩᠐-᠙᥆-᥏᧐-᧙᪀-᪉᪐-᪙᭐-᭙᮰-᮹᱀-᱉᱐-᱙꘠-꘩꣐-꣙꤀-꤉꧐-꧙꧰-꧹꩐-꩙꯰-꯹０-９𐒠-𐒩𐴰-𐴹𑁦-𑁯𑃰-𑃹𑄶-𑄿𑇐-𑇙𑋰-𑋹𑑐-𑑙𑓐-𑓙𑙐-𑙙𑛀-𑛉𑜰-𑜹𑣠-𑣩𑥐-𑥙𑱐-𑱙𑵐-𑵙𑶠-𑶩𑽐-𑽙𖩠-𖩩𖫀-𖫉𖭐-𖭙𝟎-𝟿𞅀-𞅉𞋰-𞋹𞓰-𞓹𞥐-𞥙🯰-🯹](?:[\t-\r\x1c- (-),-/:\\[\\]_{}\x85\xa0\xad·̀-ͯ҃-҉֊֑-ֿׁ-ׂׄ-ׇׅ\u0600-\u0605ؐ-ؚ\u061cً-ٰٟۖ-\u06dd۟-ۤۧ-۪ۨ-ۭ\u070fܑܰ-݊ަ-ް߫-߽߳ࠖ-࠙ࠛ-ࠣࠥ-ࠧࠩ-࡙࠭-࡛\u0890-\u0891࢘-࢟࣊-ःऺ-़ा-ॏ॑-ॗॢ-ॣঁ-ঃ়া-ৄে-ৈো-্ৗৢ-ৣ৾ਁ-ਃ਼ਾ-ੂੇ-ੈੋ-੍ੑੰ-ੱੵઁ-ઃ઼ા-ૅે-ૉો-્ૢ-ૣૺ-૿ଁ-ଃ଼ା-ୄେ-ୈୋ-୍୕-ୗୢ-ୣஂா-ூெ-ைொ-்ௗఀ-ఄ఼ా-ౄె-ైొ-్ౕ-ౖౢ-ౣಁ-ಃ಼ಾ-ೄೆ-ೈೊ-್ೕ-ೖೢ-ೣೳഀ-ഃ഻-഼ാ-ൄെ-ൈൊ-്ൗൢ-ൣඁ-ඃ්ා-ුූෘ-ෟෲ-ෳัิ-ฺ็-๎ັິ-ຼ່-໎༘-༹༙༵༷-༿ཱ-྄྆-྇ྍ-ྗྙ-ྼ࿆ါ-ှၖ-ၙၞ-ၠၢ-ၤၧ-ၭၱ-ၴႂ-ႍႏႚ-ႝ፝-፟᐀\u1680᚛-᚜ᜒ-᜕ᜲ-᜴ᝒ-ᝓᝲ-ᝳ឴-៓៝᠆᠋-᠏ᢅ-ᢆᢩᤠ-ᤫᤰ-᤻ᨗ-ᨛᩕ-ᩞ᩠-᩿᩼᪰-ᫎᬀ-ᬄ᬴-᭄᭫-᭳ᮀ-ᮂᮡ-ᮭ᯦-᯳ᰤ-᰷᳐-᳔᳒-᳨᳭᳴᳷-᳹᷀-᷿\u2000-―‚„\u2028-\u202f⁅-⁆\u205f-\u2064\u2066-\u206f⁽-⁾₍-₎⃐-⃰−⌈-⌋〈-〉❨-❵⟅-⟆⟦-⟯⦃-⦘⧘-⧛⧼-⧽⳯-⵿⳱ⷠ-ⷿ⸗⸚⸢-⸩⸺-⸻⹀⹂⹕-⹝\u3000〈-】〔-〟〪-〰゙-゚゠・꙯-꙲ꙴ-꙽ꚞ-ꚟ꛰-꛱ꠂ꠆ꠋꠣ-ꠧ꠬ꢀ-ꢁꢴ-ꣅ꣠-꣱ꣿꤦ-꤭ꥇ-꥓ꦀ-ꦃ꦳-꧀ꧥꨩ-ꨶꩃꩌ-ꩍꩻ-ꩽꪰꪲ-ꪴꪷ-ꪸꪾ-꪿꫁ꫫ-ꫯꫵ-꫶ꯣ-ꯪ꯬-꯭ﬞ﴾-﴿︀-️︗-︘︠-︯︱-︲︵-﹄﹇-﹈﹘-﹞﹣\ufeff（-）－-／：［］＿｛｝｟-｠｢-｣\ufff9-\ufffb𐇽𐋠𐍶-𐍺𐨁-𐨃𐨅-𐨆𐨌-𐨏𐨸-𐨿𐨺𐫥-𐫦𐴤-𐴧𐺫-𐺭𐻽-𐻿𐽆-𐽐𐾂-𐾅𑀀-𑀂𑀸-𑁆𑁰𑁳-𑁴𑁿-𑂂𑂰-𑂺\U000110bd𑃂\U000110cd𑄀-𑄂𑄧-𑄴𑅅-𑅆𑅳𑆀-𑆂𑆳-𑇀𑇉-𑇌𑇎-𑇏𑈬-𑈷𑈾𑉁𑋟-𑋪𑌀-𑌃𑌻-𑌼𑌾-𑍄𑍇-𑍈𑍋-𑍍𑍗𑍢-𑍣𑍦-𑍬𑍰-𑍴𑐵-𑑆𑑞𑒰-𑓃𑖯-𑖵𑖸-𑗀𑗜-𑗝𑘰-𑙀𑚫-𑚷𑜝-𑜫𑠬-𑠺𑤰-𑤵𑤷-𑤸𑤻-𑤾𑥀𑥂-𑥃𑧑-𑧗𑧚-𑧠𑧤𑨁-𑨊𑨳-𑨹𑨻-𑨾𑩇𑩑-𑩛𑪊-𑪙𑰯-𑰶𑰸-𑰿𑲒-𑲧𑲩-𑲶𑴱-𑴶𑴺𑴼-𑴽𑴿-𑵅𑵇𑶊-𑶎𑶐-𑶑𑶓-𑶗𑻳-𑻶𑼀-𑼁𑼃𑼴-𑼺𑼾-𑽂\U00013430-𓑀𓑇-𓑕𖫰-𖫴𖬰-𖬶𖽏𖽑-𖾇𖾏-𖾒𖿤𖿰-𖿱𛲝-𛲞\U0001bca0-\U0001bca3𜼀-𜼭𜼰-𜽆𝅥-𝅩𝅭-𝆂𝆅-𝆋𝆪-𝆭𝉂-𝉄𝨀-𝨶𝨻-𝩬𝩵𝪄𝪛-𝪟𝪡-𝪯𞀀-𞀆𞀈-𞀘𞀛-𞀡𞀣-𞀤𞀦-𞀪𞂏𞄰-𞄶𞊮𞋬-𞋯𞓬-𞣐𞓯-𞣖𞥄-𞥊\U000e0001\U000e0020-\U000e007f󠄀-󠇯]*[0-9٠-٩۰-۹߀-߉०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯෦-෯๐-๙໐-໙༠-༩၀-၉႐-႙០-៩᠐-᠙᥆-᥏᧐-᧙᪀-᪉᪐-᪙᭐-᭙᮰-᮹᱀-᱉᱐-᱙꘠-꘩꣐-꣙꤀-꤉꧐-꧙꧰-꧹꩐-꩙꯰-꯹０-９𐒠-𐒩𐴰-𐴹𑁦-𑁯𑃰-𑃹𑄶-𑄿𑇐-𑇙𑋰-𑋹𑑐-𑑙𑓐-𑓙𑙐-𑙙𑛀-𑛉𑜰-𑜹𑣠-𑣩𑥐-𑥙𑱐-𑱙𑵐-𑵙𑶠-𑶩𑽐-𑽙𖩠-𖩩𖫀-𖫉𖭐-𖭙𝟎-𝟿𞅀-𞅉𞋰-𞋹𞓰-𞓹𞥐-𞥙🯰-🯹]){9})[\\s\\S]*\\Z', max_length=500)] | None = Field(default=None)
+    evidence_hash: CommonV3Hash
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
+    observed: RecordEventV6HoldDecisionRecordedPayloadObserved | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['observed', 'reason_masked'])
 
 
 class RecordEventV6IncidentOpenedPayload(ContractModel):
@@ -962,6 +1045,7 @@ RecordEventV6ApprovalSignature.model_rebuild()
 RecordEventV6CircuitStateChangedPayload.model_rebuild()
 RecordEventV6ConfirmationApproval.model_rebuild()
 RecordEventV6ConfirmationReceivedPayload.model_rebuild()
+RecordEventV6ConnectionChangedPayload.model_rebuild()
 RecordEventV6ConnectorQualifiedPayload.model_rebuild()
 RecordEventV6DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV6EffectFindingPayload.model_rebuild()
@@ -979,6 +1063,7 @@ RecordEventV6ExposureReservedPayload.model_rebuild()
 RecordEventV6GrantSpentServedPayload.model_rebuild()
 RecordEventV6GrantVoidedPayload.model_rebuild()
 RecordEventV6HandoffOpenedPayload.model_rebuild()
+RecordEventV6HoldDecisionRecordedPayload.model_rebuild()
 RecordEventV6IncidentOpenedPayload.model_rebuild()
 RecordEventV6PlanCreatedPayload.model_rebuild()
 RecordEventV6PlanCreatedPayloadAdmittingEdgesItem.model_rebuild()

@@ -1,0 +1,6 @@
+{
+  "event": "CONNECTION_KEY_CHANGED",
+  "connection_ref": "cnx_synth0001",
+  "before": "connected",
+  "after": "key_changed"
+}
