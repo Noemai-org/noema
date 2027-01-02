@@ -136,8 +136,13 @@ func TestE9ThisWasntMeReportsOnceForTheSignedInPersonFromTheSameOrigin(t *testin
 	w := newWorld()
 	f := sampleFeed()
 	f.commit = []string{"Close your old order"}
+	w.records = map[string][]string{"sub_a": {"rec_a"}}
+	w.conns = []connection.Connection{{Ref: "work.connection:mine", Person: "rec_a", State: "active"}, {Ref: "work.connection:other", Person: "rec_b", State: "active"}}
 	h := w.withFeed(t, f)
-	form := url.Values{"ref": {"work.connection:x"}}
+	form := url.Values{"ref": {"work.connection:mine"}}
+	if rec := post(h, "/me/security/report", url.Values{"ref": {"work.connection:other"}}, origin); rec.Code == 200 || len(f.reports) != 0 {
+		t.Fatalf("a report was made for another person's connection: %d %v", rec.Code, f.reports)
+	}
 	if rec := post(h, "/me/security/report", form, "https://evil.example.test"); rec.Code != http.StatusForbidden || len(f.reports) != 0 {
 		t.Fatalf("foreign origin: %d %v", rec.Code, f.reports)
 	}
@@ -146,10 +151,10 @@ func TestE9ThisWasntMeReportsOnceForTheSignedInPersonFromTheSameOrigin(t *testin
 	}
 	rec := post(h, "/me/security/report", form, origin)
 	body := rec.Body.String()
-	if rec.Code != 200 || len(f.reports) != 1 || f.reports[0] != "sub_a work.connection:x" {
+	if rec.Code != 200 || len(f.reports) != 1 || f.reports[0] != "sub_a work.connection:mine" {
 		t.Fatalf("%d %v", rec.Code, f.reports)
 	}
-	for _, want := range []string{"Your organisation's security team has been told", "Close your old order", "may still be sent"} {
+	for _, want := range []string{"security team has been told", "Close your old order", "may still be sent"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("%q missing from %s", want, body)
 		}
@@ -167,7 +172,9 @@ func TestE9AFailedReportClaimsNothingWasStopped(t *testing.T) {
 	w := newWorld()
 	f := sampleFeed()
 	f.fail = true
-	rec := post(w.withFeed(t, f), "/me/security/report", url.Values{"ref": {"work.connection:x"}}, origin)
+	w.records = map[string][]string{"sub_a": {"rec_a"}}
+	w.conns = []connection.Connection{{Ref: "work.connection:mine", Person: "rec_a", State: "active"}}
+	rec := post(w.withFeed(t, f), "/me/security/report", url.Values{"ref": {"work.connection:mine"}}, origin)
 	if strings.Contains(rec.Body.String(), "has been told") {
 		t.Fatal("a failed report said it was made")
 	}

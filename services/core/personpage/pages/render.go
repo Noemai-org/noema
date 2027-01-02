@@ -43,5 +43,5 @@ func pageTemplate(words func(string) (string, bool)) (*template.Template, error)
 		}
 		return texts.T("connect.scope.other")
 	}
-	return template.New("pages").Funcs(template.FuncMap{"t": texts.T, "scope": scope}).Parse(layout)
+	return template.New("pages").Funcs(template.FuncMap{"t": texts.T, "scope": scope}).Parse(layout + activityLayout)
 }

@@ -152,3 +152,11 @@ Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4
 ## Pre-work for the next agent
 - Exact next step: change request for `pack.v4` with a required `channels`; then the deployment's ports for `cmd/personorigin`.
 - Do not touch: `personpage/connect` rules, record-event 4.20.
+
+# Session 2027-01-02 (WAT, evening) · PGE-02 · Activity and receipts (8.7), "This wasn't me" (8.8)
+
+## Session summary
+- What changed: `personpage/pages/activity.go` adds `GET /me/activity`, `GET /me/security` and `POST /me/security/report`, each served only when its port (`Ports.Activity`, `Ports.Security`) is set; `Card.Profile`; copy keys `connect.activity.*` and `connect.security.*` in `ui/person/connect.copy.en.json` (assets regenerated).
+- Activity shows the four states in order with a summary, only the signed-in person's records, and shows nothing for a failed read. The report is same-origin, session-only, for the person's own connections only (a ref outside the person's cards is refused before the port is called), never a pause, and lists what was already committed and may still be sent.
+- Tests: `activity_test.go` (E7 activity, E9 report); hand mutants caught: ownership check, state filter, same-origin check. Red commit `3f2d6de75` not observed in CI (A770).
+- Not done: Undo (8.7; needs a governed reversal declared by an operation's contract, so it is a new request through the whole path), the stores and Record event behind `Security.Report` (the caller's), Profile and security (8.8, the person goes to their own provider), acting for someone else (8.8 banner), Home and Requests (PGE-01 task), the delegation-offer screen (8.5; needs `Changes` rules not yet ruled), narrow (8.6), the fresh sign-in proof `person` bump (OD-P-413) and the `CONNECTION_*` Record names (a record-event version PR, R50).

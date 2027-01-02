@@ -30,7 +30,9 @@ type Card struct {
 	Ref, Agent, Publisher, State string
 	Look, Change, Sensitive      []string
 	Restrictions                 []string
-	Expiry, LastActivity         string
+	// Profile is personal, shared or workforce (8.8); it says only which sentence of a security report applies.
+	Profile              string
+	Expiry, LastActivity string
 }
 
 // The ports. Each is the caller's.
@@ -60,11 +62,14 @@ type (
 
 // Ports are everything the pages read and write.
 type Ports struct {
-	Flow         *connect.Flow
-	Agents       Agents
-	Directory    Directory
-	Pending      Pending
-	Changes      Changes
+	Flow      *connect.Flow
+	Agents    Agents
+	Directory Directory
+	Pending   Pending
+	Changes   Changes
+	// Activity and Security are optional: a page whose port is nil is not served.
+	Activity     Activity
+	Security     Security
 	Finish       func(ctx context.Context, c connect.Consent, conn connection.Connection) (string, error)
 	Session      func(*http.Request) (Session, bool)
 	SignIn       func(tenant, back string) string
@@ -112,6 +117,13 @@ func Handler(cfg Config, p Ports) (http.Handler, error) {
 	mux.Handle("GET /assets/", assets.Handler())
 	mux.Handle("GET /logo/", assets.Handler())
 	mux.HandleFunc("POST /me/agents/act", s.act)
+	if p.Activity != nil {
+		mux.HandleFunc("GET /me/activity", s.activity)
+	}
+	if p.Security != nil {
+		mux.HandleFunc("GET /me/security", s.security)
+		mux.HandleFunc("POST /me/security/report", s.report)
+	}
 	return mux, nil
 }
 
@@ -133,6 +145,9 @@ type view struct {
 	Cards, OperatorCards                                               []Card
 	Actions                                                            []string
 	Operator, ShowAgent                                                bool
+	Summary                                                            string
+	Groups                                                             []activityGroup
+	Committed                                                          []string
 }
 
 func (s *server) render(w http.ResponseWriter, code int, name string, v view) {
