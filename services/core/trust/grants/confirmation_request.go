@@ -1,6 +1,7 @@
 package grants
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -16,7 +17,7 @@ import (
 
 // SignConfirmationRequest returns the signature of a confirmation request under the signer's key: Ed25519 over the request's label, a 0x00 byte and the JCS form of the request without sig.
 // The signer must be Trust's (Ed25519, a trust.ed25519.<N> key ID). It does not read r.Sig. A signer that fails gives no signature (fail closed).
-func SignConfirmationRequest(s Signer, r contracts.ConfirmationRequestV1) (contracts.CommonV1Sig, error) {
+func SignConfirmationRequest(ctx context.Context, s Signer, r contracts.ConfirmationRequestV1) (contracts.CommonV1Sig, error) {
 	if s == nil || !IsTrustKeyID(s.KeyID()) || s.Algorithm() != AlgorithmEd25519 {
 		return contracts.CommonV1Sig{}, errors.New("grants: a confirmation request is signed by Trust's Ed25519 signer")
 	}
@@ -24,7 +25,7 @@ func SignConfirmationRequest(s Signer, r contracts.ConfirmationRequestV1) (contr
 	if err != nil {
 		return contracts.CommonV1Sig{}, fmt.Errorf("grants: canonical confirmation request: %w", err)
 	}
-	sig, err := s.Sign(crypto.ConfirmationRequestSigningMessage(canon))
+	sig, err := s.Sign(ctx, crypto.ConfirmationRequestSigningMessage(canon))
 	if err != nil {
 		return contracts.CommonV1Sig{}, fmt.Errorf("grants: sign confirmation request: %w", err)
 	}

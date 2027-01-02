@@ -27,7 +27,7 @@ type KeyVerifier = sigverify.Authoriser
 // ID, the 128-hex signature and the exact bytes signed, which the Ledger stores (DEC-2026-11-01 D6, D8). The private key is never in PostgreSQL.
 // execution/signing.Ring satisfies it through SignReceipt. Grants are Ed25519, signed by Trust alone and verified here through KeyVerifier with its public keys.
 type ReceiptSigner interface {
-	SignReceipt(doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error)
+	SignReceipt(ctx context.Context, doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error)
 }
 
 // Binder reads the authoritative state that E3 to E6 compare with. It has no side effects.
@@ -123,6 +123,7 @@ type DispatchFacts struct {
 type SpendResult struct {
 	Spent            bool
 	Replay           bool   // the grant ID or its nonce was already spent
+	Expired          bool   // the grant was past its expires_at, by the clock, inside the spend transaction (A2079): nothing was written; the Controller voids it as EXPIRED
 	WritesDisabled   bool   // the kill switch was read inside the transaction and was on
 	PolicySuperseded bool   // the grant's policy has a newer published version, read inside the transaction (D8, A297): nothing was written
 	IntentSuperseded bool   // the investigation has a later intent than the grant's, read inside the transaction (INP-01, A404): nothing was written

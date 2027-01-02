@@ -288,3 +288,19 @@ The first E19 assertion also checks that a clean run with the same files exits 0
 - Findings: SR and SR2 conditions (merge order, retarget) are done. Codex NOT READY (gates outside the scorecard, no live run, report-contract ownership, autonomy labels proposed) needs the Benchmark Owner or the Founder: the output stays a non-gating supplementary document and nothing here is cited as a safe-autonomy result.
 - Attack pass: `benchmark/measure` 271 tests pass after the merge. Three extra hand mutants of `claim.py` (a zero-claim bound `k > 0` loosened, the governed-gate branch disabled, the every-row check disabled) each failed 4, 2 and 8 tests. Earlier session: 52 mutants killed. Gitleaks clean; neutrality guard exit 0; no oracle or held-out path opened.
 - Not done: no live run; no sweep applied; scorecard v5 or a consumer for the supplementary document (Benchmark Owner decision).
+
+---
+
+# Session 2026-12-29 · BEN-41 (autonomy_settings stays PROPOSED; BO1's condition)
+
+## Session summary
+- What changed: the reason `autonomy_settings` is PROPOSED. [noema#1627](https://github.com/Noemai-org/noema/pull/1627) merged; BO1 (28 Dec 2026) approved the key, the five mode words and the point labels as a benchmark-side label, with one condition: the status stays PROPOSED until the operator mode-setting route (TRU-21, PLAT-FR-18) exists and its real field names are known (SoT 39: `read_enabled` plus `write_mode`); if they differ the key changes to match, by a small PR, with no scorecard change. The code and the docs still said "PROPOSED until the Benchmark Owner confirms", which reads as if BO1's approval ends it. Reworded in `autonomy.py` (docstring, the refusal message), `__main__.py` (the `autonomy-plan` help), `README.md` (the "not done" note) and one line of `test_autonomy.py`'s docstring. The status value, the key, the mode words, the labels and the plan format are NOT changed.
+- Found by reading `main`: no file called the key applied or approved; `STATUS = "PROPOSED"` was already pinned (`test_autonomy.py`). The new module `test_autonomy_proposed.py` adds what was missing: every other status word is refused, the refusal names the condition (and no longer says a confirmation is pending), and the module, README and CLI help say the same and say nothing like "is approved/confirmed/applied".
+- Tests added: `benchmark/measure/test_autonomy_proposed.py` (4). Red commit before the green. 275 tests of `benchmark/measure` pass.
+- Hand mutants (each caught): `STATUS = "APPROVED"` (5 failures); the refusal text without TRU-21; the docstring without the condition.
+- Not changed, on purpose: the sweep document's parameters (`profile`, `default_mode`, `n_overrides`) are pinned by an existing test and read by `curve`; adding a PROPOSED label there would change a published shape. If the Benchmark Owner wants the curve output itself to carry the status, that is a change request, not an edit here.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when TRU-21's route lands, a small PR renames the key to the route's field names (or confirms it) and only then flips `STATUS`; BO1 confirms.
+- Do not touch: the oracle and held-out paths (INV-22).

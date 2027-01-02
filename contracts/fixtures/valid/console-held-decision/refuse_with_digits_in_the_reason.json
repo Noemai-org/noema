@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "hold_version": "hv_0123456789abcdefABCDEF",
+  "decision": "REFUSE",
+  "reason": "Account 1234 5678 9 was checked by hand.",
+  "observed": null
+}

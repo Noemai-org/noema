@@ -1,0 +1,28 @@
+noema-casegen reproduce: seed 20261020, two separate processes, two empty directories (SYNTHETIC)
+
+run 1 (exit 0):
+  coverage: 327 cases, 0 gaps
+    US: 22 of 22 covered
+    PUS: 8 of 8 covered
+    EC: 105 of 105 covered
+    FAULT: 29 of 29 covered
+    CAP: 19 of 19 covered
+  noema-casegen 1.7.0 seed 20261020: 327 cases written to /tmp/g0n/reproduce/run1 (manifest sha256:4298a0ec30f574e8b08533ae7b518d9542ae4a49440e4a6d91975da8b66b88b0)
+
+run 2 (exit 0):
+  coverage: 327 cases, 0 gaps
+    US: 22 of 22 covered
+    PUS: 8 of 8 covered
+    EC: 105 of 105 covered
+    FAULT: 29 of 29 covered
+    CAP: 19 of 19 covered
+  noema-casegen 1.7.0 seed 20261020: 327 cases written to /tmp/g0n/reproduce/run2 (manifest sha256:4298a0ec30f574e8b08533ae7b518d9542ae4a49440e4a6d91975da8b66b88b0)
+
+manifest digests: sha256:4298a0ec30f574e8b08533ae7b518d9542ae4a49440e4a6d91975da8b66b88b0, sha256:4298a0ec30f574e8b08533ae7b518d9542ae4a49440e4a6d91975da8b66b88b0
+tree digests: 0318786cfcc7141fdb02ad09b1892c6ab686acb23ff77b48e4c7f8b52b10b2c1, 0318786cfcc7141fdb02ad09b1892c6ab686acb23ff77b48e4c7f8b52b10b2c1
+files: 1123
+PASS: the two runs are byte-identical
+
+real	0m13.509s
+user	0m13.094s
+sys	0m0.072s

@@ -12,6 +12,7 @@ package outcomee2e_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"math"
 	"math/rand"
@@ -118,7 +119,7 @@ func TestOBS04HotPathGrantIssue(t *testing.T) {
 	l := newLap(t, std, "grant issue", "noema_trust_decision_ms") // the issuer is Trust's
 	for i := 0; i < hotPathRuns; i++ {
 		l.time(func() {
-			if _, err := iss.Issue(d, step); err != nil {
+			if _, err := iss.Issue(context.Background(), d, step); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -129,7 +130,7 @@ func TestOBS04HotPathGrantIssue(t *testing.T) {
 func TestOBS04HotPathGrantVerify(t *testing.T) {
 	std := newStandard(t)
 	keys, iss, d, step := issuerFixture(t)
-	g, err := iss.Issue(d, step)
+	g, err := iss.Issue(context.Background(), d, step)
 	if err != nil {
 		t.Fatal(err)
 	}

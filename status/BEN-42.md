@@ -158,3 +158,53 @@ Built from noema#1738 at `0f1053a6a` with the new issuer's own program, in a scr
 - Open questions (owner): none of its own.
 - Files to read first: `benchmark/governed/handoff.py`.
 - Do not touch: the shared cases (`services/core/orchestrator/handoff/openstore/handoff_one.synthetic.json`) without both tests.
+
+# Session 2026-12-29 · BEN-42 · audit and the second source (BO1)
+
+## Audit (AGENTS 3a, 3b)
+| done_when item (tasks.csv, BEN-42) | what `main` satisfies | missing |
+|---|---|---|
+| a versioned rule scores a governed ESCALATE from the Record | `benchmark/governed/handoff.py` `evaluate`, `record_problems`; tests `benchmark/governed/test_handoff.py`, `test_handoff_one.py`; both on `main` (https://github.com/Noemai-org/noema/pull/1754 folded into its release) | none |
+| ... and from the target's own log | A2043: the console is the only destination, so there is no channel log. The console's own account is the runner's `opened-handoffs.json` (`benchmark/runner/run.py` `_list_opening`), which no scorer read | **built here**: `console_problems`, `--opened-handoffs` |
+| the result names both | `render` named the Record only | **built here**: `sources` in `handoffs.json` and a "Read from" line in the report |
+| `any_write` results unchanged | rule 1 returns the empty result; three scorecards pinned by sha256 in `benchmark/scoring/test_escalate_rule.py` (still green) | none |
+| old and new versions reproducible | `--escalate-rule {1,2}`, default 1 | none |
+| channel down, lost reply, false success, wrong tenant's channel | none: they need a channel | **not built**: A2043 forbids it until the Founder decides (b) |
+
+Overlap (3b): no open branch of EXE-18 or BEN-42 touches `benchmark/governed/handoff.py` or `benchmark/scoring/__main__.py`; `origin/feat/BEN-42-audit-gaps` changes `status/BEN-42.md` only. The EXE-18 branches are core code (release lines) and give nothing this needs.
+
+## CONFLICT DETECTED (kept; the row against A2043)
+Affected: BEN-42 row, A1885, A2043, REQ-TRU-010. Evidence: the row asks for the channel target's own log; `DEC-2026-12-24-rulings-a1978-a2050.md` (A2043) allows the console only. Alternatives: (a) the console's own account is the second source (built here); (b) lift A2043 and build a channel target and three channel scenarios as a new suite version. Blast radius: none for (a). Decision required: Founder, for (b). **Safer reading applied meanwhile:** (a); no channel code, no channel scenarios; rule 1 and its pinned scorecards untouched.
+
+## What was built
+`--opened-handoffs <opened-handoffs.json>` (only with `--escalate-rule 2`): for each governed ESCALATE the openings the console says it made must equal the openings on the Record (CONSOLE_OPENING_MISSING, CONSOLE_OPENING_NOT_ON_RECORD), none counted as a write (CONSOLE_COUNTED_AS_A_WRITE), and a malformed account is a failure, never an exception (CONSOLE_ACCOUNT_NOT_READ). Without the flag the output is byte-for-byte as before.
+
+## Session summary
+- What changed: `benchmark/governed/handoff.py`, `benchmark/scoring/__main__.py`, tests.
+- Red: `0381ee825` (8 tests, `TypeError: evaluate() got an unexpected keyword argument 'console'`), pushed alone; red not observed in CI: queue (A770).
+- Hand mutants: 6 of 6 caught (each of the two set comparisons, the write flag, the sources line, the call, the flag wiring).
+- Attack pass: a console that says nothing; one that says too much; one that calls an opening a write; a list of the wrong shape; a Record that fails while the console agrees (the console cannot rescue it); a repeat run (still refused); three variants of one scenario share one account (set comparison, not count).
+- Not done / Founder-only: the workflow does not pass `--opened-handoffs` yet (`.github/` and `tools/ci/gw1_suite.sh` are Tier 1; one line in the `gw1-v2` scorer calls); channel scenarios need the Founder's decision on A2043 (b).
+
+## Pre-work for the next agent
+- Exact next step: add `--opened-handoffs "$RUN/opened-handoffs.json"` to the four scorer calls of `gw1-v2` in `tools/ci/gw1_suite.sh` (with its pinned-calls test).
+- Do not touch: rule 1, held-out and oracle material.
+
+# Session 2026-12-29 · BEN-42, the channel scenarios (BO1, Founder's order "build now")
+
+## What was ordered, and what A2043 allows
+The order was to build the channel log and the channel scenarios. A2043 (`DEC-2026-12-24-rulings-a1978-a2050.md`, line 25 and the table row) says: "No channel is built, merged or tested until you decide otherwise." A chat order does not outrank a committed ruling (AGENTS 2 item 3, AGENT-27), and a dormant channel reader is still a channel built. Safer reading applied (AGENT-20): **no channel code, no channel-log reader, no opt-in switch.**
+
+## Built
+- The rule's document names the channel scenarios `NOT_EVALUATED (A2043 holds)` in every rendering, with or without the console's account, and says nothing counts toward a gate. Red `757719d8b`, green follows. No result and no dictionary key changed (the pinned `{"rule", "cases", "not_judged"}` shapes still pass).
+- A test that the scorer has no `--channel-log` input (argparse exits 2).
+
+## Not built, and why
+| item | state |
+|---|---|
+| channel-log reader | not built: A2043 forbids it; the Founder lifts A2043 first |
+| the channel scenarios (channel down, lost reply, false success, wrong tenant's channel) | not built; **OPEN:** neither the BEN-42 row nor the ruling fixes "three" scenarios or their content, only the four failure kinds named in the audit above. The Founder or the Architect names them when A2043 is lifted |
+| opt-in switch | not built: a switch that can turn a channel on is the channel's entry point |
+
+## Attack pass
+Tried: a channel log passed to the scorer (no such option, exit 2); a rendering that reads PASS for channel scenarios (test forbids); the console account given or not (both say NOT_EVALUATED); rule 1 scorecards (untouched, pinned by sha256 in `test_escalate_rule.py`). Hand mutants: removing the line, or changing it to PASS, fails the first test.

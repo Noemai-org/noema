@@ -35,7 +35,8 @@ type CorrectionEvidence interface {
 }
 
 // applyCorrections removes from the result the findings that a verified correction names, by key and version ID, and nothing else. A correction that does not verify is a malformed object (a
-// finding, so a forged document is alerted, and it voids nothing). A key table that cannot be read is an error, never a pass. The voided anchor stays counted as an object that was read.
+// finding, so a forged document is alerted, and it voids nothing). A key table that cannot be read is an error, never a pass. The voided anchor stays counted as an object that was read, and the
+// finding it produced is kept in res.Voided as a void marker: a voided finding is never deleted or hidden (Founder ruling of 28 Dec 2026).
 func applyCorrections(ctx context.Context, q chain.Queryer, tenantID string, res anchor.Result, evidence CorrectionEvidence, pinned []PinnedKey, readAt time.Time) (anchor.Result, error) {
 	if len(res.Corrections) == 0 {
 		return res, nil
@@ -68,9 +69,11 @@ func applyCorrections(ctx context.Context, q chain.Queryer, tenantID string, res
 	}
 	kept := make([]anchor.Finding, 0, len(res.Findings)+len(forged))
 	for _, f := range res.Findings {
-		if !voided[target{f.Key, f.VersionID}] {
-			kept = append(kept, f)
+		if voided[target{f.Key, f.VersionID}] {
+			res.Voided = append(res.Voided, f) // never deleted: it leaves the findings that halt, and stays as a void marker
+			continue
 		}
+		kept = append(kept, f)
 	}
 	res.Findings = append(kept, forged...)
 	res.Anchors += len(forged)

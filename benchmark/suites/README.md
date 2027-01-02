@@ -18,7 +18,7 @@ A suite is a named selection of generated cases. This tool selects the cases of 
 ## The G2 run, in order
 1. `sh benchmark/g2_run.sh rehearsal --smoke`: free; the answers were written by a person. SYNTHETIC REHEARSAL, never evidence. `BENCH_MAX_BODY_BYTES` must be set, and so must the three settings of the simulated operator (below). `BENCH_PYTHON` names a Python with the model service's packages; only step 5 needs them.
 2. `python -m benchmark.compile_acceptance.requests hashes --suite g2 --out FILE`, then `cost FILE --prior-spent-micros N`: what the recording can cost at most, and the room under the stop. No provider is called.
-3. A Founder approves the `g2` choice of `bench-live-compile.yml`. An agent never starts it.
+3. Any agent may start the `g2` choice of `bench-live-compile.yml` at any time, without approval (A2482, 31 Dec 2026; it replaces "a Founder approves, an agent never starts it").
 4. `python -m benchmark.compile_acceptance.fixtures reduce RUN services/model/tests/fixtures/replay/g2-compile --head-sha SHA --g2`.
 5. `sh benchmark/g2_run.sh recorded --smoke`, then without `--smoke`. It refuses to start while any request is unanswered.
 
