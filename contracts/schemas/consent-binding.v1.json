@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/consent-binding.v1.json",
+  "title": "Consent binding",
+  "description": "PGE-02 (REQ-PGE-003; design v3.4 section 8.3C items 2, 3 and 5): what one consent is bound to. Closed. `binding_digest` is the SHA-256 of the canonical document of every other member: the agent's key (by thumbprint), the deployment, the person (the enterprise's record), the enterprise, the scopes granted and the policy version. Changing any of them, including a narrowed ceiling or a newly blocked publisher before completion, voids the consent and the person is asked again; nothing is trimmed silently. A key already bound to another person or tenant is refused with a generic reply and never appears here. It carries no text the agent wrote.",
+  "type": "object",
+  "properties": {
+    "agent_key_thumbprint": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "deployment_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "person_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "tenant_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "scopes": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+      }
+    },
+    "policy_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "binding_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "agent_key_thumbprint",
+    "deployment_ref",
+    "person_ref",
+    "tenant_ref",
+    "scopes",
+    "policy_version",
+    "binding_digest"
+  ],
+  "additionalProperties": false
+}

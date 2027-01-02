@@ -1,0 +1,56 @@
+{
+  "request_id": "cfr_7K2M",
+  "mode": "own",
+  "operation_label_key": "op.raise_order",
+  "reason_label_key": "reason.needs_your_yes",
+  "value_encoding": "plain_text",
+  "values": [
+    {
+      "label_key": "field.item",
+      "value": "Valves",
+      "kind": "text"
+    },
+    {
+      "label_key": "field.count",
+      "value": "12",
+      "kind": "count"
+    }
+  ],
+  "target": {
+    "choices": [
+      {
+        "target_ref": "work.site:S1",
+        "differs_by": [
+          {
+            "label_key": "field.site",
+            "value": "North site"
+          }
+        ]
+      },
+      {
+        "target_ref": "work.site:S2",
+        "differs_by": [
+          {
+            "label_key": "field.site",
+            "value": "South site"
+          }
+        ]
+      }
+    ],
+    "none_of_these": true
+  },
+  "binding": {
+    "operation_version": "1",
+    "target_ref": "work.site:S1",
+    "agent_ref": "work.agent:A1",
+    "principal_ref": "work.person:P1",
+    "tenant_ref": "work.tenant:T1",
+    "permission_version": "1",
+    "policy_version": "1",
+    "contract_version": "1",
+    "signin_strength": "standard",
+    "expires_at": "2026-12-31T18:00:00Z",
+    "single_use": true
+  },
+  "binding_digest": "zz"
+}

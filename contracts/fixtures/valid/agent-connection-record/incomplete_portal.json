@@ -1,0 +1,14 @@
+{
+  "connection_ref": "work.connection:C1",
+  "tenant_ref": "work.tenant:T1",
+  "person_ref": "work.person:C1",
+  "publisher_ref": "work.publisher:P1",
+  "deployment_ref": "work.deployment:D1",
+  "agent_key_thumbprint": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "entry_point": "portal",
+  "device_sign_in_used": false,
+  "consent_binding_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "state": "incomplete",
+  "created_at": "2026-12-31T12:00:00Z",
+  "origin": "198.51.100"
+}

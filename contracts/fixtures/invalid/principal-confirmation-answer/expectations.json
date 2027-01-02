@@ -1,0 +1,5 @@
+{
+  "no_digest.json": "required",
+  "principal_in_body.json": "additionalProperties",
+  "decision_default_yes.json": "enum"
+}

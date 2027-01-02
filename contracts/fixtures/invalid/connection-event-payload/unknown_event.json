@@ -1,0 +1,9 @@
+{
+  "event": "CONNECTION_MEDIATED",
+  "tenant_ref": "work.tenant:T1",
+  "connection_ref": "work.connection:C1",
+  "who": "work.person:C1",
+  "at": "2026-12-31T12:00:00Z",
+  "before": "pending",
+  "after": "connected"
+}

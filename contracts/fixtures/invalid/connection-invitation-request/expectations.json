@@ -1,0 +1,6 @@
+{
+  "bound_without_customer.json": "required",
+  "open_with_person.json": "not",
+  "no_expiry.json": "required",
+  "link_in_body.json": "additionalProperties"
+}

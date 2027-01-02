@@ -1,0 +1,6 @@
+{
+  "missing_group.json": "required",
+  "duplicate_choice.json": "uniqueItems",
+  "delegation.json": "additionalProperties",
+  "sign_in_proof.json": "additionalProperties"
+}

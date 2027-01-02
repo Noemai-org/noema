@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-connection-record.v1.json",
+  "title": "Agent connection record",
+  "description": "PGE-02 (REQ-PGE-003; design v3.4 sections 8.3B, 8.3C and 8.3D): one connection as the operator's Agents, Personal list reads it. Closed. There is no pairing code, ticket or user code member: the browser proves the person, the agent proves its key, and `consent_binding_digest` ties the two. `state` is `pending` until the identity binding, consent, enterprise approval and the agent's proof of its key all hold and the Record append has succeeded; `incomplete` is an explicit unfinished state, never an ambiguous connected. `entry_point` is how it began; `device_sign_in_used` is true only where the tenant switch was on. The key fingerprint is for the console only and is never sent to a person's page.",
+  "type": "object",
+  "properties": {
+    "connection_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "tenant_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "person_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "publisher_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "deployment_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "agent_key_thumbprint": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "entry_point": {
+      "enum": [
+        "agent_first",
+        "bound_invitation",
+        "open_link",
+        "portal"
+      ]
+    },
+    "device_sign_in_used": {
+      "type": "boolean"
+    },
+    "consent_binding_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "connected",
+        "incomplete",
+        "revoked"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "origin": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    }
+  },
+  "required": [
+    "connection_ref",
+    "tenant_ref",
+    "person_ref",
+    "publisher_ref",
+    "deployment_ref",
+    "agent_key_thumbprint",
+    "entry_point",
+    "device_sign_in_used",
+    "consent_binding_digest",
+    "state",
+    "created_at"
+  ],
+  "additionalProperties": false
+}

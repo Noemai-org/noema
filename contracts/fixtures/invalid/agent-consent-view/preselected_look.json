@@ -1,0 +1,35 @@
+{
+  "connection_ref": "work.connection:C1",
+  "agent_name": "Pocket assistant",
+  "publisher_name": "Fenn Labs",
+  "enterprise_approved": true,
+  "profile": "personal",
+  "look": {
+    "choices": [
+      {
+        "choice_id": "look_orders",
+        "label_key": "choice.look_orders",
+        "preselected": true
+      }
+    ]
+  },
+  "change": {
+    "choices": [
+      {
+        "choice_id": "change_orders",
+        "label_key": "choice.change_orders",
+        "preselected": false
+      }
+    ],
+    "asks_every_time": true
+  },
+  "sensitive": {
+    "choices": [],
+    "asks_every_time": true,
+    "stronger_sign_in": true
+  },
+  "more_choices": {
+    "can_exclude_records": true,
+    "can_set_expiry": true
+  }
+}

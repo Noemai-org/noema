@@ -1,0 +1,6 @@
+{
+  "no_policy_version.json": "required",
+  "thumbprint_too_short.json": "pattern",
+  "duplicate_scope.json": "uniqueItems",
+  "agent_supplied_person.json": "additionalProperties"
+}

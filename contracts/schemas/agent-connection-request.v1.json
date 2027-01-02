@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-connection-request.v1.json",
+  "title": "Agent connection request",
+  "description": "PGE-02 (REQ-PGE-003; design v3.3 section 8.3 step 1): the body that starts one person's connection of one registered agent deployment. Closed. It names the deployment the person chose and nothing else. The person, the tenant and the profile come from the enterprise sign-in the session carries, never from this body (INV-12, AGENT-10); the profile of a deployment is the one the operator registered, so no member can pick or change it. Nothing is switched on by this request; the consent screen comes next.",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+    },
+    "deployment_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    }
+  },
+  "required": [
+    "request_id",
+    "deployment_ref"
+  ],
+  "additionalProperties": false
+}

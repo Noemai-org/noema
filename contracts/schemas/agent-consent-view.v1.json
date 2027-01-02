@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-consent-view.v1.json",
+  "title": "Agent consent view",
+  "description": "PGE-02 (REQ-PGE-003; design v3.3 section 8.3 step 3): the one plain consent screen, built by the server. Closed. The agent's name and publisher are the names the operator registered, never text the agent sent; `enterprise_approved` is the operator's own approval of this publisher and integration class. Three groups, and no choice is preselected: `look`, `change` (asks the person every time) and `sensitive` (always asks, with stronger sign-in). Only choices the enterprise's approved operations can grant appear, so a group may be empty. `more_choices` says whether the person may exclude records and set an expiry; it carries no bound, and the expiry bounds are the tenant's configuration, not a value here (AGENT-16). There is no delegation member: delegation is never offered on this screen (R12).",
+  "type": "object",
+  "properties": {
+    "connection_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "agent_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "publisher_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "enterprise_approved": {
+      "type": "boolean"
+    },
+    "profile": {
+      "enum": [
+        "personal",
+        "workforce",
+        "shared"
+      ]
+    },
+    "look": {
+      "type": "object",
+      "properties": {
+        "choices": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "choice_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+              },
+              "label_key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+              },
+              "preselected": {
+                "const": false
+              }
+            },
+            "required": [
+              "choice_id",
+              "label_key",
+              "preselected"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "choices"
+      ],
+      "additionalProperties": false
+    },
+    "change": {
+      "type": "object",
+      "properties": {
+        "choices": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "choice_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+              },
+              "label_key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+              },
+              "preselected": {
+                "const": false
+              }
+            },
+            "required": [
+              "choice_id",
+              "label_key",
+              "preselected"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "asks_every_time": {
+          "const": true
+        }
+      },
+      "required": [
+        "choices",
+        "asks_every_time"
+      ],
+      "additionalProperties": false
+    },
+    "sensitive": {
+      "type": "object",
+      "properties": {
+        "choices": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "choice_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+              },
+              "label_key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+              },
+              "preselected": {
+                "const": false
+              }
+            },
+            "required": [
+              "choice_id",
+              "label_key",
+              "preselected"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "asks_every_time": {
+          "const": true
+        },
+        "stronger_sign_in": {
+          "const": true
+        }
+      },
+      "required": [
+        "choices",
+        "asks_every_time",
+        "stronger_sign_in"
+      ],
+      "additionalProperties": false
+    },
+    "more_choices": {
+      "type": "object",
+      "properties": {
+        "can_exclude_records": {
+          "type": "boolean"
+        },
+        "can_set_expiry": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "can_exclude_records",
+        "can_set_expiry"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "connection_ref",
+    "agent_name",
+    "publisher_name",
+    "enterprise_approved",
+    "profile",
+    "look",
+    "change",
+    "sensitive",
+    "more_choices"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,6 @@
+{
+  "unknown_state.json": "enum",
+  "key_in_card.json": "additionalProperties",
+  "version_zero.json": "minimum",
+  "no_grants.json": "required"
+}

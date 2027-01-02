@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/principal-confirmation-answer.v1.json",
+  "title": "Principal's confirmation answer",
+  "description": "PGE-01 (REQ-PGE-001; design v3.2 section 8.4; INV-12, INV-25): the body the confirmation page sends. Closed. `binding_digest` must equal the digest of the view the Principal was shown; the core recomputes it from its own record and refuses a mismatch, so a payload changed after display is refused. No decision is preselected (the page offers CONFIRM, DECLINE and NONE_OF_THESE as equal choices); `target_ref` is required exactly when CONFIRM is sent for a request that offered choices. The Principal, tenant and sign-in strength come from the authenticated session, never from this body. ACCEPT-style confirmation leads to a fresh Trust evaluation, not to a grant (INV-25).",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ConfirmationRequestId"
+    },
+    "decision": {
+      "enum": [
+        "CONFIRM",
+        "DECLINE",
+        "NONE_OF_THESE"
+      ]
+    },
+    "binding_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "target_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    }
+  },
+  "required": [
+    "request_id",
+    "decision",
+    "binding_digest"
+  ],
+  "additionalProperties": false
+}

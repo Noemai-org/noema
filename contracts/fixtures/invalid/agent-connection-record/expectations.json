@@ -1,0 +1,6 @@
+{
+  "pairing_code.json": "additionalProperties",
+  "unknown_entry_point.json": "enum",
+  "ambiguous_state.json": "enum",
+  "no_binding.json": "required"
+}

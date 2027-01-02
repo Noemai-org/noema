@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-consent-choice.v1.json",
+  "title": "Agent consent choice",
+  "description": "PGE-02 (REQ-PGE-003; design v3.3 section 8.3): the person's answer to the consent screen. Closed. It lists the choices the person ticked in each group; an empty list means none, and nothing is switched on that is not listed. The core refuses a choice that is not in the view it served and never grants more than the person's own authority or the enterprise ceiling. `exclude_refs` and `expires_at` are the optional \"More choices\"; no default is carried. The person and tenant come from the session; the answer carries no delegation and no sign-in proof (INV-12).",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+    },
+    "connection_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "look": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+      }
+    },
+    "change": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+      }
+    },
+    "sensitive": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+      }
+    },
+    "exclude_refs": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+      }
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "request_id",
+    "connection_ref",
+    "look",
+    "change",
+    "sensitive"
+  ],
+  "additionalProperties": false
+}

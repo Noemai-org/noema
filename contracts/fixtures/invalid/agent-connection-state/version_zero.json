@@ -1,0 +1,20 @@
+{
+  "connection_ref": "work.connection:C1",
+  "agent_name": "Pocket assistant",
+  "publisher_name": "Fenn Labs",
+  "enterprise_approved": true,
+  "state": "active",
+  "person_can_resume": true,
+  "always_ask_me": false,
+  "permission_version": 0,
+  "organisation_restrictions": [],
+  "your_grants": {
+    "look": [
+      "look_orders"
+    ],
+    "change": [],
+    "sensitive": []
+  },
+  "expires_at": "2027-02-01T00:00:00Z",
+  "last_activity_at": "2026-12-31T12:00:00Z"
+}
