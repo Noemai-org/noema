@@ -47,6 +47,9 @@ type Deps struct {
 	// MailFailed is called with the account ID when a recovery link could not be stored or sent. The caller of RequestRecovery never learns of it, because it would
 	// tell a stranger that an account exists; operations learn of it here.
 	MailFailed func(accountID string)
+	// Event is told of what an operator should see and a caller must not: a session a person chose to end at the limit (kind session_ended) and a password hash that could not be
+	// upgraded (rehash_failed). It is optional and never carries a secret.
+	Event func(kind, accountID, detail string)
 }
 
 // Service is the accounts service.
@@ -104,12 +107,12 @@ func stamp(t time.Time) contracts.CommonV2Timestamp {
 
 // authenticate checks a password and, for an enrolled account, a second-factor code, and counts the failure toward lockout. It does the same password work whether or
 // not the account exists, and a locked account gets the same answer as a wrong password. It returns the methods that were proved.
-func (s *Service) authenticate(ctx context.Context, acc Account, found bool, password, code string, now time.Time) ([]contracts.FreshSignInProofV1AuthMethodsItem, bool, error) {
+func (s *Service) authenticate(ctx context.Context, acc Account, found bool, source, password, code string, now time.Time) ([]contracts.FreshSignInProofV1AuthMethodsItem, bool, error) {
 	hash := s.dummyHash
 	locked := false
 	if found {
 		hash = acc.PasswordHash
-		n, err := s.d.Failures.CountSince(ctx, acc.ID, now.Add(-s.d.Settings.LockoutDuration))
+		n, err := s.d.Failures.CountSince(ctx, acc.ID, source, now.Add(-s.d.Settings.LockoutDuration))
 		if err != nil {
 			return nil, false, fmt.Errorf("accounts: failures: %w", err)
 		}
@@ -127,7 +130,7 @@ func (s *Service) authenticate(ctx context.Context, acc Account, found bool, pas
 	}
 	if !found || locked || !passwordOK || !secondOK || !acc.Verified {
 		if found && !locked {
-			if err := s.d.Failures.Record(ctx, acc.ID, now); err != nil {
+			if err := s.d.Failures.Record(ctx, acc.ID, source, now); err != nil {
 				return nil, false, fmt.Errorf("accounts: failures: %w", err)
 			}
 		}

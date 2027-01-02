@@ -26,6 +26,10 @@ type Settings struct {
 	MaxEmailLength int
 	// InviteLifetime is how long an invitation link works.
 	InviteLifetime time.Duration
+	// SessionIdle ends a session that has not been used for this long. Every read of a live session writes its last-seen time, so the limit slides. SessionLifetime still ends it.
+	SessionIdle time.Duration
+	// MaxSessions is the most live sessions one account may hold. The next sign-in is refused with a choice of which to end; nothing is ended silently.
+	MaxSessions int
 	// OpenSignUp lets a stranger create a workspace without an invitation (OD-P-367). The zero value is closed. No open sign-up path is built yet: the flag is read by SignUpOpen.
 	OpenSignUp bool
 }
@@ -49,6 +53,10 @@ func (s Settings) Validate() error {
 		return errors.New("accounts: MaxPasswordLength is a Founder value, has no default and must not be below MinPasswordLength")
 	case s.InviteLifetime <= 0:
 		return errors.New("accounts: InviteLifetime is a Founder value and has no default")
+	case s.SessionIdle <= 0:
+		return errors.New("accounts: SessionIdle is a Founder value and has no default")
+	case s.MaxSessions <= 0:
+		return errors.New("accounts: MaxSessions is a Founder value and has no default")
 	case s.MaxEmailLength <= 0:
 		return errors.New("accounts: MaxEmailLength is a Founder value and has no default")
 	}

@@ -7,8 +7,10 @@ package httpapi
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -51,6 +53,9 @@ type Config struct {
 	// SignInLimiter and RecoveryLimiter are asked once for each request, keyed by the caller's address and the route.
 	SignInLimiter   Limiter
 	RecoveryLimiter Limiter
+	// EmailLimiters cap the recovery emails one address may be sent (the Founder's per-hour and per-day caps): each is asked once for each request, keyed by a digest of the address.
+	// Over a cap the reply is the same and nothing is sent.
+	EmailLimiters []Limiter
 	// TrustedProxyHeader names a header that carries the client address set by a proxy we control, or is empty to use the connection's address.
 	TrustedProxyHeader string
 	Clock              clock.Clock
@@ -66,6 +71,8 @@ func (c Config) validate() error {
 		return errors.New("httpapi: MaxBodyBytes is a Founder value and has no default")
 	case c.SignInLimiter == nil || c.RecoveryLimiter == nil:
 		return errors.New("httpapi: both limiters are required; their limits are Founder values")
+	case len(c.EmailLimiters) == 0:
+		return errors.New("httpapi: EmailLimiters is a Founder value and has no default")
 	case c.Clock == nil:
 		return errors.New("httpapi: Clock is required")
 	}
@@ -128,7 +135,10 @@ func write(w http.ResponseWriter, status int, v any) {
 // refuse is the one answer for every refusal of a sign-in, a session or a link: it says nothing about why (E39).
 func refuse(w http.ResponseWriter) { write(w, http.StatusUnauthorized, refusal{"refused"}) }
 
-func (h *handler) clientKey(r *http.Request, route string) string {
+func (h *handler) clientKey(r *http.Request, route string) string { return route + "|" + h.source(r) }
+
+// source is the caller's network address: the connection's, or the first of the trusted proxy header's. It is never read from a body.
+func (h *handler) source(r *http.Request) string {
 	addr := r.RemoteAddr
 	if h.cfg.TrustedProxyHeader != "" {
 		if v := strings.TrimSpace(strings.Split(r.Header.Get(h.cfg.TrustedProxyHeader), ",")[0]); v != "" {
@@ -138,7 +148,7 @@ func (h *handler) clientKey(r *http.Request, route string) string {
 	if host, _, err := net.SplitHostPort(addr); err == nil {
 		addr = host
 	}
-	return route + "|" + addr
+	return addr
 }
 
 // checkOrigin refuses a state-changing request whose Origin header is missing or not allowed, and one whose body is not JSON.
@@ -227,11 +237,17 @@ func (h *handler) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Email, Password, Code string
+		EndSessionID          string `json:"end_session_id"`
 	}
 	if !h.decode(w, r, &in) {
 		return
 	}
-	got, err := h.a.SignIn(r.Context(), accounts.SignInRequest{Email: in.Email, Password: in.Password, Code: in.Code, Origin: h.cfg.Origin})
+	got, err := h.a.SignIn(r.Context(), accounts.SignInRequest{Email: in.Email, Password: in.Password, Code: in.Code, Origin: h.cfg.Origin, Source: h.source(r), EndSessionID: in.EndSessionID})
+	var limit *accounts.SessionLimitError
+	if errors.As(err, &limit) {
+		write(w, http.StatusConflict, sessionLimit(limit))
+		return
+	}
 	if err != nil {
 		refuse(w)
 		return
@@ -277,7 +293,7 @@ func (h *handler) fresh(w http.ResponseWriter, r *http.Request) {
 	if !h.decode(w, r, &in) {
 		return
 	}
-	p, err := h.a.FreshSignIn(r.Context(), accounts.FreshRequest{Token: h.token(r), Origin: h.cfg.Origin, Password: in.Password, Code: in.Code, ActionHash: in.ActionHash})
+	p, err := h.a.FreshSignIn(r.Context(), accounts.FreshRequest{Token: h.token(r), Origin: h.cfg.Origin, Password: in.Password, Code: in.Code, ActionHash: in.ActionHash, Source: h.source(r)})
 	if err != nil {
 		refuse(w)
 		return
@@ -300,7 +316,9 @@ func (h *handler) recoveryRequest(w http.ResponseWriter, r *http.Request) {
 	if !h.decode(w, r, &in) {
 		return
 	}
-	_, _ = h.a.RequestRecovery(r.Context(), in.Email)
+	if h.emailAllowed(in.Email) {
+		_, _ = h.a.RequestRecovery(r.Context(), in.Email)
+	}
 	write(w, http.StatusAccepted, struct{}{})
 }
 
@@ -375,4 +393,34 @@ func (h *handler) acceptInvite(w http.ResponseWriter, r *http.Request) {
 	default:
 		refuse(w)
 	}
+}
+
+// emailAllowed counts a recovery request against every per-address cap and says whether the address is still inside all of them. The key is a digest of the address in lower case,
+// so the way it is written does not give another count, and no address is kept.
+func (h *handler) emailAllowed(email string) bool {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(email))))
+	key := "email|" + hex.EncodeToString(sum[:])
+	ok := true
+	for _, l := range h.cfg.EmailLimiters {
+		if !l.Allow(key) {
+			ok = false
+		}
+	}
+	return ok
+}
+
+type sessionChoice struct {
+	SessionID string `json:"session_id"`
+	Origin    string `json:"origin"`
+	SignedIn  string `json:"signed_in_at"`
+	LastSeen  string `json:"last_seen_at"`
+}
+
+// sessionLimit is the answer to a sign-in that proved its credentials but is over the limit: which sessions the person may choose to end. It carries no token, token hash or roles.
+func sessionLimit(e *accounts.SessionLimitError) map[string]any {
+	out := make([]sessionChoice, 0, len(e.Sessions))
+	for _, s := range e.Sessions {
+		out = append(out, sessionChoice{SessionID: s.ID, Origin: string(s.Origin), SignedIn: s.AuthTime.UTC().Format(time.RFC3339), LastSeen: s.LastSeen.UTC().Format(time.RFC3339)})
+	}
+	return map[string]any{"error": "session_limit", "sessions": out}
 }

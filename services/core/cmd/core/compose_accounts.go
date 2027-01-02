@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -43,6 +44,8 @@ const (
 
 // AccountsSeams are the parts of accounts that no merged code supplies yet. The zero value names each as a gap.
 type AccountsSeams struct {
+	// Log is the redacted process logger; an account event (a session a person chose to end, a hash that could not be upgraded) is written to it, with the account ID and no secret.
+	Log    *slog.Logger
 	Signer signer.Signer
 	Mailer accounts.Mailer
 }
@@ -76,16 +79,21 @@ type accountsSettingsJSONDoc struct {
 	InviteLifetimeMS   int64    `json:"invite_lifetime_ms"`
 	// OpenSignUp is false when absent: an invitation is needed (OD-P-367). BreachListFile is a local file of lowercase hex SHA-256 lines; absent means no breached check, which
 	// the status file names as a gap. Neither reaches a network.
-	OpenSignUp     bool      `json:"open_sign_up"`
-	BreachListFile string    `json:"breach_list_file"`
-	SignInLimit    limitJSON `json:"sign_in_limit"`
-	RecoveryLimit  limitJSON `json:"recovery_limit"`
-	Argon2         struct {
-		MemoryKiB   uint32 `json:"memory_kib"`
-		Iterations  uint32 `json:"iterations"`
-		Parallelism uint8  `json:"parallelism"`
-		SaltBytes   uint32 `json:"salt_bytes"`
-		KeyBytes    uint32 `json:"key_bytes"`
+	OpenSignUp          bool        `json:"sandbox_open_signup"`
+	BreachListFormat    string      `json:"breach_list_format"`
+	SessionIdleMS       int64       `json:"session_idle_ms"`
+	MaxSessions         int         `json:"max_sessions_per_account"`
+	RecoveryEmailLimits []limitJSON `json:"recovery_email_limits"`
+	BreachListFile      string      `json:"breach_list_file"`
+	SignInLimit         limitJSON   `json:"sign_in_limit"`
+	RecoveryLimit       limitJSON   `json:"recovery_limit"`
+	Argon2              struct {
+		MemoryKiB     uint32 `json:"memory_kib"`
+		Iterations    uint32 `json:"iterations"`
+		Parallelism   uint8  `json:"parallelism"`
+		SaltBytes     uint32 `json:"salt_bytes"`
+		KeyBytes      uint32 `json:"key_bytes"`
+		MaxConcurrent int    `json:"max_concurrent"`
 	} `json:"argon2"`
 }
 
@@ -137,12 +145,12 @@ func buildAccounts(env Env, clk clock.Clock, seams AccountsSeams, open func(cont
 	settings := accounts.Settings{
 		SessionLifetime: ms(doc.SessionLifetimeMS), ProofLifetime: ms(doc.ProofLifetimeMS), RecoveryLifetime: ms(doc.RecoveryLifetimeMS),
 		LockoutDuration: ms(doc.LockoutDurationMS), LockoutThreshold: doc.LockoutThreshold, MinPasswordLength: doc.MinPasswordLength,
-		MaxPasswordLength: doc.MaxPasswordLength, MaxEmailLength: doc.MaxEmailLength, InviteLifetime: ms(doc.InviteLifetimeMS), OpenSignUp: doc.OpenSignUp,
+		MaxPasswordLength: doc.MaxPasswordLength, MaxEmailLength: doc.MaxEmailLength, InviteLifetime: ms(doc.InviteLifetimeMS), OpenSignUp: doc.OpenSignUp, SessionIdle: ms(doc.SessionIdleMS), MaxSessions: doc.MaxSessions,
 	}
 	if err := settings.Validate(); err != nil {
 		return none, err
 	}
-	hasher, err := argon2hasher.New(argon2hasher.Params{MemoryKiB: doc.Argon2.MemoryKiB, Iterations: doc.Argon2.Iterations, Parallelism: doc.Argon2.Parallelism, SaltBytes: doc.Argon2.SaltBytes, KeyBytes: doc.Argon2.KeyBytes})
+	hasher, err := argon2hasher.New(argon2hasher.Params{MemoryKiB: doc.Argon2.MemoryKiB, Iterations: doc.Argon2.Iterations, Parallelism: doc.Argon2.Parallelism, SaltBytes: doc.Argon2.SaltBytes, KeyBytes: doc.Argon2.KeyBytes, MaxConcurrent: doc.Argon2.MaxConcurrent})
 	if err != nil {
 		return none, err
 	}
@@ -150,6 +158,17 @@ func buildAccounts(env Env, clk clock.Clock, seams AccountsSeams, open func(cont
 	recovery := httpapi.NewFixedWindow(clk, ms(doc.RecoveryLimit.WindowMS), doc.RecoveryLimit.Max, doc.RecoveryLimit.MaxKeys)
 	if signIn == nil || recovery == nil {
 		return none, errors.New("accounts: both limiters need a window, a maximum and a maximum number of keys (Founder values, no default)")
+	}
+	var emailCaps []httpapi.Limiter
+	for _, l := range doc.RecoveryEmailLimits {
+		w := httpapi.NewFixedWindow(clk, ms(l.WindowMS), l.Max, l.MaxKeys)
+		if w == nil {
+			return none, errors.New("accounts: every recovery email limit needs a window, a maximum and a maximum number of keys (Founder values, no default)")
+		}
+		emailCaps = append(emailCaps, w)
+	}
+	if len(emailCaps) == 0 {
+		return none, errors.New("accounts: recovery_email_limits is a Founder value and has no default")
 	}
 	keys, err := readAccountsPublicKeys(env, env.Getenv(EnvAccountsPublicKeyDir))
 	if err != nil {
@@ -171,7 +190,15 @@ func buildAccounts(env Env, clk clock.Clock, seams AccountsSeams, open func(cont
 		if err != nil {
 			return none, fmt.Errorf("accounts: breach_list_file cannot be read")
 		}
-		if breached, err = accounts.NewBreachList(bytes.NewReader(list)); err != nil {
+		newList := accounts.NewBreachList
+		switch doc.BreachListFormat {
+		case "sha256":
+		case "pwned_sha1":
+			newList = accounts.NewBreachListSHA1
+		default:
+			return none, errors.New(`accounts: breach_list_format must be "sha256" or "pwned_sha1"`)
+		}
+		if breached, err = newList(bytes.NewReader(list)); err != nil {
 			return none, err
 		}
 	}
@@ -191,7 +218,7 @@ func buildAccounts(env Env, clk clock.Clock, seams AccountsSeams, open func(cont
 	svc, err := accounts.New(accounts.Deps{
 		Settings: settings, Clock: clk, IDs: ids.New(clk, nil),
 		Accounts: store, Failures: store, Sessions: store, Spent: store, Resets: store, Invites: store,
-		Hasher: hasher, Breached: breached, Second: noSecondFactor{}, Mailer: seams.Mailer, Signer: seams.Signer, ProofKeys: keys,
+		Hasher: hasher, Breached: breached, Event: accountsEvent(seams.Log), Second: noSecondFactor{}, Mailer: seams.Mailer, Signer: seams.Signer, ProofKeys: keys,
 		MailFailed: func(string) {}, // the outbox owner reports a failed delivery; here there is nothing to tell a caller (recovery.go)
 	})
 	if err != nil {
@@ -200,7 +227,7 @@ func buildAccounts(env Env, clk clock.Clock, seams AccountsSeams, open func(cont
 	}
 	h, err := httpapi.New(svc, httpapi.Config{
 		Origin: accounts.Origin(doc.Origin), AllowedOrigins: doc.AllowedOrigins, MaxBodyBytes: doc.MaxBodyBytes,
-		SignInLimiter: signIn, RecoveryLimiter: recovery, TrustedProxyHeader: doc.TrustedProxyHeader, Clock: clk,
+		SignInLimiter: signIn, RecoveryLimiter: recovery, TrustedProxyHeader: doc.TrustedProxyHeader, EmailLimiters: emailCaps, Clock: clk,
 	})
 	if err != nil {
 		closeDB()
@@ -265,5 +292,14 @@ func withAccountsReadiness(inner readiness, gaps []string) readiness {
 			return false, notConfigured(gaps)
 		}
 		return false, reason + ", " + strings.Join(gaps, ", ")
+	}
+}
+
+// accountsEvent writes an account event to the process logger. With no logger it drops the event: the composition passes one.
+func accountsEvent(l *slog.Logger) func(kind, accountID, detail string) {
+	return func(kind, accountID, detail string) {
+		if l != nil {
+			l.Info("accounts event", "event", kind, "account_id", accountID, "detail", detail)
+		}
 	}
 }

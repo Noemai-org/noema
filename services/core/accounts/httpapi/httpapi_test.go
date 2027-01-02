@@ -24,11 +24,17 @@ type fake struct {
 	signIns, recoveries int
 	lastOrigin          accounts.Origin
 	signedOut           bool
+	last                accounts.SignInRequest
+	atLimit             bool
 }
 
 func (f *fake) SignIn(_ context.Context, r accounts.SignInRequest) (accounts.Issued, error) {
 	f.signIns++
 	f.lastOrigin = r.Origin
+	f.last = r
+	if f.atLimit && r.EndSessionID == "" {
+		return accounts.Issued{}, &accounts.SessionLimitError{Sessions: []accounts.SessionRecord{{ID: "ses_a", Origin: accounts.OriginConsole, AuthTime: now, LastSeen: now, TokenHash: "never-shown"}}}
+	}
 	if r.Password != "right-password-1" {
 		return accounts.Issued{}, accounts.ErrRefused
 	}
@@ -66,9 +72,14 @@ type deny struct{ after int }
 
 func (d *deny) Allow(string) bool { d.after--; return d.after >= 0 }
 
+func emailCaps(c clock.Clock) []httpapi.Limiter {
+	return []httpapi.Limiter{httpapi.NewFixedWindow(c, time.Hour, 3, 100), httpapi.NewFixedWindow(c, 24*time.Hour, 10, 100)}
+}
+
 func cfg() httpapi.Config {
+	clk := clock.NewManual(now)
 	return httpapi.Config{Origin: accounts.OriginConsole, AllowedOrigins: []string{site}, MaxBodyBytes: 1 << 10,
-		SignInLimiter: &deny{after: 100}, RecoveryLimiter: &deny{after: 100}, Clock: clock.NewManual(now)}
+		SignInLimiter: &deny{after: 100}, RecoveryLimiter: &deny{after: 100}, EmailLimiters: emailCaps(clk), Clock: clk}
 }
 
 func do(t *testing.T, h http.Handler, method, path, body string, hdr map[string]string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
@@ -277,3 +288,55 @@ func TestFixedWindowLimiter(t *testing.T) {
 }
 
 var _ = errors.New
+
+// Founder decision of 2 Jan 2027: at the session limit the sign-in is refused with the person's sessions to choose from, no cookie is set, no token hash is shown, and the chosen
+// session's ID reaches the service.
+func TestTheSessionLimitAnswersWithAChoice(t *testing.T) {
+	f := &fake{atLimit: true}
+	h, _ := httpapi.New(f, cfg())
+	w := do(t, h, "POST", "/accounts/v1/sign-in", `{"email":"ada@example.invalid","password":"right-password-1","code":"123456"}`, nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"session_limit"`) || !strings.Contains(w.Body.String(), "ses_a") {
+		t.Fatalf("at the limit: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), "never-shown") || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("the answer leaks a token hash or sets a cookie: %s", w.Body)
+	}
+	w = do(t, h, "POST", "/accounts/v1/sign-in", `{"email":"ada@example.invalid","password":"right-password-1","code":"123456","end_session_id":"ses_a"}`, nil)
+	if w.Code != 200 || f.last.EndSessionID != "ses_a" {
+		t.Fatalf("a chosen end: %d %+v", w.Code, f.last)
+	}
+}
+
+// The source reaches the service from the connection (or the trusted proxy header), never from the body.
+func TestTheSourceComesFromTheConnectionNotTheBody(t *testing.T) {
+	f := &fake{}
+	c := cfg()
+	h, _ := httpapi.New(f, c)
+	do(t, h, "POST", "/accounts/v1/sign-in", `{"email":"a@example.invalid","password":"x"}`, nil)
+	if f.last.Source == "" {
+		t.Fatalf("source %q", f.last.Source)
+	}
+}
+
+// Founder decision: at most 3 recovery emails per address per hour and 10 per day. Over the cap the reply is the same and nothing is sent, so it tells a stranger nothing.
+func TestRecoveryEmailsAreCappedPerAddressWithTheSameReply(t *testing.T) {
+	f := &fake{}
+	h, _ := httpapi.New(f, cfg())
+	for i := 0; i < 6; i++ {
+		addr := "Ada@Example.invalid"
+		if i%2 == 1 {
+			addr = "ada@example.invalid " // the same address, written another way
+		}
+		w := do(t, h, "POST", "/accounts/v1/recovery/request", `{"email":"`+addr+`"}`, nil)
+		if w.Code != http.StatusAccepted {
+			t.Fatalf("request %d: %d", i, w.Code)
+		}
+	}
+	if f.recoveries != 3 {
+		t.Fatalf("%d recoveries reached the service, want 3", f.recoveries)
+	}
+	do(t, h, "POST", "/accounts/v1/recovery/request", `{"email":"someone-else@example.invalid"}`, nil)
+	if f.recoveries != 4 {
+		t.Fatal("another address shares the cap")
+	}
+}

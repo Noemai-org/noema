@@ -22,6 +22,8 @@ type FreshRequest struct {
 	Password   string
 	Code       string
 	ActionHash string
+	// Source is the caller's network source, set by the route; failed attempts are counted for one account and one source.
+	Source string
 }
 
 // ProofCheck is what the caller expects the proof to be bound to: its own session, its own origin and the one action it is about to do.
@@ -46,7 +48,7 @@ func (s *Service) FreshSignIn(ctx context.Context, r FreshRequest) (contracts.Fr
 	if err != nil {
 		return contracts.FreshSignInProofV1{}, fmt.Errorf("accounts: read: %w", err)
 	}
-	methods, ok, err := s.authenticate(ctx, acc, found, r.Password, r.Code, now)
+	methods, ok, err := s.authenticate(ctx, acc, found, hashToken(r.Source), r.Password, r.Code, now)
 	if err != nil {
 		return contracts.FreshSignInProofV1{}, err
 	}

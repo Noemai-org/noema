@@ -26,9 +26,9 @@ import (
 const accountsSettingsJSON = `{
  "origin":"console","allowed_origins":["https://console.example.test"],"max_body_bytes":4096,
  "session_lifetime_ms":3600000,"proof_lifetime_ms":60000,"recovery_lifetime_ms":900000,"lockout_duration_ms":600000,"lockout_threshold":5,
- "min_password_length":12,"max_password_length":128,"max_email_length":254,"invite_lifetime_ms":259200000,
+ "min_password_length":12,"max_password_length":128,"max_email_length":254,"invite_lifetime_ms":259200000,"session_idle_ms":1800000,"max_sessions_per_account":5,"breach_list_format":"sha256","recovery_email_limits":[{"window_ms":3600000,"max":3,"max_keys":1000},{"window_ms":86400000,"max":10,"max_keys":1000}],
  "sign_in_limit":{"window_ms":60000,"max":10,"max_keys":1000},"recovery_limit":{"window_ms":60000,"max":5,"max_keys":1000},
- "argon2":{"memory_kib":64,"iterations":1,"parallelism":1,"salt_bytes":16,"key_bytes":32}}`
+ "argon2":{"memory_kib":64,"iterations":1,"parallelism":1,"salt_bytes":16,"key_bytes":32,"max_concurrent":2}}`
 
 type nopQuerier struct{}
 
@@ -36,6 +36,9 @@ func (nopQuerier) Exec(context.Context, string, ...any) (pgconn.CommandTag, erro
 	return pgconn.CommandTag{}, nil
 }
 func (nopQuerier) QueryRow(context.Context, string, ...any) pgx.Row { return nil }
+func (nopQuerier) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, nil
+}
 
 type fakeAccountsSigner struct{ id string }
 

@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"bufio"
+	"crypto/sha1" // #nosec G505: the offline public list is keyed by SHA-1; the hash only looks a password up, it protects nothing
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -38,6 +39,36 @@ func NewBreachList(r io.Reader) (BreachList, error) {
 			return nil, fmt.Errorf("accounts: breach list line %d is not a lowercase hex SHA-256", n)
 		}
 		set[line] = struct{}{}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("accounts: breach list: %w", err)
+	}
+	return set, nil
+}
+
+type sha1Set map[string]struct{}
+
+func (b sha1Set) Known(password string) bool {
+	h := sha1.Sum([]byte(password)) // #nosec G401: the public list's key, see the import
+	_, ok := b[strings.ToUpper(hex.EncodeToString(h[:]))]
+	return ok
+}
+
+// NewBreachListSHA1 reads the offline form of the public Pwned Passwords list: "<40 upper-case hex of the SHA-1>:<count>" per line. A line in any other shape is an error.
+func NewBreachListSHA1(r io.Reader) (BreachList, error) {
+	set := sha1Set{}
+	sc := bufio.NewScanner(r)
+	for n := 1; sc.Scan(); n++ {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		sum, count, ok := strings.Cut(line, ":")
+		raw, err := hex.DecodeString(sum)
+		if !ok || err != nil || len(raw) != sha1.Size || sum != strings.ToUpper(sum) || count == "" {
+			return nil, fmt.Errorf("accounts: breach list line %d is not an upper-case hex SHA-1 and a count", n)
+		}
+		set[sum] = struct{}{}
 	}
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("accounts: breach list: %w", err)

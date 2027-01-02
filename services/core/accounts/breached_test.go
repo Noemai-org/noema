@@ -87,3 +87,22 @@ func TestOpenSignUpIsClosedUnlessTheSettingsSayOtherwise(t *testing.T) {
 		t.Fatal("unreachable")
 	}
 }
+
+// The public list a deployment would download is Have I Been Pwned's Pwned Passwords in its offline form: one "SHA-1 in upper-case hex, a colon and a count" per line. It is read
+// locally; nothing here reaches the service.
+func TestTheOfflinePublicListFormatIsRead(t *testing.T) {
+	// SHA-1 of "password" is 5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8 (a well-known public value, not a secret).
+	l, err := accounts.NewBreachListSHA1(strings.NewReader("5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8:9545824\n0000000000000000000000000000000000000000:3\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !l.Known("password") || l.Known("password1") {
+		t.Fatal("the SHA-1 list must match whole passwords only")
+	}
+	if _, err := accounts.NewBreachListSHA1(strings.NewReader("5baa61e4c9b93f3f0682250b6cf8331b7ee68fd8:1\n")); err == nil {
+		t.Fatal("a line in the wrong case was skipped instead of refused")
+	}
+	if _, err := accounts.NewBreachListSHA1(strings.NewReader("short:1\n")); err == nil {
+		t.Fatal("a malformed line was skipped instead of refused")
+	}
+}

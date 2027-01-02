@@ -51,6 +51,8 @@ type SessionRecord struct {
 	SecondFactor bool
 	TokenHash    string
 	Revoked      bool
+	// LastSeen is the last time the session was read; zero means it has not been read since sign-in.
+	LastSeen time.Time
 }
 
 // ResetRecord is a recovery link's record: the hash of its token, never the token.
@@ -91,8 +93,17 @@ var (
 	// ErrRefused is the one answer for sign-in, session and proof refusals. It never says which check failed, so it never says whether an address, an account or a
 	// session exists (design 6).
 	ErrRefused = errors.New("accounts: refused")
+	// ErrSessionLimit is a sign-in that proved its credentials but would be the account's session beyond the limit. It is a *SessionLimitError: it carries the live sessions so that
+	// the person can choose one to end. Nothing has been ended.
+	ErrSessionLimit = errors.New("accounts: session limit reached")
 	// ErrPasswordBreached is a new password that is on the local breached list. The link or invitation is not used up.
 	ErrPasswordBreached = errors.New("accounts: password is on the breached list")
 	// ErrPasswordLength is a new password shorter than MinPasswordLength or longer than MaxPasswordLength. The recovery link is not used up.
 	ErrPasswordLength = errors.New("accounts: password length is not allowed")
 )
+
+// SessionLimitError is ErrSessionLimit with the sessions the person may choose to end.
+type SessionLimitError struct{ Sessions []SessionRecord }
+
+func (e *SessionLimitError) Error() string        { return ErrSessionLimit.Error() }
+func (e *SessionLimitError) Is(target error) bool { return target == ErrSessionLimit }

@@ -141,7 +141,7 @@ func TestReplacePasswordEndsSessionsAndClearsFailuresTogether(t *testing.T) {
 	if err := s.Put(ctx, rec); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Record(ctx, "acc_aa1", at); err != nil {
+	if err := s.Record(ctx, "acc_aa1", "src1", at); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ReplacePassword(ctx, "acc_aa1", "new-test-hash"); err != nil {
@@ -150,7 +150,7 @@ func TestReplacePasswordEndsSessionsAndClearsFailuresTogether(t *testing.T) {
 	if r, ok, _ := s.ByTokenHash(ctx, "th1"); !ok || !r.Revoked {
 		t.Fatalf("the session stayed live: %+v %v", r, ok)
 	}
-	if n, _ := s.CountSince(ctx, "acc_aa1", at.Add(-time.Hour)); n != 0 {
+	if n, _ := s.CountSince(ctx, "acc_aa1", "src1", at.Add(-time.Hour)); n != 0 {
 		t.Fatalf("%d failures remain", n)
 	}
 	if a, _, _ := s.ByID(ctx, "acc_aa1"); a.PasswordHash != "new-test-hash" {
@@ -278,5 +278,90 @@ func TestASessionStoresTheAccountsOwnRolesNotTheCallers(t *testing.T) {
 	}
 	if len(got.Roles) != 1 || got.Roles[0] != accounts.RoleOps {
 		t.Fatalf("the session stored %v, want the account's own [ops]", got.Roles)
+	}
+}
+
+// Founder decision of 2 Jan 2027: failures are counted for one account from one source; another source's count is its own, and clearing one source leaves the other.
+func TestFailuresAreCountedPerAccountAndSource(t *testing.T) {
+	s, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := s.Create(ctx, account("acc_aa1", "ten_aa", "ada@example.invalid")); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if err := s.Record(ctx, "acc_aa1", "src-a", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = s.Record(ctx, "acc_aa1", "src-b", at)
+	if n, _ := s.CountSince(ctx, "acc_aa1", "src-a", at.Add(-time.Hour)); n != 3 {
+		t.Fatalf("source a: %d", n)
+	}
+	if n, _ := s.CountSince(ctx, "acc_aa1", "src-b", at.Add(-time.Hour)); n != 1 {
+		t.Fatalf("source b: %d", n)
+	}
+	if err := s.Clear(ctx, "acc_aa1", "src-a"); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.CountSince(ctx, "acc_aa1", "src-b", at.Add(-time.Hour)); n != 1 {
+		t.Fatalf("clearing one source cleared the other: %d", n)
+	}
+}
+
+// Founder decision: a session carries a last-seen time that Touch moves forward only, and Live lists an account's own unrevoked, unexpired sessions.
+func TestLastSeenTouchAndLiveSessions(t *testing.T) {
+	s, _, _ := fixture(t)
+	ctx := context.Background()
+	for id, tenant := range map[string]string{"acc_aa1": "ten_aa", "acc_bb1": "ten_bb"} {
+		if err := s.Create(ctx, account(id, tenant, id+"@example.invalid")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put := func(id, acc, th string, exp time.Duration) {
+		if err := s.Put(ctx, accounts.SessionRecord{ID: id, AccountID: acc, Origin: accounts.OriginConsole, AuthTime: at, ExpiresAt: at.Add(exp), TokenHash: th}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("ses_1", "acc_aa1", "h1", time.Hour)
+	put("ses_2", "acc_aa1", "h2", time.Hour)
+	put("ses_old", "acc_aa1", "h3", time.Minute)
+	put("ses_other", "acc_bb1", "h4", time.Hour)
+	if r, _, _ := s.ByTokenHash(ctx, "h1"); !r.LastSeen.Equal(at) {
+		t.Fatalf("a new session's last seen is its sign-in: %v", r.LastSeen)
+	}
+	_ = s.Touch(ctx, "ses_1", at.Add(10*time.Minute))
+	_ = s.Touch(ctx, "ses_1", at.Add(5*time.Minute)) // never backwards
+	if r, _, _ := s.ByTokenHash(ctx, "h1"); !r.LastSeen.Equal(at.Add(10 * time.Minute)) {
+		t.Fatalf("last seen: %v", r.LastSeen)
+	}
+	_ = s.Revoke(ctx, "ses_2")
+	live, err := s.Live(ctx, "acc_aa1", at.Add(2*time.Minute))
+	if err != nil || len(live) != 1 || live[0].ID != "ses_1" {
+		t.Fatalf("live: %+v %v", live, err)
+	}
+}
+
+// Founder decision: a hash of an older cost is replaced only if it is still the one read, and no session ends.
+func TestUpgradeHashIsConditionalAndEndsNoSession(t *testing.T) {
+	s, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := s.Create(ctx, account("acc_aa1", "ten_aa", "ada@example.invalid")); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Put(ctx, accounts.SessionRecord{ID: "ses_1", AccountID: "acc_aa1", Origin: accounts.OriginConsole, AuthTime: at, ExpiresAt: at.Add(time.Hour), TokenHash: "h1"})
+	if err := s.UpgradeHash(ctx, "acc_aa1", "someone-elses-hash", "new"); err != nil {
+		t.Fatal(err)
+	}
+	if a, _, _ := s.ByID(ctx, "acc_aa1"); a.PasswordHash != "test-hash-not-a-secret" {
+		t.Fatal("a hash that was not the one read was replaced")
+	}
+	if err := s.UpgradeHash(ctx, "acc_aa1", "test-hash-not-a-secret", "new"); err != nil {
+		t.Fatal(err)
+	}
+	if a, _, _ := s.ByID(ctx, "acc_aa1"); a.PasswordHash != "new" {
+		t.Fatal("the hash was not replaced")
+	}
+	if r, _, _ := s.ByTokenHash(ctx, "h1"); r.Revoked {
+		t.Fatal("the upgrade ended a session")
 	}
 }

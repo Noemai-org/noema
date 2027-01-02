@@ -39,7 +39,8 @@ CREATE TABLE account_session (
   expires_at   timestamptz NOT NULL,
   second_factor boolean NOT NULL,
   token_hash   text NOT NULL UNIQUE CHECK (token_hash <> ''),
-  revoked      boolean NOT NULL DEFAULT false
+  revoked      boolean NOT NULL DEFAULT false,
+  last_seen    timestamptz NOT NULL
 );
 CREATE INDEX account_session_account_idx ON account_session (account_id);
 
@@ -47,9 +48,10 @@ CREATE TABLE account_failure (
   failure_id   bigserial PRIMARY KEY,
   tenant_id    text NOT NULL REFERENCES tenant (tenant_id),
   account_id   text NOT NULL REFERENCES account (account_id),
+  source_hash  text NOT NULL,
   at           timestamptz NOT NULL
 );
-CREATE INDEX account_failure_account_at_idx ON account_failure (account_id, at);
+CREATE INDEX account_failure_account_source_at_idx ON account_failure (account_id, source_hash, at);
 
 CREATE TABLE account_proof_spent (
   proof_id     text PRIMARY KEY CHECK (proof_id <> ''),
@@ -111,38 +113,57 @@ BEGIN
   DELETE FROM public.account_failure WHERE account_id = p_account_id;
 END $$;
 
-CREATE FUNCTION accounts_failure_record(p_account_id text, p_at timestamptz)
+CREATE FUNCTION accounts_failure_record(p_account_id text, p_source text, p_at timestamptz)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  INSERT INTO public.account_failure (tenant_id, account_id, at) SELECT tenant_id, account_id, p_at FROM public.account WHERE account_id = p_account_id
+  INSERT INTO public.account_failure (tenant_id, account_id, source_hash, at) SELECT tenant_id, account_id, p_source, p_at FROM public.account WHERE account_id = p_account_id
 $$;
 
-CREATE FUNCTION accounts_failure_count_since(p_account_id text, p_since timestamptz)
+CREATE FUNCTION accounts_failure_count_since(p_account_id text, p_source text, p_since timestamptz)
 RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT count(*)::integer FROM public.account_failure WHERE account_id = p_account_id AND at >= p_since
+  SELECT count(*)::integer FROM public.account_failure WHERE account_id = p_account_id AND source_hash = p_source AND at >= p_since
 $$;
 
-CREATE FUNCTION accounts_failure_clear(p_account_id text)
+CREATE FUNCTION accounts_failure_clear(p_account_id text, p_source text)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  DELETE FROM public.account_failure WHERE account_id = p_account_id
+  DELETE FROM public.account_failure WHERE account_id = p_account_id AND source_hash = p_source
 $$;
 
 CREATE FUNCTION accounts_session_put(p_session_id text, p_account_id text, p_origin text, p_auth_time timestamptz, p_expires_at timestamptz, p_second_factor boolean, p_token_hash text)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   -- The roles are the account's own, read here: a caller cannot widen a session by passing others (INV-12).
-  INSERT INTO public.account_session (session_id, tenant_id, account_id, roles, origin, auth_time, expires_at, second_factor, token_hash)
-  SELECT p_session_id, tenant_id, account_id, roles, p_origin, p_auth_time, p_expires_at, p_second_factor, p_token_hash FROM public.account WHERE account_id = p_account_id
+  INSERT INTO public.account_session (session_id, tenant_id, account_id, roles, origin, auth_time, expires_at, second_factor, token_hash, last_seen)
+  SELECT p_session_id, tenant_id, account_id, roles, p_origin, p_auth_time, p_expires_at, p_second_factor, p_token_hash, p_auth_time FROM public.account WHERE account_id = p_account_id
 $$;
 
 CREATE FUNCTION accounts_session_by_token(p_token_hash text)
-RETURNS TABLE (session_id text, account_id text, tenant_id text, roles text[], origin text, auth_time timestamptz, expires_at timestamptz, second_factor boolean, revoked boolean)
+RETURNS TABLE (session_id text, account_id text, tenant_id text, roles text[], origin text, auth_time timestamptz, expires_at timestamptz, second_factor boolean, revoked boolean, last_seen timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT s.session_id, s.account_id, s.tenant_id, s.roles, s.origin, s.auth_time, s.expires_at, s.second_factor, s.revoked FROM public.account_session s WHERE s.token_hash = p_token_hash
+  SELECT s.session_id, s.account_id, s.tenant_id, s.roles, s.origin, s.auth_time, s.expires_at, s.second_factor, s.revoked, s.last_seen FROM public.account_session s WHERE s.token_hash = p_token_hash
 $$;
 
 CREATE FUNCTION accounts_session_by_id(p_session_id text)
-RETURNS TABLE (session_id text, account_id text, tenant_id text, roles text[], origin text, auth_time timestamptz, expires_at timestamptz, second_factor boolean, revoked boolean)
+RETURNS TABLE (session_id text, account_id text, tenant_id text, roles text[], origin text, auth_time timestamptz, expires_at timestamptz, second_factor boolean, revoked boolean, last_seen timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT s.session_id, s.account_id, s.tenant_id, s.roles, s.origin, s.auth_time, s.expires_at, s.second_factor, s.revoked FROM public.account_session s WHERE s.session_id = p_session_id
+  SELECT s.session_id, s.account_id, s.tenant_id, s.roles, s.origin, s.auth_time, s.expires_at, s.second_factor, s.revoked, s.last_seen FROM public.account_session s WHERE s.session_id = p_session_id
+$$;
+
+CREATE FUNCTION accounts_session_touch(p_session_id text, p_at timestamptz)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  UPDATE public.account_session SET last_seen = p_at WHERE session_id = p_session_id AND last_seen < p_at
+$$;
+
+-- An account's sessions that are not revoked and not past their lifetime: the list a person chooses from at the session limit. It takes one account's ID and lists no account.
+CREATE FUNCTION accounts_session_live(p_account_id text, p_now timestamptz)
+RETURNS TABLE (session_id text, account_id text, tenant_id text, roles text[], origin text, auth_time timestamptz, expires_at timestamptz, second_factor boolean, revoked boolean, last_seen timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT s.session_id, s.account_id, s.tenant_id, s.roles, s.origin, s.auth_time, s.expires_at, s.second_factor, s.revoked, s.last_seen FROM public.account_session s
+  WHERE s.account_id = p_account_id AND NOT s.revoked AND s.expires_at > p_now ORDER BY s.auth_time
+$$;
+
+-- A password hash of an older cost is replaced by one of the current cost, only if the stored hash is still the one the caller read. No session ends and no failure is cleared.
+CREATE FUNCTION accounts_upgrade_hash(p_account_id text, p_from text, p_to text)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  UPDATE public.account SET password_hash = p_to WHERE account_id = p_account_id AND password_hash = p_from
 $$;
 
 CREATE FUNCTION accounts_session_revoke_all(p_account_id text)
@@ -192,14 +213,16 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 $$;
 
 REVOKE ALL ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_create(text, text, text, text, text[], boolean), accounts_replace_password(text, text),
-  accounts_failure_record(text, timestamptz), accounts_failure_count_since(text, timestamptz), accounts_failure_clear(text),
+  accounts_failure_record(text, text, timestamptz), accounts_failure_count_since(text, text, timestamptz), accounts_failure_clear(text, text),
+  accounts_session_touch(text, timestamptz), accounts_session_live(text, timestamptz), accounts_upgrade_hash(text, text, text),
   accounts_session_put(text, text, text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
   accounts_invite_put(text, text, text, text[], timestamptz), accounts_invite_take(text),
   accounts_proof_spend(text, text, timestamptz), accounts_reset_put(text, text, timestamptz), accounts_reset_take(text) FROM PUBLIC;
 -- deploy/compose/postgres/init.sh revokes schema public from PUBLIC, so the login is let into the schema here, for the functions and for nothing else: it holds no privilege on any table.
 GRANT USAGE ON SCHEMA public TO accounts_rw;
 GRANT EXECUTE ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_create(text, text, text, text, text[], boolean), accounts_replace_password(text, text),
-  accounts_failure_record(text, timestamptz), accounts_failure_count_since(text, timestamptz), accounts_failure_clear(text),
+  accounts_failure_record(text, text, timestamptz), accounts_failure_count_since(text, text, timestamptz), accounts_failure_clear(text, text),
+  accounts_session_touch(text, timestamptz), accounts_session_live(text, timestamptz), accounts_upgrade_hash(text, text, text),
   accounts_session_put(text, text, text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
   accounts_invite_put(text, text, text, text[], timestamptz), accounts_invite_take(text),
   accounts_proof_spend(text, text, timestamptz), accounts_reset_put(text, text, timestamptz), accounts_reset_take(text) TO accounts_rw;

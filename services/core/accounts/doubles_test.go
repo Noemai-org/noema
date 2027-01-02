@@ -44,6 +44,8 @@ func values() accounts.Settings {
 		MinPasswordLength: 12,
 		MaxPasswordLength: 128,
 		MaxEmailLength:    254,
+		SessionIdle:       30 * time.Minute,
+		MaxSessions:       2,
 	}
 }
 
@@ -146,22 +148,26 @@ func (s *Store) ReplacePassword(_ context.Context, id, hash string) error {
 			s.sessions[h] = r
 		}
 	}
-	delete(s.failures, id)
+	for k := range s.failures {
+		if strings.HasPrefix(k, id+"|") {
+			delete(s.failures, k)
+		}
+	}
 	return nil
 }
 
-func (s *Store) Record(_ context.Context, id string, at time.Time) error {
+func (s *Store) Record(_ context.Context, id, source string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.failures[id] = append(s.failures[id], at)
+	s.failures[id+"|"+source] = append(s.failures[id+"|"+source], at)
 	return nil
 }
 
-func (s *Store) CountSince(_ context.Context, id string, since time.Time) (int, error) {
+func (s *Store) CountSince(_ context.Context, id, source string, since time.Time) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := 0
-	for _, at := range s.failures[id] {
+	for _, at := range s.failures[id+"|"+source] {
 		if !at.Before(since) {
 			n++
 		}
@@ -169,10 +175,10 @@ func (s *Store) CountSince(_ context.Context, id string, since time.Time) (int, 
 	return n, nil
 }
 
-func (s *Store) Clear(_ context.Context, id string) error {
+func (s *Store) Clear(_ context.Context, id, source string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.failures, id)
+	delete(s.failures, id+"|"+source)
 	return nil
 }
 
@@ -199,6 +205,41 @@ func (s *Store) SessionByID(_ context.Context, id string) (accounts.SessionRecor
 		}
 	}
 	return accounts.SessionRecord{}, false, nil
+}
+
+func (s *Store) Touch(_ context.Context, sessionID string, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for h, r := range s.sessions {
+		if r.ID == sessionID {
+			r.LastSeen = at
+			s.sessions[h] = r
+		}
+	}
+	return nil
+}
+
+func (s *Store) Live(_ context.Context, accountID string, now time.Time) ([]accounts.SessionRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []accounts.SessionRecord
+	for _, r := range s.sessions {
+		if r.AccountID == accountID && !r.Revoked && now.Before(r.ExpiresAt) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// UpgradeHash changes the hash only if it is still the one the caller read, and ends no session.
+func (s *Store) UpgradeHash(_ context.Context, id, from, to string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a, ok := s.Accounts[id]; ok && a.PasswordHash == from {
+		a.PasswordHash = to
+		s.Accounts[id] = a
+	}
+	return nil
 }
 
 func (s *Store) RevokeAll(_ context.Context, accountID string) error {

@@ -13,13 +13,16 @@ type AccountStore interface {
 	ReplacePassword(ctx context.Context, accountID, hash string) error
 	// Create makes an account. An address already in use is an error.
 	Create(ctx context.Context, a Account) error
+	// UpgradeHash replaces a password hash with one of the current cost, only if the stored hash is still `from`. It ends no session and clears no failure.
+	UpgradeHash(ctx context.Context, accountID, from, to string) error
 }
 
-// FailureStore counts failed sign-ins for lockout.
+// FailureStore counts failed sign-ins for the cooling-off, for one account and one source. The source is the hash of the caller's network source: the address itself is not stored.
 type FailureStore interface {
-	Record(ctx context.Context, accountID string, at time.Time) error
-	CountSince(ctx context.Context, accountID string, since time.Time) (int, error)
-	Clear(ctx context.Context, accountID string) error
+	Record(ctx context.Context, accountID, source string, at time.Time) error
+	CountSince(ctx context.Context, accountID, source string, since time.Time) (int, error)
+	// Clear forgets the failures of one account from one source, after a sign-in from it succeeded.
+	Clear(ctx context.Context, accountID, source string) error
 }
 
 // SessionStore keeps sessions by the hash of their token.
@@ -31,6 +34,10 @@ type SessionStore interface {
 	RevokeAll(ctx context.Context, accountID string) error
 	// Revoke ends one session.
 	Revoke(ctx context.Context, sessionID string) error
+	// Touch writes a session's last-seen time.
+	Touch(ctx context.Context, sessionID string, at time.Time) error
+	// Live lists the account's sessions that are not revoked and not past their lifetime.
+	Live(ctx context.Context, accountID string, now time.Time) ([]SessionRecord, error)
 }
 
 // SpentStore makes a proof single use. Spend returns true only for the first call with an ID, and it must be atomic: a unique constraint, not a read then a write.
@@ -54,6 +61,11 @@ type InviteStore interface {
 type PasswordHasher interface {
 	Hash(password string) (string, error)
 	Verify(hash, password string) (bool, error)
+}
+
+// Rehasher is optional on a PasswordHasher: it says a stored hash is of an older cost than the current one, so that it is replaced at the next successful sign-in.
+type Rehasher interface {
+	NeedsRehash(hash string) bool
 }
 
 // SecondFactor checks a second-factor code for an enrolled account.

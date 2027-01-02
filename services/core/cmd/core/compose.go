@@ -991,7 +991,11 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	}
 	p.Components, p.Trust, p.Worker, p.API, p.Surfaces = c, parts, rw, api, surf
 	p.ExecutionRecovery = execRec
-	acc, err := buildAccounts(env, clk, d.Accounts, openAccountsPool) // ACC-01: the accounts routes; with none of the settings there is nothing
+	accSeams := d.Accounts
+	if accSeams.Log == nil {
+		accSeams.Log = logger
+	}
+	acc, err := buildAccounts(env, clk, accSeams, openAccountsPool) // ACC-01: the accounts routes; with none of the settings there is nothing
 	if err != nil {
 		rw.Stop()
 		closeSurfaces()

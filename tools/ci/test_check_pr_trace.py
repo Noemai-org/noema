@@ -39,5 +39,17 @@ class TaskPrefixes(unittest.TestCase):
         self.assertEqual(trace.missing(body("PCK-07")), [])
 
 
+class AccountsAndWebPrefixes(unittest.TestCase):
+    def test_the_accounts_and_website_tasks_pass_the_trace_check(self):
+        # CR-2026-12-31-product-design-v3-1: ACC-01, WEB-01 and WEB-02 are the accounts and public-site tasks (owner WEB).
+        for task in ("ACC-01", "WEB-01", "WEB-02"):
+            with self.subTest(task=task):
+                self.assertEqual(trace.missing(body(task)), [])
+
+    def test_a_number_outside_two_digits_is_still_refused(self):
+        self.assertEqual(len(trace.missing(body("ACC-1"))), 1)
+        self.assertEqual(len(trace.missing(body("WEB-001"))), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

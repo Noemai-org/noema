@@ -19,6 +19,7 @@ import (
 type Querier interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
 // Store is the accounts service's view of the database.
@@ -91,25 +92,25 @@ func (s *Store) ReplacePassword(ctx context.Context, accountID, hash string) err
 }
 
 // Record notes one failed sign-in.
-func (s *Store) Record(ctx context.Context, accountID string, at time.Time) error {
-	if _, err := s.db.Exec(ctx, `SELECT accounts_failure_record($1, $2)`, accountID, at); err != nil {
+func (s *Store) Record(ctx context.Context, accountID, source string, at time.Time) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_failure_record($1, $2, $3)`, accountID, source, at); err != nil {
 		return fmt.Errorf("pgstore: failure: %w", err)
 	}
 	return nil
 }
 
 // CountSince counts the failed sign-ins since a time.
-func (s *Store) CountSince(ctx context.Context, accountID string, since time.Time) (int, error) {
+func (s *Store) CountSince(ctx context.Context, accountID, source string, since time.Time) (int, error) {
 	var n int
-	if err := s.db.QueryRow(ctx, `SELECT accounts_failure_count_since($1, $2)`, accountID, since).Scan(&n); err != nil {
+	if err := s.db.QueryRow(ctx, `SELECT accounts_failure_count_since($1, $2, $3)`, accountID, source, since).Scan(&n); err != nil {
 		return 0, fmt.Errorf("pgstore: failures: %w", err)
 	}
 	return n, nil
 }
 
 // Clear forgets an account's failed sign-ins.
-func (s *Store) Clear(ctx context.Context, accountID string) error {
-	if _, err := s.db.Exec(ctx, `SELECT accounts_failure_clear($1)`, accountID); err != nil {
+func (s *Store) Clear(ctx context.Context, accountID, source string) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_failure_clear($1, $2)`, accountID, source); err != nil {
 		return fmt.Errorf("pgstore: clear: %w", err)
 	}
 	return nil
@@ -128,7 +129,7 @@ func (s *Store) session(ctx context.Context, q, arg string) (accounts.SessionRec
 	var r accounts.SessionRecord
 	var rs []string
 	var origin string
-	err := s.db.QueryRow(ctx, q, arg).Scan(&r.ID, &r.AccountID, &r.WorkspaceID, &rs, &origin, &r.AuthTime, &r.ExpiresAt, &r.SecondFactor, &r.Revoked)
+	err := s.db.QueryRow(ctx, q, arg).Scan(&r.ID, &r.AccountID, &r.WorkspaceID, &rs, &origin, &r.AuthTime, &r.ExpiresAt, &r.SecondFactor, &r.Revoked, &r.LastSeen)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return accounts.SessionRecord{}, false, nil
 	}
@@ -227,4 +228,44 @@ func (s *Store) TakeInvite(ctx context.Context, tokenHash string) (accounts.Invi
 	}
 	r.TokenHash, r.Roles = tokenHash, roles(rs)
 	return r, true, nil
+}
+
+// Touch writes a session's last-seen time.
+func (s *Store) Touch(ctx context.Context, sessionID string, at time.Time) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_session_touch($1, $2)`, sessionID, at); err != nil {
+		return fmt.Errorf("pgstore: touch: %w", err)
+	}
+	return nil
+}
+
+// UpgradeHash replaces a password hash of an older cost, only if the stored one is still the one read. It ends no session.
+func (s *Store) UpgradeHash(ctx context.Context, accountID, from, to string) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_upgrade_hash($1, $2, $3)`, accountID, from, to); err != nil {
+		return fmt.Errorf("pgstore: upgrade hash: %w", err)
+	}
+	return nil
+}
+
+// Live lists an account's sessions that are not revoked and not past their lifetime.
+func (s *Store) Live(ctx context.Context, accountID string, now time.Time) ([]accounts.SessionRecord, error) {
+	rows, err := s.db.Query(ctx, `SELECT * FROM accounts_session_live($1, $2)`, accountID, now)
+	if err != nil {
+		return nil, fmt.Errorf("pgstore: live: %w", err)
+	}
+	defer rows.Close()
+	var out []accounts.SessionRecord
+	for rows.Next() {
+		var r accounts.SessionRecord
+		var rs []string
+		var origin string
+		if err := rows.Scan(&r.ID, &r.AccountID, &r.WorkspaceID, &rs, &origin, &r.AuthTime, &r.ExpiresAt, &r.SecondFactor, &r.Revoked, &r.LastSeen); err != nil {
+			return nil, fmt.Errorf("pgstore: live: %w", err)
+		}
+		r.Roles, r.Origin = roles(rs), accounts.Origin(origin)
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pgstore: live: %w", err)
+	}
+	return out, nil
 }
