@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "tenant_id": "ten_SYNTHETIC01",
+  "deployment_id": "dep_SYNTHETIC01",
+  "profile": "SHARED",
+  "acting_principal": {
+    "kind": "HUMAN",
+    "principal_id": "usr_SYNTHETIC01"
+  },
+  "principal_source": "ATTESTATION_SERVICE",
+  "affected_party": {
+    "kind": "HUMAN",
+    "principal_id": "usr_SYNTHETIC01"
+  },
+  "interaction_id": "itr_SYNTHETIC01",
+  "resource_scope": "scp_SYNTHETIC01",
+  "permission_id": "prm_SYNTHETIC01",
+  "permission_version": 3,
+  "delegation_chain": [],
+  "sign_in": {
+    "issuer": "idi_SYNTHETIC01",
+    "strength": "synthetic.strong",
+    "signed_in_at": "2026-12-25T09:00:00Z"
+  },
+  "attestation_pass_id": "atp_SYNTHETIC01"
+}
