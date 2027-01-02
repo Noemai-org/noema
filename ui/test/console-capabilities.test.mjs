@@ -9,7 +9,7 @@ const item = () => ({
   setting: { config_version: 3, mode: "SHADOW", not_before: null, not_after: null, changed_at: "2026-12-24T08:00:00Z", changed_by: "You" },
   effective_mode: "SHADOW",
   highest_allowed: { mode: "ASSISTED", limited_by: [{ source: "TIER", text: "The connector's qualification allows at most ASSISTED." }] },
-  evidence: { status: "NOT_NEEDED", text: "A synthetic tenant needs no evidence record." },
+  evidence: { status: "NOT_NEEDED", text: "A bench tenant needs no evidence record." },
   connector: { connector_label: "synthetic-conn", qualification: "QUALIFIED", valid_until: "2027-01-01T00:00:00Z" },
   history: [{ config_version: 2, mode: "OFF", changed_at: "2026-12-23T08:00:00Z", changed_by: "Operator ••••ab12" }],
 });
@@ -71,7 +71,7 @@ test("a result is a mode change's or a stop's, and an applied result has no refu
   assert.deepEqual(parseResult(applied), { kind: "mode", applied: { version: 4, change: "LOWER", effective: "SHADOW" }, refused: null });
   const refused = { schema_version: "1.0", result: "REFUSED", applied: null, refused: { code: "STALE_VERSION", text: "The setting changed since you opened it." } };
   assert.equal(parseResult(refused)?.refused?.code, "STALE_VERSION");
-  const brake = { schema_version: "1.0", kind: "brake.engage", result: "APPLIED", text: "Noema is stopped.", refused: null };
+  const brake = { schema_version: "1.0", kind: "brake.engage", result: "APPLIED", text: "Decurrent is stopped.", refused: null };
   assert.equal(parseResult(brake)?.kind, "brake");
   assert.equal(parseResult({ ...brake, result: "REFUSED", refused: { code: "TOKEN_REPLAYED", text: "This sign-in was already used. Nothing was changed." } })?.refused?.code, "TOKEN_REPLAYED");
   for (const b of [null, {}, { ...applied, refused: refused.refused }, { ...refused, applied: applied.applied }, { ...brake, refused: refused.refused }, { ...brake, result: "REFUSED" }, { ...brake, kind: "mode.change" },
@@ -81,7 +81,7 @@ test("a result is a mode change's or a stop's, and an applied result has no refu
 test("a start is a redirect or a refusal, and a redirect is to an address", () => {
   const go = { schema_version: "1.0", result: "REDIRECT", redirect_to: "https://idp.example.invalid/authorize?x=1", fresh_login: true, refused: null };
   assert.equal(parseStart(go)?.redirect, "https://idp.example.invalid/authorize?x=1");
-  const no = { schema_version: "1.0", result: "REFUSED", redirect_to: null, fresh_login: false, refused: { code: "UNAVAILABLE", text: "We could not reach Noema's control service. Nothing was changed." } };
+  const no = { schema_version: "1.0", result: "REFUSED", redirect_to: null, fresh_login: false, refused: { code: "UNAVAILABLE", text: "We could not reach Decurrent's control service. Nothing was changed." } };
   assert.equal(parseStart(no)?.refused?.code, "UNAVAILABLE");
   for (const b of [null, {}, { ...go, redirect_to: "javascript:alert(1)" }, { ...go, redirect_to: null }, { ...go, refused: no.refused }, { ...no, redirect_to: "https://x.invalid/" }, { ...no, refused: null }, { ...go, token: "x" }]) assert.equal(parseStart(b), undefined, JSON.stringify(b));
 });

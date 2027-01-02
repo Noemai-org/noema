@@ -20,7 +20,7 @@ type HoldReader interface {
 
 const (
 	decidedText = "A decision is already recorded on this hold."
-	expiredText = "This hold has expired. Noema needs a fresh decision."
+	expiredText = "This hold has expired. Decurrent needs a fresh decision."
 )
 
 type heldSource struct {

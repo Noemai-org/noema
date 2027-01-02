@@ -44,7 +44,7 @@ test("REQ-UI-001: the built overlay delivers its client module without browser e
   try {
     await page.goto(`http://${address}:${server.address().port}`);
     await expect(page.getByRole("textbox", { name: "Your message" })).toBeVisible();
-    const badge = page.locator("header").getByText("SYNTHETIC", { exact: true });
+    const badge = page.locator("header").getByText("Decurrent", { exact: true });
     await expect(badge).toBeVisible();
     await page.setViewportSize({ width: 320, height: 300 });
     await expect(badge).toBeInViewport();

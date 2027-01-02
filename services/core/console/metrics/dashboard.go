@@ -42,7 +42,7 @@ type DashboardIn struct {
 	AsOf            time.Time
 }
 
-const clockNote = "Times from the Record use the system clock; times of decisions, approvals and handoffs openings use the database clock. On a bench both are SYNTHETIC."
+const clockNote = "Times from the Record use the system clock; times of decisions, approvals and handoffs openings use the database clock. On a bench both are simulated."
 
 func period(b Bounds, asOf time.Time) obj {
 	observed := b.To
@@ -155,7 +155,7 @@ func Dashboard(in DashboardIn) obj {
 				}
 			}
 		}
-		return count("dash.verified_resolutions", "Verified resolutions", ended_, ok, nil)
+		return count("dash.verified_resolutions", "Verified completions", ended_, ok, nil)
 	}
 	handoffs := func(win func(time.Time) bool) obj {
 		all, live := 0, int64(0)
@@ -254,7 +254,7 @@ func Dashboard(in DashboardIn) obj {
 		},
 		"today": obj{
 			"requests":             comparison("Requests", requests(cur), requests(prv)),
-			"verified_resolutions": comparison("Verified resolutions", resolutions(curT), resolutions(prvT)),
+			"verified_resolutions": comparison("Verified completions", resolutions(curT), resolutions(prvT)),
 			"handoffs":             comparison("Handoffs", handoffs(curT), handoffs(prvT)),
 			"refusals":             comparison("Refusals", refusals(curT), refusals(prvT)),
 			"unknown_outcomes":     comparison("Unknown outcomes", unknownNew(curT), unknownNew(prvT)),
