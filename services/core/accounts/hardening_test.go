@@ -43,6 +43,7 @@ func with(t *testing.T, edit func(*accounts.Deps)) (*kit, *events) {
 		t.Fatal(err)
 	}
 	k.Service = svc
+	k.Public = priv.Public().(ed25519.PublicKey)
 	return k, ev
 }
 

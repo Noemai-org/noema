@@ -44,6 +44,7 @@ type Extra interface {
 	BeginSecondFactor(ctx context.Context, token string, origin accounts.Origin) (accounts.SecondFactorStart, error)
 	ConfirmSecondFactor(ctx context.Context, token string, origin accounts.Origin, code string) error
 	ChangeRoles(ctx context.Context, c accounts.RolesChange) error
+	OperatorToken(ctx context.Context, r accounts.ExchangeRequest) (accounts.OperatorToken, error)
 }
 
 // Limiter says whether one more request under a key may go ahead now.
@@ -127,6 +128,7 @@ func New(a Accounts, cfg Config) (http.Handler, error) {
 		mux.HandleFunc("POST /accounts/v1/second-factor/begin", h.secondBegin)
 		mux.HandleFunc("POST /accounts/v1/second-factor/confirm", h.secondConfirm)
 		mux.HandleFunc("POST /accounts/v1/roles", h.rolesChange)
+		mux.HandleFunc("POST /accounts/v1/operator-token", h.operatorToken)
 		if cfg.SignUpLimiter != nil {
 			mux.HandleFunc("POST /accounts/v1/sign-up", h.signUp)
 		}
@@ -555,4 +557,23 @@ func (h *handler) rolesChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	write(w, http.StatusNoContent, nil)
+}
+
+// operatorToken exchanges a fresh sign-in proof for an operator token (R54). The body is the proof and nothing else: the person, the workspace and the origin come from the session.
+func (h *handler) operatorToken(w http.ResponseWriter, r *http.Request) {
+	if !h.checkOrigin(w, r) || !h.checkCSRF(w, r) {
+		return
+	}
+	var in struct {
+		Proof contracts.FreshSignInProofV1 `json:"proof"`
+	}
+	if !h.decode(w, r, &in) {
+		return
+	}
+	t, err := h.x.OperatorToken(r.Context(), accounts.ExchangeRequest{Token: h.token(r), Origin: h.cfg.Origin, Proof: in.Proof})
+	if err != nil {
+		refuse(w)
+		return
+	}
+	write(w, http.StatusOK, map[string]string{"token": t.Token, "expires_at": t.ExpiresAt.UTC().Format("2006-01-02T15:04:05Z")})
 }

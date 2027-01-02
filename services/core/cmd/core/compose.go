@@ -1007,6 +1007,9 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if acc.Handler != nil {
 		mux.Handle(AccountsRoutePrefix, acc.Handler)
 	}
+	if acc.Start != nil {
+		go acc.Start(ctx) // the mailer's delivery worker ends with the process context
+	}
 	p.Handler = mux
 	p.Close = closeBoth(acc.Close, closeBoth(p.stopping.begin, closeBoth(timers.Stop, processCloser(rw, surf.Recovery, closeBoth(stopObserver, closeSurfaces), closeComponents))))
 	if err := startLapses(ctx, env, timers, rw); err != nil {

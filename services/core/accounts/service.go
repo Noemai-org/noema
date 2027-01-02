@@ -37,6 +37,8 @@ type Deps struct {
 	Resets   ResetStore
 	// Invites is optional: without it no invitation can be made or accepted.
 	Invites InviteStore
+	// Operator is optional: without it no operator token is minted (R54).
+	Operator *OperatorTokenConfig
 	// Provisioner and SecondSetup are optional: without the first open sign-up refuses, and without the second no second factor can be set up.
 	Provisioner WorkspaceProvisioner
 	SecondSetup SecondFactorSetup

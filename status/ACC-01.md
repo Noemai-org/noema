@@ -141,3 +141,31 @@ Every value below is a proposal with no external source. `values()` in `doubles_
 - Named gaps (not built, each waits on a Founder value or a decision): (1) the email code with "5 verify attempts then burned": there is no short email code in the service today, only long random links, so no attempt counter exists; (2) the open sign-up path itself and its 5 per source per hour limiter (`sandbox_open_signup` only reads the flag); (3) progressive delay before the cooling-off (only the cooling-off is built); (4) TOTP secret storage and enrolment (no table, no route) and the library; (5) the breach list file is not supplied; (6) `govulncheck` NOT RUN.
 - Not run here: `test_init.sh`, `test_init_publisher.sh`, the pgsodium DB tests, gitleaks.
 - The accounts tests and comments still cite OD-P-402 for the `accounts_rw` login; the docs entry is OD-P-419 after the Steward's renumbering. Renumbering the comments is a follow-up for the Steward's ruling (R46).
+
+# Session 2027-01-02 · ACC-01 (rulings R47, R54, R55; Founder's approval of pquerna/otp and Resend)
+
+## Session summary
+- What changed ([noema#2093](https://github.com/Noemai-org/noema/pull/2093)):
+  - `github.com/pquerna/otp v1.5.0` added to go.mod and used only to compute a code (`accounts/totp/otpgen`, RFC 6238 vectors).
+  - TOTP secrets sealed with AES-256-GCM (`accounts/totp/seal`, key IDs, rotation, account ID as AAD), stored in `account_totp` (migration 0241), enrolment (`totp.Enroller`, `/second-factor/begin` and `/confirm`), a used code spent by primary key.
+  - Emailed recovery code: 8 digits, RecoveryLifetime, single use, 5 attempts then burned (`account_reset_code`, `accounts_code_verify` locks the row); `/recovery/complete-code`.
+  - Progressive sign-in delay: DelayBase doubling to DelayCap per account and source; an attempt inside the delay is refused, is not counted and is refused even with the right password.
+  - Open sign-up behind `sandbox_open_signup` (off: the route is not mounted): an administrator invitation into a new workspace through a `WorkspaceProvisioner` seam, 5 per source per hour from `sign_up_limit`.
+  - Roles change: administrator of the same workspace, a fresh proof bound to the exact change (`RolesActionHash`), not on self, the target's sessions end, audit rows (`account_role_audit`), the database re-checks all of it (`accounts_set_roles`).
+  - Every origin mounted by host (`origins` list); per-origin limiter state.
+  - Resend mailer (`accounts/resendmail`): bounded queue, plain text, redirects never followed, key from a file, fake-server tests. The composition builds it from a `mailer` block and starts its worker.
+  - R54: `OperatorToken` exchanges a fresh proof for an EdDSA JWS under the accounts key with the claim names of `trust/operator`; `/operator-token`; config block `operator_token`.
+- Risks: the operator verifier (`trust/operator`) accepts ES256 only. Until it accepts this EdDSA key for sandbox tenants (Tier 1, not mine) a minted token is refused there. Nothing in Trust accepts an accounts assertion (OD-P-368).
+- Tests added: accounts (`code_test`, `features_test`, `operator_test`), `totp/*`, `resendmail`, `httpapi/features_test`, `pgstore_test` (code rows, sealed rows, roles), `cmd/core` compose tests (origins, sign-up flag, mailer block, second-factor block, operator block).
+- Mutants caught: delay removed, self roles change, cross-workspace roles change, sign-up flag ignored, decoy mailed, redirect followed, origin check removed, jti not the proof. Equivalent: the delay cap's in-loop guard (overflow protection only).
+- Debt / named gaps:
+  - `Session.StepUpProof` does not exist on main or on any remote branch I searched; I did not invent it. Needs the Steward to say which Session and field.
+  - The signer seam is still unsupplied: the managed signer needs a provider the Founder has not chosen, so `/readyz` still names `accounts: signer`.
+  - The mailer queue is in memory (a message queued at shutdown is lost). Resend's open and click tracking is a domain setting the Founder sets off in the dashboard.
+  - No workspace provisioner exists (SBX): open sign-up names it as a gap when the flag is on.
+  - Roles changes are audited in `account_role_audit` and the log; no Record event (accounts holds no Record writer).
+  - Migration 0241 (highest on main is 0240): renumbered at merge (R47). Not run here: `test_init.sh`, `test_init_publisher.sh`, the pgsodium tests, govulncheck, gitleaks (CI).
+
+## Pre-work for the next agent
+- Exact next step: supply the signer and the workspace provisioner; add EdDSA-for-sandbox to `trust/operator`; decide the `Session.StepUpProof` field.
+- Do not touch: `trust/`, `console-session.v1`.

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/accounts"
 	"github.com/Noemai-org/noema/services/core/accounts/httpapi"
@@ -52,6 +53,13 @@ func (e *extra) ConfirmSecondFactor(_ context.Context, _ string, _ accounts.Orig
 func (e *extra) ChangeRoles(_ context.Context, c accounts.RolesChange) error {
 	e.changed = c
 	return nil
+}
+
+func (e *extra) OperatorToken(_ context.Context, r accounts.ExchangeRequest) (accounts.OperatorToken, error) {
+	if r.Proof.ProofId != "fsp_1" {
+		return accounts.OperatorToken{}, accounts.ErrRefused
+	}
+	return accounts.OperatorToken{Token: "a.b.c", ExpiresAt: now.Add(5 * time.Minute)}, nil
 }
 
 func extraHandler(t *testing.T, limit int) (http.Handler, *extra) {
@@ -158,5 +166,24 @@ func TestTheLaterRoutesAreAbsentWhenTheServiceLacksThem(t *testing.T) {
 		if w := do(t, h, "POST", "/accounts/v1/"+p, `{}`, nil); w.Code != 404 && w.Code != 405 {
 			t.Errorf("%s: %d", p, w.Code)
 		}
+	}
+}
+
+func TestOperatorTokenExchangeTakesOnlyTheProofAndNeedsTheSessionAndCSRF(t *testing.T) {
+	h, _ := extraHandler(t, 5)
+	s, c := signedIn(t, h)
+	raw, _ := json.Marshal(contracts.FreshSignInProofV1{SchemaVersion: contracts.FreshSignInProofV1SchemaVersion10, ProofId: "fsp_1", AccountId: "acc_1", WorkspaceId: "ten_01JTESTWORKSPACE00000000A", SessionId: "ses_1", Origin: contracts.FreshSignInProofV1OriginConsole,
+		ActionHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", AuthMethods: []contracts.FreshSignInProofV1AuthMethodsItem{contracts.FreshSignInProofV1AuthMethodsItemPassword}, Source: "noema_account", SingleUse: true,
+		IssuedAt: "2027-01-01T09:00:00Z", ExpiresAt: "2027-01-01T09:05:00Z", Signature: contracts.FreshSignInProofV1Signature{KeyId: "accounts.ed25519.1", Value: "00"}})
+	body := `{"proof":` + string(raw) + `}`
+	if w := do(t, h, "POST", "/accounts/v1/operator-token", body, nil, s, c); w.Code == 200 {
+		t.Fatal("no CSRF header")
+	}
+	if w := do(t, h, "POST", "/accounts/v1/operator-token", `{"proof":`+string(raw)+`,"tenant_id":"ten_evil"}`, csrfHdr(c), s, c); w.Code != 400 {
+		t.Fatalf("a tenant in the body: %d", w.Code)
+	}
+	w := do(t, h, "POST", "/accounts/v1/operator-token", body, csrfHdr(c), s, c)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"token":"a.b.c"`) || !strings.Contains(w.Body.String(), `"expires_at":"2027-01-01T09:05:00Z"`) {
+		t.Fatalf("exchange: %d %s", w.Code, w.Body)
 	}
 }

@@ -24,7 +24,7 @@ import (
 // INV-12 (identity only from the session) and BD-05 (the accounts identity is not Trust's). SYNTHETIC: every value is made up for the test.
 
 const accountsSettingsJSON = `{
- "origin":"console","allowed_origins":["https://console.example.test"],"max_body_bytes":4096,
+ "origins":[{"origin":"console","hosts":["console.example.test"],"allowed_origins":["https://console.example.test"]},{"origin":"developer","hosts":["developer.example.test"],"allowed_origins":["https://developer.example.test"]},{"origin":"website","hosts":["www.example.test"],"allowed_origins":["https://www.example.test"]}],"recovery_code_digits":8,"recovery_code_attempts":5,"sign_in_delay_base_ms":1000,"sign_in_delay_cap_ms":30000,"max_body_bytes":4096,
  "session_lifetime_ms":3600000,"proof_lifetime_ms":60000,"recovery_lifetime_ms":900000,"lockout_duration_ms":600000,"lockout_threshold":5,
  "min_password_length":12,"max_password_length":128,"max_email_length":254,"invite_lifetime_ms":259200000,"session_idle_ms":1800000,"max_sessions_per_account":5,"breach_list_format":"sha256","recovery_email_limits":[{"window_ms":3600000,"max":3,"max_keys":1000},{"window_ms":86400000,"max":10,"max_keys":1000}],
  "sign_in_limit":{"window_ms":60000,"max":10,"max_keys":1000},"recovery_limit":{"window_ms":60000,"max":5,"max_keys":1000},
@@ -127,7 +127,7 @@ func TestAccountsSettingsWithoutAFounderValueAreRefused(t *testing.T) {
 
 // A field the file does not know is refused, so a misspelt Founder value cannot fall back to a default.
 func TestAccountsSettingsWithAnUnknownFieldAreRefused(t *testing.T) {
-	bad := strings.Replace(accountsSettingsJSON, `"origin":"console",`, `"origin":"console","lockout_treshold":9,`, 1)
+	bad := strings.Replace(accountsSettingsJSON, `"recovery_code_digits":8,`, `"recovery_code_digits":8,"lockout_treshold":9,`, 1)
 	env := accountsEnv(map[string]string{"/s.json": bad, "/dsn": "x"}, map[string]string{EnvAccountsSettingsFile: "/s.json", EnvAccountsDSNFile: "/dsn", EnvAccountsPublicKeyDir: "/keys"})
 	if _, err := buildAccounts(env, clock.System{}, AccountsSeams{}, accountsOpen); err == nil {
 		t.Fatal("an unknown field was accepted")
@@ -160,11 +160,12 @@ func TestAccountsMountedAnswersAndRefusesAForeignOrigin(t *testing.T) {
 	mux := newMux(func() (bool, string) { return true, "" }, nil)
 	mux.Handle(AccountsRoutePrefix, b.Handler)
 	req := httptest.NewRequest(http.MethodPost, "/accounts/v1/sign-in", strings.NewReader(`{}`))
+	req.Host = "console.example.test"
 	req.Header.Set("Origin", "https://evil.example.test")
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
-	if rec.Code < 400 || rec.Code >= 500 {
+	if rec.Code != http.StatusForbidden {
 		t.Fatalf("a foreign origin got %d", rec.Code)
 	}
 	_ = time.Second
@@ -193,6 +194,147 @@ func TestAccountsBreachListFileIsReadLocallyAndRefusedWhenBad(t *testing.T) {
 		files["/s.json"], files["/dsn"] = doc, "x"
 		if _, err := buildAccounts(accountsEnv(files, vars), clock.System{}, AccountsSeams{Signer: fakeAccountsSigner{"accounts.ed25519.1"}, Mailer: fakeMailer{}}, accountsOpen); err == nil {
 			t.Fatalf("%s: the build went on", name)
+		}
+	}
+}
+
+func mountedAccounts(t *testing.T, settings string, extra map[string]string, seams AccountsSeams) (builtAccounts, error) {
+	t.Helper()
+	_, keyHex := accountsKeys(t)
+	files := map[string]string{"/s.json": settings, "/dsn": "postgres://accounts_rw@db/x", "/keys/accounts.ed25519.1": keyHex}
+	for k, v := range extra {
+		files[k] = v
+	}
+	env := accountsEnv(files, map[string]string{EnvAccountsSettingsFile: "/s.json", EnvAccountsDSNFile: "/dsn", EnvAccountsPublicKeyDir: "/keys"})
+	return buildAccounts(env, clock.System{}, seams, accountsOpen)
+}
+
+func accPost(h http.Handler, host, origin, path, body string) int {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Host = host
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec.Code
+}
+
+// E18: the console, the developer surface and the website are each mounted, by host. A surface answers for its own origins only, and an unknown host is not found.
+func TestEverySurfaceIsMountedByHostAndAnswersForItsOwnOriginsOnly(t *testing.T) {
+	b, err := mountedAccounts(t, accountsSettingsJSON, nil, AccountsSeams{Signer: fakeAccountsSigner{"accounts.ed25519.1"}, Mailer: fakeMailer{}})
+	if err != nil || b.Handler == nil {
+		t.Fatalf("%+v %v", b, err)
+	}
+	for host, origin := range map[string]string{"console.example.test": "https://console.example.test", "developer.example.test": "https://developer.example.test", "www.example.test": "https://www.example.test"} {
+		if code := accPost(b.Handler, host, origin, "/accounts/v1/recovery/request", `{"email":""}`); code != http.StatusAccepted {
+			t.Errorf("%s: %d", host, code)
+		}
+		if code := accPost(b.Handler, host, "https://www.other.test", "/accounts/v1/recovery/request", `{"email":""}`); code != http.StatusForbidden {
+			t.Errorf("%s with a foreign origin: %d", host, code)
+		}
+	}
+	if code := accPost(b.Handler, "console.example.test", "https://www.example.test", "/accounts/v1/recovery/request", `{"email":""}`); code != http.StatusForbidden {
+		t.Errorf("the website's origin on the console's host: %d", code)
+	}
+	if code := accPost(b.Handler, "unknown.example.test", "https://console.example.test", "/accounts/v1/recovery/request", `{}`); code != http.StatusNotFound {
+		t.Errorf("an unknown host: %d", code)
+	}
+}
+
+func TestAHostNamedTwiceOrAnOriginWithoutAHostIsRefused(t *testing.T) {
+	dup := strings.Replace(accountsSettingsJSON, `"hosts":["developer.example.test"]`, `"hosts":["console.example.test"]`, 1)
+	if _, err := mountedAccounts(t, dup, nil, AccountsSeams{Signer: fakeAccountsSigner{"accounts.ed25519.1"}, Mailer: fakeMailer{}}); err == nil {
+		t.Error("a host named by two origins was accepted")
+	}
+	none := strings.Replace(accountsSettingsJSON, `"hosts":["www.example.test"]`, `"hosts":[]`, 1)
+	if _, err := mountedAccounts(t, none, nil, AccountsSeams{Signer: fakeAccountsSigner{"accounts.ed25519.1"}, Mailer: fakeMailer{}}); err == nil {
+		t.Error("an origin without a host was accepted")
+	}
+}
+
+// OD-P-367: sign-up is off unless the flag is on. While it is off its route does not exist; while it is on it needs its limit (no default) and a provisioner.
+func TestOpenSignUpIsOffByDefaultAndNeedsItsLimitAndAProvisionerWhenOn(t *testing.T) {
+	seams := AccountsSeams{Signer: fakeAccountsSigner{"accounts.ed25519.1"}, Mailer: fakeMailer{}}
+	b, _ := mountedAccounts(t, accountsSettingsJSON, nil, seams)
+	if code := accPost(b.Handler, "www.example.test", "https://www.example.test", "/accounts/v1/sign-up", `{"email":""}`); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
+		t.Fatalf("the sign-up route exists while the flag is off: %d", code)
+	}
+	on := strings.Replace(accountsSettingsJSON, `"recovery_code_digits":8,`, `"sandbox_open_signup":true,"recovery_code_digits":8,`, 1)
+	if g, _ := mountedAccounts(t, on, nil, seams); strings.Join(g.Gaps, ",") != "accounts: workspace provisioner" {
+		t.Fatalf("gaps with the flag on and no provisioner: %v", g.Gaps)
+	}
+	seams.Provisioner = fakeProvisioner{}
+	if _, err := mountedAccounts(t, on, nil, seams); err == nil || !strings.Contains(err.Error(), "sign_up_limit") {
+		t.Fatalf("the flag on without its limit: %v", err)
+	}
+	with := strings.Replace(on, `"recovery_code_digits":8,`, `"sign_up_limit":{"window_ms":3600000,"max":5,"max_keys":1000},"recovery_code_digits":8,`, 1)
+	b, err := mountedAccounts(t, with, nil, seams)
+	if err != nil || b.Handler == nil {
+		t.Fatalf("%v", err)
+	}
+	if code := accPost(b.Handler, "www.example.test", "https://www.example.test", "/accounts/v1/sign-up", `{"email":""}`); code == http.StatusNotFound {
+		t.Fatal("the sign-up route is missing while the flag is on")
+	}
+}
+
+type fakeProvisioner struct{}
+
+func (fakeProvisioner) NewWorkspace(context.Context) (string, error) {
+	return "ten_01JSYNTHETIC00000000000000", nil
+}
+
+const mailerBlock = `"mailer":{"endpoint":"https://api.example.invalid/emails","api_key_file":"/resend_key","from":"Decurrent <accounts@example.invalid>","queue_size":8,"timeout_ms":5000,"max_response_bytes":4096,
+ "recovery_subject":"Reset","recovery_body":"{link} {code}","recovery_link_base":"https://console.example.test/recover?token=","invite_subject":"Invited","invite_body":"{link}","invite_link_base":"https://console.example.test/invite?token="},`
+
+// OD-P-364: a mailer block with a key file supplies the mailer, so the signer is the only gap left; the key is read from its file and never from the settings.
+func TestTheMailerBlockSuppliesTheMailerAndTheKeyComesFromItsFile(t *testing.T) {
+	s := strings.Replace(accountsSettingsJSON, `"recovery_code_digits":8,`, mailerBlock+`"recovery_code_digits":8,`, 1)
+	b, err := mountedAccounts(t, s, map[string]string{"/resend_key": "re_synthetic_not_a_real_key\n"}, AccountsSeams{})
+	if err != nil || strings.Join(b.Gaps, ",") != "accounts: signer" {
+		t.Fatalf("%+v %v", b, err)
+	}
+	b, err = mountedAccounts(t, s, map[string]string{"/resend_key": "re_synthetic_not_a_real_key"}, AccountsSeams{Signer: fakeAccountsSigner{"accounts.ed25519.1"}})
+	if err != nil || b.Handler == nil || b.Start == nil {
+		t.Fatalf("with the signer: %+v %v", b, err)
+	}
+	if _, err := mountedAccounts(t, s, nil, AccountsSeams{Signer: fakeAccountsSigner{"accounts.ed25519.1"}}); err == nil || strings.Contains(err.Error(), "re_") {
+		t.Fatalf("a missing key file: %v", err)
+	}
+}
+
+const secondBlock = `"second_factor":{"issuer":"Decurrent","period_ms":30000,"skew":1,"digits":8,"algorithm":"sha1","sealing_key_dir":"/seal","current_sealing_key_id":"k1"},`
+
+// R55, R42: the second factor block builds the verifier with sealed secrets; its keys are 32 bytes in hex; a missing Founder value is refused.
+func TestTheSecondFactorBlockIsBuiltFromSealingKeysAndRefusesWhatIsMissing(t *testing.T) {
+	seams := AccountsSeams{Signer: fakeAccountsSigner{"accounts.ed25519.1"}, Mailer: fakeMailer{}}
+	s := strings.Replace(accountsSettingsJSON, `"recovery_code_digits":8,`, secondBlock+`"recovery_code_digits":8,`, 1)
+	key := strings.Repeat("ab", 32)
+	if b, err := mountedAccounts(t, s, map[string]string{"/seal/k1": key}, seams); err != nil || b.Handler == nil {
+		t.Fatalf("%v", err)
+	}
+	for name, c := range map[string]struct{ settings, key string }{
+		"short key": {s, "abcd"}, "no skew": {strings.Replace(s, `"skew":1,`, ``, 1), key}, "no digits": {strings.Replace(s, `"digits":8,`, ``, 1), key},
+		"no algorithm": {strings.Replace(s, `"algorithm":"sha1",`, `"algorithm":"md5",`, 1), key}, "unknown current key": {strings.Replace(s, `"k1"}`, `"k9"}`, 1), key}, "no issuer": {strings.Replace(s, `"issuer":"Decurrent",`, ``, 1), key},
+	} {
+		if _, err := mountedAccounts(t, c.settings, map[string]string{"/seal/k1": c.key}, seams); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+const operatorBlock = `"operator_token":{"issuer":"https://accounts.example.test","lifetime_ms":300000,"permissions_by_role":{"administrator":["brake.clear"]},"amr":{"password":"pwd","second_factor":"otp"},"allowed_origins":["developer"]},`
+
+// R54: the operator token block is validated when given (no default) and absent means none is minted.
+func TestTheOperatorTokenBlockIsValidatedWhenGiven(t *testing.T) {
+	seams := AccountsSeams{Signer: fakeAccountsSigner{"accounts.ed25519.1"}, Mailer: fakeMailer{}}
+	ok := strings.Replace(accountsSettingsJSON, `"recovery_code_digits":8,`, operatorBlock+`"recovery_code_digits":8,`, 1)
+	if b, err := mountedAccounts(t, ok, nil, seams); err != nil || b.Handler == nil {
+		t.Fatalf("%v", err)
+	}
+	for name, bad := range map[string]string{"no issuer": strings.Replace(ok, `"issuer":"https://accounts.example.test",`, ``, 1), "no lifetime": strings.Replace(ok, `"lifetime_ms":300000,`, ``, 1),
+		"no origin": strings.Replace(ok, `"allowed_origins":["developer"]`, `"allowed_origins":[]`, 1)} {
+		if _, err := mountedAccounts(t, bad, nil, seams); err == nil {
+			t.Errorf("%s: accepted", name)
 		}
 	}
 }
