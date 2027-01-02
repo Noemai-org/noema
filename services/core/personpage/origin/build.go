@@ -3,6 +3,7 @@ package origin
 import (
 	"context"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"net/http"
 	"strings"
 	"time"
@@ -29,12 +30,13 @@ type Ports struct {
 	Mode2 *server.Mode2
 
 	// What the server publishes (Poppy 3.1 to 3.4): the issuer, the organisation's domain and name, the approved operations, the channels, and the fetch of an agent's metadata and keys.
-	Issuer   string
-	Domain   string
-	Name     string
-	Ops      []agentauth.Operation
-	Channels []agentauth.Channel
-	Resolve  func(ctx context.Context, clientID string) (agentauth.Client, agentauth.KeySet, error)
+	Issuer string
+	Domain string
+	Name   string
+	Ops    []agentauth.Operation
+	// Pack is the tenant's pack document. The channels the server publishes are the ones it names (pack.v4, R43) and nowhere else: a pack with none, or one that is not a pack.v4, composes nothing.
+	Pack    []byte
+	Resolve func(ctx context.Context, clientID string) (agentauth.Client, agentauth.KeySet, error)
 	// Allow is the enterprise's check of an agent at the pushed request (publisher, deployment, key, list). Nil refuses every agent: an open door is never the default.
 	Allow func(agentauth.Client) error
 	// Issue makes the access token. It is nil until the Steward commits the signing identity (A2305); with none, the token endpoint issues nothing.
@@ -48,10 +50,18 @@ func Compose(cfg Config, p Ports, st *store.Store) (http.Handler, error) {
 		return nil, errors.New("origin: a store is needed")
 	case p.Issuer == "" || p.Domain == "" || strings.TrimSpace(p.Name) == "":
 		return nil, errors.New("origin: the issuer, the domain and the name are needed")
-	case p.Resolve == nil || len(p.Channels) == 0:
-		return nil, errors.New("origin: the agent fetch and at least one channel are needed")
+	case p.Resolve == nil:
+		return nil, errors.New("origin: the agent fetch is needed")
 	case p.Now == nil:
 		return nil, errors.New("origin: a clock is needed")
+	}
+	names, err := packdoc.Channels(p.Pack)
+	if err != nil {
+		return nil, errors.New("origin: the pack names no channel the server can offer")
+	}
+	channels := make([]agentauth.Channel, len(names))
+	for i, n := range names {
+		channels[i] = agentauth.Channel(n)
 	}
 	allow := p.Allow
 	if allow == nil {
@@ -59,7 +69,7 @@ func Compose(cfg Config, p Ports, st *store.Store) (http.Handler, error) {
 	}
 	auth := &agentauth.Authority{
 		Server: agentauth.NewServer(agentauth.Config{RequestLifetime: Seconds(cfg.RequestLifetimeSeconds), CodeLifetime: Seconds(cfg.CodeLifetimeSeconds), MaxHeld: cfg.MaxHeld}, agentauth.Vetting{Allow: allow}),
-		Issuer: p.Issuer, Domain: p.Domain, Name: p.Name, Ops: p.Ops, Channels: p.Channels,
+		Issuer: p.Issuer, Domain: p.Domain, Name: p.Name, Ops: p.Ops, Channels: channels,
 		Resolve: p.Resolve, Replay: agentauth.NewReplayCache(cfg.ReplayCacheEntries), Now: p.Now, Issue: p.Issue,
 		Cfg: agentauth.HTTPConfig{AssertionMaxLife: Seconds(cfg.AssertionMaxLifeSecond), Skew: Seconds(cfg.SkewSeconds), DPoPWindow: Seconds(cfg.DPoPWindowSeconds)},
 	}
