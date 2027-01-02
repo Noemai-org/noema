@@ -87,3 +87,16 @@ func TestPartsMustNameRealScenariosAndTheLifetimeAndProductionAreRefused(t *test
 		t.Error("production was accepted")
 	}
 }
+
+func TestThePartsSettingNamesFourRealStarterScenariosAndNothingElse(t *testing.T) {
+	got, err := ParseReadinessParts("read=valid-workforce,ask=personal-confirmation,act=read-back-no-effect,unknown=timeout-after-send")
+	if err != nil || got != parts {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, bad := range []string{"", "read=valid-workforce", "read=valid-workforce,ask=personal-confirmation,act=read-back-no-effect,unknown=nope", "read=a,read=b,ask=c,act=d,unknown=e",
+		"read=valid-workforce,ask=personal-confirmation,act=read-back-no-effect,unknown=timeout-after-send,extra=x", "read=valid-workforce ask=personal-confirmation"} {
+		if _, err := ParseReadinessParts(bad); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+}

@@ -98,3 +98,17 @@ func TestTheMountServesTheWorkspacePortsFromTheJobAndNotTheHeldStore(t *testing.
 		t.Fatal("the held store is the core's own, not the job's")
 	}
 }
+
+// SBX-02 (OD-P-406): the readiness parts are optional as a whole. Unset, the attestation route answers 503; set, they must name four real starter scenarios or the start stops.
+func TestTheReadinessPartsAreOptionalAndBadOnesStopTheStart(t *testing.T) {
+	if _, err := mountSandbox(sandboxEnv(nil), clock.System{}, rest()); err != nil {
+		t.Fatal(err)
+	}
+	good := "read=valid-workforce,ask=personal-confirmation,act=read-back-no-effect,unknown=timeout-after-send"
+	if _, err := mountSandbox(sandboxEnv(map[string]string{envSandboxReadinessParts: good}), clock.System{}, rest()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mountSandbox(sandboxEnv(map[string]string{envSandboxReadinessParts: "read=nope"}), clock.System{}, rest()); err == nil {
+		t.Fatal("bad parts started the sandbox")
+	}
+}

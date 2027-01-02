@@ -48,6 +48,8 @@ type Deps struct {
 	Attacks     AttackExecutor
 	Clock       clock.Clock
 	Ports       Ports
+	// Readiness names the starter scenario of each readiness part (OD-P-406). Nil means the Decurrent-run test is not set up and its route answers 503.
+	Readiness *ReadinessParts
 }
 
 type server struct {
@@ -66,6 +68,7 @@ func New(cfg Config, d Deps) http.Handler {
 	mux.HandleFunc("POST "+base+"/attacks", s.guard(s.attacks))
 	mux.HandleFunc("POST "+base+"/conformance/runs", s.guard(s.conformance))
 	mux.HandleFunc("POST "+base+"/readiness/runs", s.guard(s.readiness))
+	mux.HandleFunc("POST "+base+"/readiness/attestations", s.guard(s.attestReadiness))
 	mux.HandleFunc("POST "+base+"/runs", s.guard(s.runScenario))
 	mux.HandleFunc("POST "+base+"/reset", s.guard(s.resetData))
 	mux.HandleFunc("POST "+base+"/faults", s.guard(s.applyFault))

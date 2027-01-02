@@ -20,7 +20,9 @@ func attestHandler(p Ports, parts *ReadinessParts) http.Handler {
 
 type byScenario map[string]RunResult
 
-func (b byScenario) Run(_ context.Context, _ Deployment, s Scenario) (RunResult, error) { return b[s.ID], nil }
+func (b byScenario) Run(_ context.Context, _ Deployment, s Scenario) (RunResult, error) {
+	return b[s.ID], nil
+}
 
 var four = &ReadinessParts{Read: "valid-workforce", Ask: "personal-confirmation", Act: "read-back-no-effect", Unknown: "timeout-after-send"}
 
