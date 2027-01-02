@@ -1,4 +1,4 @@
--- 0240: an UNKNOWN whose one reason is an unresolved security signal may name a turn and a verified principal (TRU-14; A2411, A2507, Interim; REQ-TRU-001, REQ-TRU-010, REQ-AUD-001; INV-01, INV-03, INV-17, INV-21).
+-- 0241: an UNKNOWN whose one reason is an unresolved security signal may name a turn and a verified principal (TRU-14; A2411, A2507, Interim; REQ-TRU-001, REQ-TRU-010, REQ-AUD-001; INV-01, INV-03, INV-17, INV-21).
 -- Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). The number is a claim: the later pull request to merge renumbers above main's highest (A2237).
 --
 -- An unresolved SECURITY_SIGNAL is a HOLD (A2411): UNKNOWN at T3, before any evidence is read, like the tenant's kill switch (0227). Its DECISION_MADE names the reason, so the decision is stored, and like every decision

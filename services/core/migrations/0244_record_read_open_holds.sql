@@ -1,4 +1,4 @@
--- 0243: the open holds of a tenant are read from the Record (TRU-14; R16, R20 of 2 Jan 2027 (OD-P-428); REQ-TRU-010, REQ-STM-001, REQ-SEC-004; INV-11, INV-12, INV-20, INV-30). Forward-only: never edited after merge.
+-- 0244: the open holds of a tenant are read from the Record (TRU-14; R16, R20 of 2 Jan 2027 (OD-P-428); REQ-TRU-010, REQ-STM-001, REQ-SEC-004; INV-11, INV-12, INV-20, INV-30). Forward-only: never edited after merge.
 -- No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). The number is a claim: the later pull request to merge renumbers above main's highest (A2237).
 --
 -- Why. R20: an open hold is an ACTION_HELD with no closing event (HOLD_RELEASED, HOLD_REFUSED or HOLD_EXPIRED that names it in held_event_id), and the counts that bound the holds, and the operator's list, are read
