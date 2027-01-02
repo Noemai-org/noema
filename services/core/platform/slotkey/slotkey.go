@@ -47,3 +47,24 @@ func onlyOf(s string, withSeparators bool) bool {
 		return true
 	}) < 0
 }
+
+// occurrenceSeparator joins the family, the resource and the occurrence of an occurrence key. None of the three holds it, so the three are recovered from the key, and an occurrence key never
+// meets a Derive key: the family is followed by `|` here and by `:` there, and a family holds neither.
+const occurrenceSeparator = "|"
+
+// ForOccurrence returns the key of one occurrence of an effect on a resource (ING-10, A1923): family + "|" + resourceRef + "|" + occurrenceRef. The effect identity is the enterprise (the slot
+// row's tenant), the family, the resource and the occurrence, so two occurrences of one resource are two effects and one occurrence asked again is the same effect. The occurrence is the
+// reference the operation contract names, read before the action and stored with it; it is never recomputed from the state after the action, so a change Noema's own write caused is not an
+// argument here. The family is as for Derive; the resource and the occurrence are the characters Derive allows a subject except `|`; none is empty and the key is at most MaxLen. Anything else
+// is ErrKey and no key.
+func ForOccurrence(family, resourceRef, occurrenceRef string) (string, error) {
+	if family == "" || resourceRef == "" || occurrenceRef == "" || !onlyOf(family, false) || !onlyOf(resourceRef, true) || !onlyOf(occurrenceRef, true) ||
+		strings.Contains(resourceRef, occurrenceSeparator) || strings.Contains(occurrenceRef, occurrenceSeparator) {
+		return "", ErrKey
+	}
+	key := family + occurrenceSeparator + resourceRef + occurrenceSeparator + occurrenceRef
+	if len(key) > MaxLen {
+		return "", ErrKey
+	}
+	return key, nil
+}
