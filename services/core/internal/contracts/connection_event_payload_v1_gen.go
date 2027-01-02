@@ -49,6 +49,7 @@ const (
 	ConnectionEventPayloadV1FailureReasonApprovalWithdrawn  ConnectionEventPayloadV1FailureReason = "approval_withdrawn"
 	ConnectionEventPayloadV1FailureReasonAgentNeverRedeemed ConnectionEventPayloadV1FailureReason = "agent_never_redeemed"
 	ConnectionEventPayloadV1FailureReasonBrowserClosed      ConnectionEventPayloadV1FailureReason = "browser_closed"
+	ConnectionEventPayloadV1FailureReasonDeviceSignInOff    ConnectionEventPayloadV1FailureReason = "device_sign_in_off"
 )
 
 func (e *ConnectionEventPayloadV1FailureReason) UnmarshalJSON(b []byte) error {
@@ -57,7 +58,7 @@ func (e *ConnectionEventPayloadV1FailureReason) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ConnectionEventPayloadV1FailureReason: %w", err)
 	}
 	switch v := ConnectionEventPayloadV1FailureReason(s); v {
-	case ConnectionEventPayloadV1FailureReasonNoSingleRecord, ConnectionEventPayloadV1FailureReasonWrongPerson, ConnectionEventPayloadV1FailureReasonAgentNotApproved, ConnectionEventPayloadV1FailureReasonKeyAlreadyBound, ConnectionEventPayloadV1FailureReasonConsentVoided, ConnectionEventPayloadV1FailureReasonInvitationUnusable, ConnectionEventPayloadV1FailureReasonRecordAppendFailed, ConnectionEventPayloadV1FailureReasonApprovalWithdrawn, ConnectionEventPayloadV1FailureReasonAgentNeverRedeemed, ConnectionEventPayloadV1FailureReasonBrowserClosed:
+	case ConnectionEventPayloadV1FailureReasonNoSingleRecord, ConnectionEventPayloadV1FailureReasonWrongPerson, ConnectionEventPayloadV1FailureReasonAgentNotApproved, ConnectionEventPayloadV1FailureReasonKeyAlreadyBound, ConnectionEventPayloadV1FailureReasonConsentVoided, ConnectionEventPayloadV1FailureReasonInvitationUnusable, ConnectionEventPayloadV1FailureReasonRecordAppendFailed, ConnectionEventPayloadV1FailureReasonApprovalWithdrawn, ConnectionEventPayloadV1FailureReasonAgentNeverRedeemed, ConnectionEventPayloadV1FailureReasonBrowserClosed, ConnectionEventPayloadV1FailureReasonDeviceSignInOff:
 		*e = v
 		return nil
 	}
