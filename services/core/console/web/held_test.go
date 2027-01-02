@@ -70,13 +70,8 @@ func heldRig(t *testing.T, f *fakeHeld, max int, extra ...func(*web.Config)) (*r
 	ac, ops := &fakeAC{}, newOps()
 	ops.held = opsclient.HeldAnswer{Decided: true, Decision: "REFUSE", DecidedAt: t0}
 	r := newRigWith(t, rigOpts{actions: true, ops: ops, reads: newReads(), mutate: func(c *web.Config) {
-		am, err := access.Load(strings.NewReader(heldMap))
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.Access = am
-		c.Approvals, c.ActionItems, c.Labels, c.ActionScanMax = ac, ac, packetLabels, 100
-		c.Held, c.HeldReasonMax = f, max
+		heldRigConfig(t, c, f)
+		c.HeldReasonMax = max
 		for _, e := range extra {
 			e(c)
 		}
@@ -729,4 +724,18 @@ func TestAHolderWithNoOtherActionStillConfirmsAndAnotherRoleDoesNot(t *testing.T
 	if len(ops.heldCalls()) != 1 {
 		t.Errorf("%d", len(ops.heldCalls()))
 	}
+}
+
+// heldRigConfig is the part of a held-action console's configuration that does not depend on a bound: the group map, the approvals source and the hold source.
+func heldRigConfig(t *testing.T, c *web.Config, f *fakeHeld) {
+	t.Helper()
+	am, err := access.Load(strings.NewReader(heldMap))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ac := &fakeAC{}
+	c.Access = am
+	c.Approvals, c.ActionItems, c.Labels, c.ActionScanMax = ac, ac, packetLabels, 100
+	c.Held = f
+	c.HeldReasonMax = 300
 }
