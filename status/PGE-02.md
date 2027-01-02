@@ -140,3 +140,15 @@ Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4
 - Exact next step: a `cmd` main that reads the Founder values from config and mounts `server.New` and `confirmpage.Handler`; the Mode 2 check wired to the store.
 - Files to read first: `services/core/migrations/0245_person_origin_store.sql`, `personpage/store/store.go`, `personpage/server/server.go`.
 - Do not touch: `personpage/connect` rules, record-event 4.20.
+
+# Session 2027-01-02 (WAT) · PGE-02 · Brand, tokens and copy; the command; Mode 2 admission
+
+## Session summary
+- What changed: SR findings on noema#2091 (raw invitation handle in an event: red `11c9c540c`, green `8bdfd3f91`) and noema#2127 (no Brand part, hard-coded colours and strings). New `personpage/assets` holds byte copies of the shared layer (`tokens.css`, `parts.css`, the logo files) and the person copy files, made by `tools/personpage_assets.py` and checked by a Go test and by `--check`; `pages` and `confirmpage` now draw the shared Brand part in the shared frame and hold no colour, size or sentence (every word is a key of `ui/person/copy.en.json` or `ui/person/connect.copy.en.json`); `Config.Brand` is gone (the name is the copy file's). New `personpage/origin` (configuration file with no default, `Compose`), `cmd/personorigin` (refuses to start without the file or any value), `server.Mode2` (discovery, both metadata documents and token admission).
+- Tests added: assets (5: byte copies, headers, Brand markup, copy keys both ways, banned words), pages (frame on every page), confirmpage (Brand and shared sheets on every state), origin (9), cmd (4), Mode 2 (3). Hand mutants: zero value accepted, unknown field accepted, open door: caught; skew passed as zero: not caught at Compose (the authority refuses at the route; noted).
+- Not done, by decision: the pack-schema `channels` field. `pack.v3` cannot take a new required field without a version bump (`pack.v4`), regenerated models in both languages, a migration note and new hashes for three packs; that is a contract change and goes through a change request (plan 19, AGENT-15). `Authority.Channels` stays required with no default, supplied by the caller. Mode 2 route: see the origin README. E27's usability test is dropped (not a build item).
+- Red commits were not observed failing in CI (A770): `11c9c540c`, `514a892a9`.
+
+## Pre-work for the next agent
+- Exact next step: change request for `pack.v4` with a required `channels`; then the deployment's ports for `cmd/personorigin`.
+- Do not touch: `personpage/connect` rules, record-event 4.20.

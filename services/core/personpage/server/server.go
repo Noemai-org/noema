@@ -43,6 +43,9 @@ type Deps struct {
 	// PolicyVersion is the version of the policy the consent is bound to. No default.
 	PolicyVersion string
 	Now           func() time.Time
+	// Mode2 admits an enterprise's own access token (design v3.4 8.3B). Nil means Mode 2 is off; a value that lacks a part refuses to build. It offers no route that fetches a host a caller names:
+	// the host comes from the agent's verified metadata inside the flow, never from a request.
+	Mode2 *Mode2
 }
 
 var errUnusable = errors.New("server: the request cannot be used")
@@ -54,6 +57,11 @@ func New(cfg Config, d Deps) (http.Handler, error) {
 	}
 	if cfg.CallTimeout <= 0 {
 		return nil, errors.New("server: the call timeout is a Founder value and is not set")
+	}
+	if d.Mode2 != nil {
+		if err := d.Mode2.Valid(); err != nil {
+			return nil, err
+		}
 	}
 	vet := d.Vet
 	if vet == nil {

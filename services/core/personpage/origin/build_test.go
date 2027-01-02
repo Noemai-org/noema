@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/personpage/connection"
 	"github.com/Noemai-org/noema/services/core/personpage/origin"
 	"github.com/Noemai-org/noema/services/core/personpage/pages"
+	"github.com/Noemai-org/noema/services/core/personpage/server"
 	"github.com/Noemai-org/noema/services/core/personpage/store"
 )
 
@@ -82,3 +83,15 @@ func TestTheComposedHandlerServesTheDiscoveryFileAndThePagesAndNothingElse(t *te
 }
 
 var _ connect.Records = facts{}
+
+func TestACompositionWithAnIncompleteMode2RefusesToBuild(t *testing.T) {
+	p := ports()
+	p.Mode2 = &server.Mode2{}
+	if _, err := origin.Compose(cfg(t), p, &store.Store{}); err == nil {
+		t.Fatal("composed with an incomplete Mode 2")
+	}
+	p.Mode2 = nil
+	if _, err := origin.Compose(cfg(t), p, &store.Store{}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -74,9 +74,9 @@ func newWorld2(t *testing.T) *world2 {
 	pub["kid"] = "e1"
 	keys, _ := json.Marshal(map[string]any{"keys": []any{pub}})
 	w := &world2{ent: ent, jkt: jkt, docs: map[string]string{
-		"https://example.test/.well-known/poppy.json":                       `{"protocol_version":"1.0","organization":{"name":"Example","domain":"example.test"},"auth":{"issuer":"` + iss + `"},"apis":[{"type":"openapi"}]}`,
-		"https://example.test/.well-known/oauth-protected-resource":         `{"resource":"https://example.test","authorization_servers":["` + iss + `"]}`,
-		iss + "/.well-known/oauth-authorization-server":                     `{"issuer":"` + iss + `","protected_resources":["https://example.test"],"grant_types_supported":["refresh_token"],"revocation_endpoint":"` + iss + `/revoke","pushed_authorization_request_endpoint":"` + iss + `/par"}`,
+		"https://example.test/.well-known/poppy.json":               `{"protocol_version":"1.0","organization":{"name":"Example","domain":"example.test"},"auth":{"issuer":"` + iss + `"},"apis":[{"type":"openapi"}]}`,
+		"https://example.test/.well-known/oauth-protected-resource": `{"resource":"https://example.test","authorization_servers":["` + iss + `"]}`,
+		iss + "/.well-known/oauth-authorization-server":             `{"issuer":"` + iss + `","protected_resources":["https://example.test"],"grant_types_supported":["refresh_token"],"revocation_endpoint":"` + iss + `/revoke","pushed_authorization_request_endpoint":"` + iss + `/par"}`,
 		iss + "/jwks.json": string(keys),
 	}}
 	w.tok = sign(t, ent, map[string]any{"iss": iss, "aud": "https://example.test", "sub": "subject-1", "client_id": client, "scope": "orders:read", "exp": now2.Add(10 * time.Minute).Unix(), "jti": "t1", "cnf": map[string]any{"jkt": jkt}})

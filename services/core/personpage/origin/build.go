@@ -25,6 +25,8 @@ type Ports struct {
 	Device       func(tenant string) bool
 	Vet          func(connect.Agent) error
 	Now          func() time.Time
+	// Mode2 is nil when the deployment does not take an enterprise's own tokens.
+	Mode2 *server.Mode2
 
 	// What the server publishes (Poppy 3.1 to 3.4): the issuer, the organisation's domain and name, the approved operations, the channels, and the fetch of an agent's metadata and keys.
 	Issuer   string
@@ -53,7 +55,7 @@ func Compose(cfg Config, p Ports, st *store.Store) (http.Handler, error) {
 	}
 	allow := p.Allow
 	if allow == nil {
-		allow = func(agentauth.Client) error { return agentauth.ErrAgentNotApproved }
+		allow = refuseEveryAgent
 	}
 	auth := &agentauth.Authority{
 		Server: agentauth.NewServer(agentauth.Config{RequestLifetime: Seconds(cfg.RequestLifetimeSeconds), CodeLifetime: Seconds(cfg.CodeLifetimeSeconds)}, agentauth.Vetting{Allow: allow}),
@@ -64,7 +66,7 @@ func Compose(cfg Config, p Ports, st *store.Store) (http.Handler, error) {
 	pagesH, err := server.New(server.Config{Origin: cfg.Origin, CallTimeout: Seconds(cfg.CallTimeoutSeconds),
 		Flow: connect.Config{MismatchAlertCount: cfg.MismatchAlertCount, ConsentFreshness: Seconds(cfg.ConsentFreshnessSecond)}},
 		server.Deps{Store: st, Auth: auth, Facts: p.Facts, Session: p.Session, SignIn: p.SignIn, StrongSignIn: p.StrongSignIn, Ceilings: p.Ceilings, Device: p.Device, Vet: p.Vet,
-			PolicyVersion: cfg.PolicyVersion, Now: p.Now})
+			PolicyVersion: cfg.PolicyVersion, Now: p.Now, Mode2: p.Mode2})
 	if err != nil {
 		return nil, err
 	}
@@ -79,3 +81,6 @@ func Compose(cfg Config, p Ports, st *store.Store) (http.Handler, error) {
 	mux.Handle("/token", authH)
 	return mux, nil
 }
+
+// refuseEveryAgent is the vetting of a deployment that supplied none: an open door is never the default.
+func refuseEveryAgent(agentauth.Client) error { return agentauth.ErrAgentNotApproved }
