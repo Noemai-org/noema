@@ -17,7 +17,7 @@ SOURCE = ROOT / "docs" / "design" / "console-metrics.v1.json"
 TARGET = ROOT / "services" / "core" / "console" / "definitions" / "definitions.v1.json"
 SECTIONS = {
     "needs_attention": "Needs attention", "today_vs_previous": "Today against the same part of the previous period", "safety_strip": "Safety strip", "capabilities": "Capabilities and connectors", "volume": "Volume",
-    "resolution": "Resolution", "autonomy": "Autonomy", "speed": "Speed", "why_stopped": "Why Noema stopped", "approvals": "Approvals", "reliability": "Reliability", "value": "Value",
+    "resolution": "Completion", "autonomy": "Autonomy", "speed": "Speed", "why_stopped": "Why Decurrent stopped", "approvals": "Approvals", "reliability": "Reliability", "value": "Value",
     "shadow": "SHADOW", "version_markers": "Version changes", "health": "System health", "shell": "Every screen",
 }
 
