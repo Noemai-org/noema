@@ -355,6 +355,7 @@ func (s *server) decideHeld(w http.ResponseWriter, r *http.Request, sess Session
 		DeploymentID string       `json:"deployment_id"`
 		HeldID       string       `json:"held_id"`
 		Decision     HeldDecision `json:"decision"`
+		Reason       string       `json:"reason"`
 	}
 	if !closed(b, &req) || req.DeploymentID == "" || !corrID.MatchString(req.HeldID) || (req.Decision != DecisionOverride && req.Decision != DecisionRefuse) {
 		badBody(w)
@@ -391,12 +392,28 @@ func (s *server) decideHeld(w http.ResponseWriter, r *http.Request, sess Session
 		fail(w, 409, "OVERRIDE_REFUSED", "This action was held because an attack was detected. It cannot be overridden.", nothingDone, "Refuse it instead.")
 		return
 	}
-	err = s.d.Ports.Held.Decide(r.Context(), dep, req.HeldID, req.Decision)
-	if errors.Is(err, ErrDetectedAttack) {
+	ctx := WithOperator(r.Context(), Operator{AccountID: sess.AccountID, Proof: sess.StepUpProof, Reason: req.Reason})
+	err = s.d.Ports.Held.Decide(ctx, dep, req.HeldID, req.Decision)
+	switch {
+	case errors.Is(err, ErrDetectedAttack):
 		fail(w, 409, "OVERRIDE_REFUSED", "This action was held because an attack was detected. It cannot be overridden.", nothingDone, "Refuse it instead.")
 		return
-	}
-	if err != nil {
+	case errors.Is(err, ErrStepUp):
+		fail(w, 403, "STEP_UP_REQUIRED", "This decision needs you to sign in again.", nothingDone, "Sign in again and try again.")
+		return
+	case errors.Is(err, ErrNotAllowed):
+		fail(w, 403, "NOT_ALLOWED", "You may not take this decision.", nothingDone, "Ask the workspace Administrator.")
+		return
+	case errors.Is(err, ErrHoldChanged):
+		fail(w, 409, "HOLD_CHANGED", "This held action changed or was already decided.", nothingDone, "Open the list again.")
+		return
+	case errors.Is(err, ErrReasonInvalid):
+		fail(w, 400, "REASON_INVALID", "Your words were not accepted.", nothingDone, "Write them again.")
+		return
+	case errors.Is(err, ErrHoldNotFound):
+		notFound(w)
+		return
+	case err != nil:
 		unavailable(w, "The decision could not be recorded.")
 		return
 	}

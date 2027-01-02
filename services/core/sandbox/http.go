@@ -24,6 +24,8 @@ type Session struct {
 	Roles        []string
 	Origin       string
 	SecondFactor bool
+	// StepUpProof is the Administrator's fresh sign-in proof (ACC-01) for this request, set by the session source from the proof the accounts service verified. The route never reads it from a body.
+	StepUpProof string
 }
 
 // SessionSource reads the verified session of a request. It returns false when there is none.
