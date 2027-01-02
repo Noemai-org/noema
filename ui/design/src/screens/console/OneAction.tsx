@@ -1,12 +1,12 @@
 import { Navigate, useParams, useSearchParams } from "react-router";
 import { ACTION_BY_ID, ACTION_VIEWS, type ActionViewKey } from "../../data/actions";
-import type { ActionView, DetailGroup, DetailRow } from "../../data/types";
+import { MODES, OUTCOMES, STATES } from "../../data/outcomes";
+import type { ActionView, FactRow, SideBox } from "../../data/types";
 import { explain } from "../../dev/explain";
-import { Button, Columns, Comparison, Details, Outcome, PageHead, Section, State, Steps, Text, TextLink } from "../../parts";
+import { Box, Button, Comparison, Facts, Notice, PageHead, Section, Steps, Tag, TextLink, WithSide } from "../../parts";
 import { url } from "../../routes";
 import { ConsoleShell } from "../../shells/ConsoleShell";
 import { say } from "../../words";
-import { OrderTimeline } from "./OrderTimeline";
 
 /** The page for one action. The state comes from the record. `?show=` only exists so each designed state has an address. */
 export function OneAction() {
@@ -15,52 +15,43 @@ export function OneAction() {
   const show = search.get("show");
   const key = show && show in ACTION_VIEWS ? (show as ActionViewKey) : ACTION_BY_ID[actionId];
   if (!key) return <Navigate to={url("console-noaccess")} replace />;
-  return <ConsoleShell place="actions" page="All actions"><OneActionPage view={ACTION_VIEWS[key]} /></ConsoleShell>;
+  return <ConsoleShell place="actions" page="all-actions"><OneActionPage view={ACTION_VIEWS[key]} /></ConsoleShell>;
 }
 
-/** Only the valves order is drawn to scale: it is the one with a wait worth seeing. */
-const TO_SCALE = "ACT-418";
-
 export function OneActionPage({ view }: { view: ActionView }) {
+  const first = view.outcome ? OUTCOMES[view.outcome] : view.mode ? MODES[view.mode] : undefined;
+  const state = STATES[view.state];
   return (
     <>
       <PageHead
-        crumbs={[{ name: "Actions", to: url("console-actions") }, { name: view.id }]}
+        back={{ name: say("console-action.all-actions"), to: url("console-actions"), reference: view.id }}
         title={view.title}
         text={view.summary}
-        acts={view.buttons.map((button) => (
+        tags={<>{first ? <Tag tone={first.tone}>{first.words}</Tag> : null}<Tag tone={state.tone}>{state.words}</Tag></>}
+        acts={view.buttons.length ? view.buttons.map((button) => (
           <Button key={button.label} kind={button.kind} to={button.to && url(button.to)} onClick={button.says ? () => explain(button.says ?? "") : undefined}>{button.label}</Button>
-        ))}
+        )) : undefined}
       />
-      <div className="row g16 ac_ wrap full">
-        {view.outcome ? <Outcome outcome={view.outcome} /> : null}
-        <State state={view.state} big />
-        <Text look="read" tone="faded">{view.beside}</Text>
-      </div>
-      <Comparison caption={say("parts.compared")} columns={view.columns} rows={view.rows} gaps={view.gaps} />
-      {view.id === TO_SCALE ? <Section title={say("parts.to-scale")} gap={18}><OrderTimeline settled={view.state === "happened"} /></Section> : null}
-      <Columns room={300} gap={48}>
-        <div className="flow-main"><Section title={say("parts.stage-by-stage")} gap={12}><Steps rows={view.steps} rest={view.rest} /></Section></div>
-        <aside className="col g26">{view.groups.map((group) => <Group key={group.title} group={group} />)}</aside>
-      </Columns>
+      {view.notice ? <Notice tone={view.notice.tone} title={view.notice.title} text={view.notice.text} /> : null}
+      <Comparison columns={view.columns} rows={view.rows} foot={view.foot} />
+      <WithSide side={view.boxes.map((box) => <Side key={box.title} box={box} />)}>
+        <Section title={say("console-action.nine-stages")} right={<span className="f s">{say("console-action.times-in-utc")}</span>}><Steps rows={view.steps} /></Section>
+      </WithSide>
     </>
   );
 }
 
-function Group({ group }: { group: DetailGroup }) {
+function Side({ box }: { box: SideBox }) {
   return (
-    <section className="col g6 full">
-      <Text as="h2" look="ui-strong">{group.title}</Text>
-      <Details label={104} pad={7} rows={group.rows.map((row) => ({ key: row.key, value: <Value row={row} /> }))} />
-      {group.link ? <TextLink to={group.link.to && url(group.link.to)}>{group.link.text}</TextLink> : null}
-      {group.note ? <Text look="small" tone="faded">{group.note}</Text> : null}
-    </section>
+    <Box title={box.title} dark={box.dark}>
+      {box.facts ? <Facts rows={box.facts.map((fact) => ({ name: fact.name, value: <Value fact={fact} />, under: fact.under }))} /> : null}
+      {box.text?.map((words) => <p key={words}>{words}</p>)}
+      {box.link ? <TextLink to={url(box.link.to)}>{box.link.text}</TextLink> : null}
+    </Box>
   );
 }
 
-function Value({ row }: { row: DetailRow }) {
-  const look = row.mono ? "mono" : row.strong ? "ui-strong" : "ui";
-  if (row.to) return <TextLink look={look} to={url(row.to)}>{row.text}</TextLink>;
-  if (row.under) return <><Text look={look}>{row.text}</Text><Text look="small" tone="faded">{row.under}</Text></>;
-  return <Text as="span" look={look}>{row.text}</Text>;
+function Value({ fact }: { fact: FactRow }) {
+  if (fact.to) return <TextLink to={url(fact.to)}>{fact.words}</TextLink>;
+  return fact.mono ? <span className="m">{fact.words}</span> : fact.words;
 }

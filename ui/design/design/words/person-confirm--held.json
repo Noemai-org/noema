@@ -1,5 +1,6 @@
 {
-"screen": "person-confirm--held",
-"title": "person-confirm.waiting-for-something-else-a-request",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist person-confirm.it-service-agent person-confirm.built-by-halden-it person-confirm.were-waiting-before-we-do-this person-confirm.what person-confirm.remove-your-old-building-pass person-confirm.waiting-for person-confirm.haldens-staff-system-to-confirm-your person-confirm.ask-again person-confirm.no-please-dont-repeat-it person-confirm.we-look-again person-confirm.at-14-10 person-confirm.back-to-your-requests person-confirm.cancel-it person-confirm.nothing-has-been-sent-if-you"
+ "screen": "person-confirm--held",
+ "title": "person-confirm.waiting-before-we-do-this",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-confirm.move-delivery-dl-3322-to-16-january person-confirm.this-is-waiting-for-a-fact-not person-confirm.whats-missing person-confirm.the-erp-says-its-loaded-the-gate person-confirm.ask-again person-confirm.no-please-dont-repeat-it person-confirm.looked-at-again person-confirm.at-14-10 person-confirm.cancel-it person-confirm.leave-it-waiting person-confirm.nothing-has-been-sent-youll-be-told",
+ "labels": "everywhere.decurrent"
 }

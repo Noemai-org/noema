@@ -61,7 +61,7 @@ function linesOfText() {
   while (walker.nextNode()) {
     const node = walker.currentNode;
     const parent = node.parentElement;
-    if (!node.data.trim() || !parent || parent.closest(".visually-hidden, script, style, title, option, textarea") || !parent.checkVisibility()) continue;
+    if (!node.data.trim() || !parent || parent.closest(".vh, script, style, title, option, textarea") || !parent.checkVisibility()) continue;
     const style = getComputedStyle(parent);
     const look = { size: parseFloat(style.fontSize), weight: Number(style.fontWeight) };
     let line = null;

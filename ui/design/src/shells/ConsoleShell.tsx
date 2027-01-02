@@ -1,101 +1,61 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { explain } from "../dev/explain";
-import { Brand, Icon, Initials, LineIcon, StopSign } from "../parts";
-import type { IconName } from "../parts/icon-paths";
-import { COMPANY, COUNTS } from "../data/halden";
-import { HELP, PLACES, type PageName, type PlaceKey, url } from "../routes";
-import { color, type Color } from "../styles/tokens";
+import { Brand, Button, classes, Icon, MenuSign, PlaceTabs } from "../parts";
+import { COMPANY, COUNTS, PEOPLE } from "../data/halden";
+import { HELP, PLACES, type PageKey, type PlaceKey, url } from "../routes";
 import { say } from "../words";
 
 /** What the bar at the top says about the whole of Decurrent. It is always in words, never only in colour. */
 export type RunStatus = "on" | "finishing" | "settled" | "off" | "not-delivered" | "cannot-be-read";
 
-const RUN: Record<RunStatus, { words: string; dot: Color; act: string; red: boolean; to: string }> = {
-  on: { words: say("everywhere.on"), dot: "green", act: say("everywhere.stop-everything"), red: true, to: url("console-stop") },
-  finishing: { words: say("console-stop.finishing-3-left"), dot: "amber-bright", act: say("console-stop.stop-ordered"), red: false, to: url("console-stop--finishing") },
-  settled: { words: say("console-stop.settled-1-held"), dot: "amber-bright", act: say("console-stop.lift-the-stop"), red: false, to: url("console-lift") },
-  off: { words: say("console-stop.off"), dot: "ink", act: say("console-stop.lift-the-stop"), red: false, to: url("console-lift") },
-  "not-delivered": { words: say("console-stop.stop-not-delivered"), dot: "red", act: say("console-stop.try-the-stop-again"), red: true, to: url("console-stop--finishing") },
-  "cannot-be-read": { words: say("console-stop.cant-be-read"), dot: "red", act: say("everywhere.stop-everything"), red: true, to: url("console-stop") },
+const RUN: Record<RunStatus, { words: string; dot: "g" | "a" | "x"; stopped: boolean }> = {
+  on: { words: say("everywhere.on"), dot: "g", stopped: false },
+  finishing: { words: say("console-stop.finishing-3-left"), dot: "a", stopped: true },
+  settled: { words: say("console-stop.settled-1-held"), dot: "a", stopped: true },
+  off: { words: say("console-stop.off"), dot: "x", stopped: true },
+  "not-delivered": { words: say("console-stop.stop-not-delivered"), dot: "x", stopped: false },
+  "cannot-be-read": { words: say("console-stop.cant-be-read"), dot: "a", stopped: false },
 };
 
-type Props = { place: PlaceKey; page?: PageName; status?: RunStatus; counts?: boolean; person?: string; children: ReactNode };
+type Props = { place: PlaceKey; /** The page inside the place. Its tabs show under the top bar. */ page?: PageKey; status?: RunStatus; person?: string; children: ReactNode };
 
-/** The frame of every console page. Wide enough, the places stand at the side. On a tablet and a phone they are behind the menu button. The stop is always in view. */
-export function ConsoleShell({ place, page, status = "on", counts = true, person = "Amara Oyelaran", children }: Props) {
+/** The frame of every console page. Wide enough, the places stand at the side. On a tablet and a phone they are behind the menu button. The logo and the stop are always in view. */
+export function ConsoleShell({ place, page, status = "on", person = PEOPLE.amara.name, children }: Props) {
   const run = RUN[status];
-  const brand = <Brand surface="Console" to={url("console-home")} />;
+  const here = PLACES.find((item) => item.key === place);
+  const initials = person.split(" ").slice(0, 2).map((word) => word[0]).join("");
   return (
     <div className="app">
-      <aside className="sidebar">{brand}<Workspace /><Places place={place} page={page} counts={counts} /><Help /></aside>
+      <aside className="sidebar">
+        <Brand surface={say("everywhere.console")} to={url("console-home")} />
+        <Link className="ws" to={url("account-pick")}><b>{COMPANY.name}</b></Link>
+        <nav aria-label={say("everywhere.places")}><Places on={place} /></nav>
+        <ul className="help">{HELP.map((item) => <li key={item.name}><Link to={item.to}><Icon name={item.icon} /><span>{item.name}</span></Link></li>)}</ul>
+      </aside>
       <div className="work">
-        <header className="topbar">
-          <div className="topbar-brand" data-again>
-            <details className="menu">
-              <summary aria-label={say("parts.menu")}><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6H17M3 10H17M3 14H17" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg></summary>
-              <div className="menu-panel"><Workspace /><Places place={place} page={page} counts={counts} /><Help account /></div>
-            </details>
-            {brand}
-          </div>
-          <button type="button" className="search" onClick={() => explain(say("parts.search-note"))}>
-            <Icon name="search" size={17} tone="faded" /><span>{say("everywhere.find-an-action-agent-receipt-or")}</span><kbd className="mono-small">Ctrl K</kbd>
-          </button>
-          <div className="topbar-right">
-            <span className="running" role="status"><span className="dot8" style={{ background: color(run.dot) }} />{run.words}</span>
-            <Link to={run.to} className={run.red ? "stop" : "stop stop-dark"}><StopSign /><span>{run.act}</span></Link>
-            <Link to={url("console-you")} aria-label={say("parts.whose-account", { person })}><Initials name={person} /></Link>
-          </div>
-        </header>
-        <main className="content col g26">{children}</main>
+        <div className={classes("top topbar", run.words.length > 4 && "long")}>
+          <details className="menu" data-again><summary aria-label="Menu"><MenuSign /></summary><Places on={place} drop /></details>
+          <Brand surface={say("everywhere.console")} to={url("console-home")} again />
+          <Link className="find" to={url("console-search")}>{say("everywhere.find-an-action-agent-system-or-receipt")}</Link>
+          <Link className={`run ${run.dot}`} to={url("console-stop")} role="status"><i />{run.words}</Link>
+          {run.stopped ? <Button stop to={url("console-lift")}>{say("console-stop.lift-the-stop")}</Button> : <Button kind="stop" stop to={url("console-stop")}>{say("everywhere.stop-everything")}</Button>}
+          <Link className="me" to={url("console-you")} aria-label={say("everywhere.your-account")}>{initials}</Link>
+        </div>
+        <main>
+          {here && page ? <PlaceTabs label={here.name} items={here.pages} on={here.pages.find((item) => item.key === page)?.name ?? ""} /> : null}
+          {children}
+        </main>
       </div>
     </div>
   );
 }
 
-function Workspace() {
-  return (
-    <button type="button" className="workspace" onClick={() => explain(say("parts.workspace-note"))}>
-      <span><strong>{COMPANY.name}</strong></span><LineIcon name="updown" stroke={1.4} />
-    </button>
-  );
-}
+const WAITING = COUNTS.approvals + COUNTS.held + COUNTS.handoffs;
 
-function Places({ place, page, counts }: Pick<Props, "place" | "page" | "counts">) {
+function Places({ on, drop }: { on: PlaceKey; drop?: boolean }) {
   return (
-    <nav aria-label={say("parts.places")}>
-      <ul className="places">
-        {PLACES.map((item) => {
-          const here = item.key === place;
-          const open = here && item.pages.length > 0;
-          return (
-            <li key={item.key}>
-              <Link className="place" to={item.to} aria-current={here && !open ? "page" : undefined} data-open={open || undefined}>
-                <Icon name={item.icon as IconName} /><span>{item.name}</span>{counts && item.key === "actions" && !here ? <span className="count">{COUNTS.waitingOnPeople}</span> : null}
-              </Link>
-              {open ? (
-                <ul>
-                  {item.pages.map((sub) => (
-                    <Fragment key={sub.name}>
-                      {"group" in sub ? <li className="small c-faded under">{sub.group}</li> : null}
-                      <li><Link to={sub.to} aria-current={sub.name === page ? "page" : undefined}><span>{sub.name}</span>{counts && "count" in sub ? <span className="count">{sub.count}</span> : null}</Link></li>
-                    </Fragment>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
-}
-
-function Help({ account }: { account?: boolean }) {
-  return (
-    <ul className="help">
-      {account ? <li><Link to={url("console-you")}><Icon name="person" tone="faded" /><span>{say("parts.your-account")}</span></Link></li> : null}
-      {HELP.map((item) => <li key={item.name}><Link to={item.to}><Icon name={item.icon as IconName} tone="faded" /><span>{item.name}</span></Link></li>)}
+    <ul className={drop ? "drop" : undefined}>
+      {PLACES.map((item) => <li key={item.key}><Link to={item.to} aria-current={item.key === on ? "page" : undefined}><Icon name={item.icon} /><span>{item.name}</span>{item.key === "actions" && WAITING ? <em>{WAITING}</em> : null}</Link></li>)}
     </ul>
   );
 }

@@ -1,5 +1,6 @@
 {
-"screen": "person-confirm--answered",
-"title": "person-confirm.already-answered-a-request-for-your",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist person-confirm.procurement-agent person-confirm.made-by-tallow-works-approved-by person-confirm.youve-already-answered-this person-confirm.you-said-yes-at-13-51 person-confirm.see-how-it-went"
+ "screen": "person-confirm--answered",
+ "title": "person-confirm.youve-already-answered-this",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-confirm.youve-already-answered-this person-confirm.you-said-yes-at-09-41-on person-confirm.see-how-it-went",
+ "labels": "everywhere.decurrent"
 }

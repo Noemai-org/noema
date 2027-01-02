@@ -1,27 +1,27 @@
-import { Fragment, type ReactNode } from "react";
-import { Link } from "react-router";
-import { Text } from "./Text";
+import type { ReactNode } from "react";
+import { TextLink } from "./TextLink";
 
-type Props = { title: string; text?: string; crumbs?: { name: string; to?: string }[]; beside?: ReactNode; acts?: ReactNode };
+type Props = {
+  title: string;
+  text?: string;
+  /** The page this one came from, and the reference of what is open. */
+  back?: { name: string; to: string; reference?: string };
+  tags?: ReactNode;
+  acts?: ReactNode;
+};
 
-export function PageHead({ title, text, crumbs, beside, acts }: Props) {
+export function PageHead({ title, text, back, tags, acts }: Props) {
   return (
-    <header className="head">
-      <div className="head-words">
-        {crumbs ? (
-          <nav className="crumbs small" aria-label="Where you are">
-            {crumbs.map((crumb, i) => (
-              <Fragment key={crumb.name}>
-                {i ? <span aria-hidden="true">/</span> : null}
-                {crumb.to ? <Link to={crumb.to}>{crumb.name}</Link> : <span>{crumb.name}</span>}
-              </Fragment>
-            ))}
-          </nav>
-        ) : null}
-        <div className="head-title"><h1 className="heading">{title}</h1>{beside}</div>
-        {text ? <Text tone="faded">{text}</Text> : null}
+    <>
+      {back ? <p className="crumb"><TextLink to={back.to}>{back.name}</TextLink>{back.reference ? <span className="m">{back.reference}</span> : null}</p> : null}
+      <div className="head">
+        <div>
+          <h1>{title}</h1>
+          {text ? <p className="sub2">{text}</p> : null}
+          {tags ? <div className="tags">{tags}</div> : null}
+        </div>
+        {acts ? <div className="acts">{acts}</div> : null}
       </div>
-      {acts ? <div className="acts">{acts}</div> : null}
-    </header>
+    </>
   );
 }

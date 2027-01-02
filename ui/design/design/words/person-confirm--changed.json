@@ -1,5 +1,6 @@
 {
-"screen": "person-confirm--changed",
-"title": "person-confirm.it-changed-a-request-for-your",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist person-confirm.procurement-agent person-confirm.made-by-tallow-works-approved-by person-confirm.this-request-changed person-confirm.the-quantity-went-from-1-200 person-confirm.back-to-your-requests"
+ "screen": "person-confirm--changed",
+ "title": "person-confirm.this-request-changed",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-confirm.this-request-changed person-confirm.the-agent-went-from-48-to-84 person-confirm.back-to-your-requests",
+ "labels": "everywhere.decurrent"
 }

@@ -1,5 +1,6 @@
 {
-"screen": "person-alone",
-"title": "person-alone.act-without-asking",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist person-alone.let-pocket-assistant-change-your-desk person-alone.you-dont-have-to-it-can person-alone.it-could person-alone.change-your-desk-and-office-number person-alone.it-couldnt person-alone.change-anything-else-about-you person-alone.the-most-it-could-do person-alone.two-changes-a-day-to-your person-alone.youd-find-out person-alone.afterwards-under-activity person-alone.until person-alone.31-march-then-it-asks-again person-alone.keep-asking-me person-alone.sign-in-and-allow-it person-alone.you-can-take-this-back-at"
+ "screen": "person-alone",
+ "title": "person-alone.act-without-asking",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-alone.pocket-assistant-made-by-fenn-labs person-alone.let-it-change-your-desk-without-asking person-alone.you-dont-have-to-it-can-keep person-alone.it-could person-alone.change-your-desk-and-office-number person-alone.it-couldnt person-alone.change-anything-else-about-you-or-about person-alone.the-most-it-could-do person-alone.2-changes-a-day person-alone.youd-find-out person-alone.afterwards-under-activity person-alone.until person-alone.31-march-then-it-asks-again person-alone.keep-asking-me person-alone.sign-in-and-allow-it person-alone.you-can-take-this-back-at-once",
+ "labels": "everywhere.decurrent"
 }

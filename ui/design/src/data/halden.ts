@@ -1,74 +1,44 @@
-// The made-up company every screen shows. One set of people, agents, systems and records, so a name,
+// The example company every screen shows. One set of people, agents, systems and records, so a name,
 // a number or a time is the same wherever it appears. Import from here. Never retype one in a screen.
 
-export const COMPANY = { name: "Halden Group", city: "Lagos" } as const;
+export const COMPANY = { name: "Halden Group" } as const;
 
-/** "Now" on the console is 14:01:40 on Tuesday 29 December 2026, in Lagos. */
-export const NOW = { day: "Tuesday 29 December", clock: "14:01", exact: "14:01:40" } as const;
+/** "Now" on the console is 14:02 on Tuesday 12 January 2027, in UTC. */
+export const NOW = { day: "Tuesday 12 January 2027", clock: "14:02", zone: "UTC" } as const;
 
 export const PEOPLE = {
-  amara: { name: "Amara Oyelaran", role: "Operations. Signed in to the console" },
-  tomas: { name: "Tomas Lindqvist", role: "Buyer, Plant 2" },
+  amara: { name: "Amara Oyelaran", role: "Operator, Approver. Signed in to the console" },
+  ines: { name: "Ines Duarte", role: "The fulfilment agent acts for them" },
+  tomas: { name: "Tomas Lindqvist", role: "Buyer. The procurement agent acts for them" },
+  ruth: { name: "Ruth Adeyemi", role: "Handles claims. The claims agent acts for them" },
+  kofi: { name: "Kofi Mensah", role: "Owns contracts" },
+  priya: { name: "Priya Raman", role: "Uses Pocket Assistant" },
   sade: { name: "Sade Bakare", role: "Planner" },
-  daniel: { name: "Daniel Osei", role: "Asked for Priya’s access" },
-  ruth: { name: "Ruth Adeyemi", role: "Owns the Claims Archive" },
-  priya: { name: "Priya Raman", role: "Would get read access, •• 0937" },
   marta: { name: "Marta Wilk", role: "IT platform. Owns the IT service agent" },
-  kofi: { name: "Kofi Mensah", role: "Owns the procurement agent until Friday 1 January" },
-  ines: { name: "Ines Duarte", role: "Publishes policy. Backup for the procurement and planning agents" },
-  henrik: { name: "Henrik Vale", role: "Looks after supplier records. Backup for the IT service agent" },
-  bisi: { name: "Bisi Adekunle", role: "Uses Pocket Assistant" },
+  henrik: { name: "Henrik Vale", role: "Looks after supplier records" },
 } as const;
 
-/** A mode belongs to one action in one system, never to an agent. */
-export const AGENTS = {
-  procurement: { name: "Procurement agent", by: "Made by Tallow Works", version: "4.2", modes: { "Raise a purchase order": "ASSISTED", "Correct a supplier’s postcode": "ASSISTED", "Change a supplier’s contact number": "ASSISTED" }, owner: PEOPLE.kofi.name },
-  it: { name: "IT service agent", by: "Built by Halden IT", modes: { "Give access to a system": "ASSISTED", "Remove an account": "GOVERNED" }, owner: PEOPLE.marta.name },
-  planning: { name: "Planning agent", by: "Built by Halden Planning", modes: { "Move an order between plants": "ASSISTED", "Lengthen a safety check": "ASSISTED", "Cancel a delivery slot": "SHADOW" }, owner: PEOPLE.sade.name },
-  pocket: { name: "Pocket Assistant", by: "Made by Fenn Labs", modes: { "Change a person’s own record": "ASSISTED" }, owner: "212 people" },
-  night: { name: "Night clerk", by: "Built by Halden IT", modes: {}, owner: "Nobody" },
-} as const;
+/** A mode belongs to one operation in one system, never to an agent. */
+export const AGENTS = ["Fulfilment agent", "Procurement agent", "Claims agent", "IT service agent", "Contracts agent", "Pocket Assistant"] as const;
 
-export const SYSTEMS = {
-  erp: { name: "ERP", holds: "Orders, suppliers, stock" },
-  directory: { name: "Identity directory", holds: "People and their access" },
-  maintenance: { name: "Maintenance system", holds: "Equipment and safety checks" },
-} as const;
-
-export const SUPPLIERS = {
-  valve: { name: "Norde Valve", number: "•• 2210", place: "Havnegade 4, Odense" },
-} as const;
+export const SYSTEMS = ["ERP", "Warehouse", "Claims system", "Identity directory", "Contracts", "Health records"] as const;
 
 /**
- * The valves order. It runs through the sandbox, Tomas’s page, the console, the receipt and the docs.
- * These are the only numbers and times for it.
+ * The example that runs through the console, the principal’s page, the sandbox, the receipt and the docs: releasing one held shipment.
+ * These are the only numbers and times for it. All times are in UTC.
  */
-export const VALVES_ORDER = {
-  action: "ACT-418",
-  proposal: "prop_7K2M",
-  receipt: "7F2C 0941",
-  order: "•• 8842",
-  quantity: "1,200",
-  part: "V-204",
-  item: "DN50 valve",
-  plant: "Plant 0002, Halden North",
-  supplier: SUPPLIERS.valve,
-  policy: "Plant spares, version 9",
-  /** Wall-clock times in Lagos, in the order they happened. */
-  times: {
-    asked: "13:47:02",
-    decided: "13:47:03",
-    signedInAgain: "13:51:30",
-    saidYes: "13:51:44",
-    granted: "13:51:45",
-    sent: "13:51:46",
-    markedUnknown: "13:52:16",
-    firstRead: "13:57:16",
-    posted: "13:58:40",
-    secondRead: "14:02:16",
-    receipt: "14:02:17",
-  },
+export const RELEASE = {
+  invocation: "inv_7KwQ2mXc",
+  proposal: "prp_7KwQ2mXc",
+  receipt: "rcp_7KwQ2mXc",
+  operation: "shipment.hold.release",
+  shipment: "SH-2207",
+  to: "Dock 4, Rotterdam",
+  pallets: "48 of 480",
+  policy: "Policy 41, shipments",
+  /** In the order they happened. */
+  times: { asked: "09:41:08", decided: "09:41:10", saidYes: "09:41:52", granted: "09:41:53", sent: "09:41:54", readBack: "09:42:24", receipt: "09:42:25" },
 } as const;
 
-/** What the menu counts. */
-export const COUNTS = { waitingOnPeople: 5, approvals: 2, held: 2, handoffs: 1 } as const;
+/** What the menu counts: what waits for a person. */
+export const COUNTS = { approvals: 4, held: 13, handoffs: 2 } as const;

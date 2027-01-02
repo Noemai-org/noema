@@ -1,5 +1,6 @@
 {
-"screen": "login-stop",
-"title": "login-stop.emergency-stop",
-"words": "login-stop.stop-every-agent login-stop.for-when-you-cant-get-into login-stop.organisation login-stop.halden-group login-stop.touch-your-security-key-to-stop login-stop.it-cant-call-back-something-already login-stop.haldens-security-reviewers-are-told-every login-stop.this-page-can-only-stop-it"
+ "screen": "login-stop",
+ "title": "everywhere.emergency-stop",
+ "words": "login-stop.stop-every-agent login-stop.for-when-you-cant-get-into-the login-stop.organisation login-stop.halden-group login-stop.touch-your-security-key-to-stop login-stop.it-cant-call-back-something-already-sent login-stop.haldens-security-reviewers-are-told-every-time login-stop.this-page-can-only-stop-it-cant",
+ "labels": "everywhere.decurrent"
 }

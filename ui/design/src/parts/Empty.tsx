@@ -1,19 +1,6 @@
 import type { ReactNode } from "react";
-import { Art } from "./Art";
-import { Text } from "./Text";
 
-type Props = { title: string; text: string; act?: ReactNode; art: string };
-
-/** What a list shows when there is nothing in it: words on the left, a drawing on the right. On a phone the drawing goes on top. */
-export function Empty({ title, text, act, art }: Props) {
-  return (
-    <section className="empty">
-      <div className="empty-words">
-        <Text as="h2" look="heading">{title}</Text>
-        <Text look="read" tone="faded">{text}</Text>
-        {act}
-      </div>
-      <Art file={art} />
-    </section>
-  );
+/** What a list shows when there is nothing in it: what will appear, what to do, and a drawing from public/art. The drawing is decoration, so it has no alt text. */
+export function Empty({ title, text, act, art = "artwork/one-way-in.svg", as: Title = "h2" }: { title: string; text: string; act?: ReactNode; art?: string; /** h1 when it is all the page says. */ as?: "h1" | "h2" }) {
+  return <div className="empty"><div><Title>{title}</Title><p>{text}</p>{act ? <div className="acts">{act}</div> : null}</div><img src={`/art/${art}`} alt="" /></div>;
 }

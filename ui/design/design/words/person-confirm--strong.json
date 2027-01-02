@@ -1,5 +1,6 @@
 {
-"screen": "person-confirm--strong",
-"title": "person-confirm.sign-in-again-first-a-request",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist person-confirm.procurement-agent person-confirm.made-by-tallow-works-approved-by person-confirm.sign-in-again-to-answer person-confirm.an-order-this-size-needs-a person-confirm.go-to-haldens-sign-in person-confirm.not-now"
+ "screen": "person-confirm--strong",
+ "title": "person-confirm.sign-in-again",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-confirm.release-shipment-sh-2207-to-dock-4-2 person-confirm.sign-in-again-to-answer person-confirm.a-release-cant-be-undone-so-it person-confirm.not-now person-confirm.go-to-haldens-sign-in",
+ "labels": "everywhere.decurrent"
 }

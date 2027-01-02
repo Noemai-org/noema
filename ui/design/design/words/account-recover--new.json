@@ -1,5 +1,6 @@
 {
-"screen": "account-recover--new",
-"title": "account-recover.choose-a-new-one-forgotten-password",
-"words": "account-recover.choose-a-new-password account-recover.new-password account-recover.make-it-long-we-refuse-one account-recover.sign account-recover.the-same-again account-recover.sign account-recover.save-it account-recover.saving-it-signs-you-out-everywhere everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+ "screen": "account-recover--new",
+ "title": "account-recover.choose-a-new-password",
+ "words": "everywhere.account account-recover.choose-a-new-password account-recover.saving-it-signs-you-out-everywhere-else account-recover.new-password account-recover.sign account-recover.make-it-long-one-that-has-leaked account-recover.the-same-again account-recover.sign account-recover.save-it everywhere.need-to-stop-agents-right-now everywhere.emergency-stop",
+ "labels": "everywhere.decurrent"
 }

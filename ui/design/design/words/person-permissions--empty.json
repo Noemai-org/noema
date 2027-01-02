@@ -1,5 +1,6 @@
 {
-"screen": "person-permissions--empty",
-"title": "person-permissions.nothing-given-permissions",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist person-permissions.what-agents-may-do-for-you person-permissions.a-permission-lets-an-agent-ask person-permissions.no-agent-may-change-anything-for person-permissions.when-you-connect-an-agent-what person-permissions.connect-an-agent"
+ "screen": "person-permissions--empty",
+ "title": "person-permissions.no-permissions",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-permissions.home person-permissions.requests person-permissions.connected-agents person-permissions.permissions person-permissions.activity person-permissions.profile-and-security person-permissions.permissions person-permissions.a-permission-lets-an-agent-ask-decurrent person-permissions.no-agent-may-change-anything-for-you person-permissions.when-you-connect-an-agent-what-you person-permissions.connect-an-agent",
+ "labels": "everywhere.decurrent person-permissions.your-page"
 }

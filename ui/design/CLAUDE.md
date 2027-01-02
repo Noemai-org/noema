@@ -20,14 +20,14 @@ These rules hold for work that uses this design. They change nothing for the res
 ## Rules for the design
 
 1. **Match the design, at every width.** Sizes, colours, type and spacing come from the page in `design/pages` and the classes it uses, never from judging a picture by eye. Don't improve, simplify or modernise anything.
-2. **Never invent words.** Every word on a screen is in `design/copy`, one file for each surface, and `design/words/<state>.json` says which ones a state shows. Don't add a heading, tooltip, helper text or placeholder. The one exception is a label only a screen reader hears, which goes in `aria-label` or `.visually-hidden`.
+2. **Never invent words.** Every word on a screen is in `design/copy`, one file for each surface, and `design/words/<state>.json` says which ones a state shows. Don't add a heading, tooltip, helper text or placeholder. The one exception is a label only a screen reader hears, which goes in `aria-label` or the class `vh`.
 3. **Never invent facts.** No customers, numbers, certifications, results, names or promises. Where the design shows a rust outline that says what goes there, keep the outline.
 4. **Two names, kept apart.** The screens say Decurrent, as drawn. The code, folders, contracts, metrics, commits, branches and pull requests of this repository keep the name they have. Don't rename anything here, and don't use the new name outside this folder until a committed decision says so.
 5. **It is not a payment or fintech product.** Banking is one industry it serves. Don't bring the word "payment" into a screen that doesn't have it.
 6. **Show only what is known.** A result nobody has verified is "Sent, result unknown", never "done" and never "failed". Nothing on a screen changes to a good state because a request returned OK.
 7. **Real pages, not pictures.** Words are HTML text, tables are tables, buttons are buttons. Drawings are SVG with real text in them.
 8. **No SYNTHETIC badge, label or word on any screen,** and no other label that says the data is made up. Fixtures, tests and documents keep theirs.
-9. **One of four outcomes on every action:** EXECUTE, REFUSE, HOLD or HANDOFF, with the reason for a hold. The action itself shows the contract's nine stages. An action that was sent and not verified is HOLD, with the advice not to repeat it.
+9. **One of four outcomes on every action:** EXECUTE, REFUSE, HOLD or HANDOFF in the contract, and Execute, Refuse, Hold or Handoff on the screen, with the reason for a hold. The action itself shows the contract's nine stages. An action that was sent and not verified is HOLD, with the advice not to repeat it.
 10. **Nobody is assigned anything.** A handoff goes to a named person who is allowed to finish it, and the page only says whether they have opened it. Don't build "Take it", a list of candidates, a list of cases or a work queue, and don't use those words for our own work.
 11. **One answer** for no access, wrong organisation and not found. Never let a screen show which one it was.
 12. **Two ways in.** The company's team signs in with an account here, on the `account` screens. The principal's page uses the company's own sign-in. `docs/10-what-the-rules-ask.md` has the rest.
@@ -47,8 +47,8 @@ These rules hold for work that uses this design. They change nothing for the res
 - **The look in one place.** Colours, type, spacing and shape come from the values in `src/styles`. A new look changes those values and the parts, not the screens.
 - **What a screen does, in another.** Reading data, sending an answer and moving to the next page don't live in the file that draws the page. A page can be redrawn without touching them. The rules that keep people safe stay with this half: no green before a check, no Yes that looks bigger than No, no way round a fresh sign-in.
 - Use the part that has the class a page uses: `docs/03-reading-a-page.md` has the list. If a part can't do what the page shows, extend the part and add the new case to `/parts` (`src/dev/PartsBook.tsx`). Never copy a part into a screen.
-- Colours, type and shape come from `src/styles`. No raw hex values, font sizes or letter-spacing in a screen. A distance uses a class from `src/styles/layout.css`. No width in px, and no `@media` rule for one: `docs/11-every-size.md`.
-- On made-up data, everything comes from `src/data`. A screen's own sentences come from its surface's file in `design/copy`, by key. A name, number or time that stands alone is imported from `halden.ts`, never typed twice. The valves order (`VALVES_ORDER`) appears in the console, the principal's page, the sandbox and the portal, and must be identical in each.
+- Colours, type and shape come from `src/styles`. No raw hex values, font sizes or letter-spacing in a screen. A distance comes from a part or a class in `src/styles`. No width in px, and no `@media` rule for one: `docs/11-every-size.md`.
+- On made-up data, everything comes from `src/data`. A screen's own sentences come from its surface's file in `design/copy`, by key. A name, number or time that stands alone is imported from `halden.ts`, never typed twice. The shipment release (`RELEASE`) appears in the console, the principal's page, the sandbox and the portal, and must be identical in each.
 - On real data, the backend chooses the words for a state and masks what must be masked. The page maps no code and computes no rate. If the design has a sentence the contract can't give, list it. Don't write it into the page.
 - Links use `url("screen-id")` from `src/routes.ts`. Never type an address.
 - Every state in `design/routes.json` must be reachable at its `url`. An address that names something unknown shows the nearest designed answer: `console-noaccess` in the console, `person-confirm--notyours` on the principal's page. `?show=` picks a state while there is no backend, and never ships.
@@ -78,7 +78,7 @@ If no browser can run where you are, stop after 2, say so, and leave the screen 
 3. If you don't, check `docs/06-not-designed.md`. It lists what is known to be missing, with proposals for the phone screens that aren't drawn.
 4. If it isn't there either, build the plainest version from existing parts with no new words, and list it under "Not in the design" in your summary. If it needs words or a fact, stop and ask.
 
-When two files here disagree, the order is: the words file for words, the layout file for sizes, then the picture. Say what you found.
+When two files here disagree, the order is: the words file for words, the page for everything else, then the picture. Say what you found.
 
 ## Commands, from this folder
 

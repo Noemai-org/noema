@@ -1,5 +1,5 @@
-/* Design values. Every colour, size and distance on a screen comes from here or from its layout file.
-   Generated from the scripts that drew the design. Change a value here only when the design changes. */
+/* Design values. Every colour and typeface on a page comes from here. The website and the product use the same file.
+   Change a value here and every page and every part has it. */
 :root {
   /* Black, white and grey */
   --ink: #171717;                   /* Text, primary buttons, strong lines */
@@ -10,15 +10,13 @@
   --ink-tint: #ECEEED;              /* Neutral label, watched-only and committed states */
   --hair: #E4E8E7;                  /* Lines between rows */
   --line: #D3D8D7;                  /* Lines under headings and tabs */
-  --soft-line: #C9CFCD;             /* Unselected choices, the grey step bar */
   --control-line: #AEB5B3;          /* Border of fields and secondary buttons */
-  --stone: #737373;                 /* Placeholders and keys. Not for long text */
+  --stone: #6B6B6B;                 /* Placeholders and keys. Not for long text */
   --faded: #525252;                 /* Secondary text */
 
   /* Rust and clay, the brand colour */
   --rust: #944024;                  /* What Decurrent did or read, facts still missing, one mark per screen */
   --rust-dark: #7A331C;             /* Text on rust-tint and clay-pale */
-  --rust-soft: #6B4A3B;             /* Longer text on clay-pale */
   --clay: #D98A62;                  /* Focus ring on dark, status on dark */
   --clay-pale: #F1DFD3;             /* Initials, pale bands */
   --rust-tint: #F7E9E1;             /* Rust label, selected row */
@@ -27,6 +25,11 @@
   --panel: #1B1918;                 /* Dark panel, agent mark */
   --panel-line: #37322F;            /* Lines on a dark panel */
   --on-dark: #B5AEA9;               /* Secondary text on dark */
+  --on-dark-strong: #F3EEEA;        /* Code on dark */
+  --on-dark-soft: #DAD4CF;          /* Longer text on dark */
+  --on-dark-line: #6B625C;          /* A border on a dark picture */
+  --clay-on-dark: #F0B79A;          /* What stopped, on the dark panel */
+  --rust-line: #E9CDBD;             /* A line on rust-tint */
   --on-dark-quiet: #8F8782;         /* Third-level text in the footer */
 
   /* What happened. These carry meaning, so never use them as decoration */
@@ -44,28 +47,8 @@
   --font-text: 'Special Gothic', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'Sometype Mono', ui-monospace, Menlo, monospace;
 
-  /* Shape */
-  --edge: 1.25px;            /* border of every control */
-  --radius-label: 4px;       /* labels, small states, marks */
-  --radius-control: 5px;     /* buttons, menu items, tabs */
-  --radius-field: 6px;       /* fields, choices, large buttons, large states */
-  --radius-panel: 8px;       /* quiet panels */
-  --radius-card: 10px;       /* dialogs and cards */
-
-  /* Depth */
-/* The same colours as numbers, for the see-through shades and shadows in layout.css and parts.css */
-  --shade-rgb: 15 13 13;
+  /* The same colours as numbers, for see-through shades and shadows */
+  --shade-rgb: 15 13 12;
   --shadow-rgb: 15 8 5;
-  --light-rgb: 245 245 242;
-  --clay-rgb: 217 138 98;
   --white-rgb: 255 255 255;
-  --shade: rgb(15 13 12 / 0.46);
-  --shadow-dialog: 0 24px 60px rgb(15 8 5 / 0.35);
-  --shadow-paper: 0 10px 30px rgb(15 8 5 / 0.1);
-
-  /* Console frame */
-  --sidebar: 224px;
-  --topbar: 64px;
-  --page-side: 36px;
-  --content: 1144px;
 }

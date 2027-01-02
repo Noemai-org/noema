@@ -1,5 +1,6 @@
 {
-"screen": "page-notfound",
-"title": "page-notfound.nothing-at-this-address",
-"words": "page-notfound.support page-notfound.theres-nothing-here-for-you-to page-notfound.the-page-may-not-exist-or page-notfound.go-to-decurrent page-notfound.sign-in"
+ "screen": "page-notfound",
+ "title": "page-notfound.nothing-at-this-address",
+ "words": "page-notfound.nothing-at-this-address page-notfound.the-link-may-be-old-or-a page-notfound.go-to-home",
+ "labels": "everywhere.decurrent"
 }

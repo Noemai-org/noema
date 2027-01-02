@@ -1,5 +1,6 @@
 {
-"screen": "person-activity--empty",
-"title": "person-activity.nothing-yet-activity",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist everywhere.activity person-activity.nothing-yet person-activity.when-an-agent-does-something-for"
+ "screen": "person-activity--empty",
+ "title": "person-activity.no-activity-yet",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-activity.home person-activity.requests person-activity.connected-agents person-activity.permissions person-activity.activity person-activity.profile-and-security person-activity.nothing-yet person-activity.when-an-agent-does-something-for-you",
+ "labels": "everywhere.decurrent person-activity.your-page"
 }

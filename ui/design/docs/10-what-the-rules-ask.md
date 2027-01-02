@@ -1,6 +1,6 @@
 # What the rules ask of every screen
 
-The founder and the Architect settled these points on 30 and 31 December 2026. The screens in this folder were redrawn on 31 December to follow them, so the pages, the words and this page now say the same thing. If you find a place where they don't, this page wins: say where it is.
+The founder and the Architect settled these points on 30 and 31 December 2026. The screens in this folder follow them, and were drawn again on 2 January 2027, so the pages, the words and this page now say the same thing. If you find a place where they don't, this page wins: say where it is.
 
 Each point counts for good once its decision record is committed. Read the committed record and the product design beside it first. If they say something else, they win over this page.
 
@@ -14,11 +14,11 @@ Each point counts for good once its decision record is committed. Read the commi
 | **Decurrent on every screen** | The logo and the name are at the top of every page, message and receipt, and in every page title, with the surface's name beside the logo: Console, Sandbox, Developer, Account, or the company's own name on the principal's page. The logo comes from `public/logo` and is never redrawn |
 | **The environment** | No label beside the company's name. The sandbox is told apart by its own address and its name |
 | **Every size** | One page that fits a phone, a tablet, a laptop and a wide screen: `11-every-size.md` |
-| **Four outcomes** | EXECUTE, REFUSE, HOLD or HANDOFF, beside the state. A hold also says why, and whether to repeat the action |
+| **Four outcomes** | EXECUTE, REFUSE, HOLD or HANDOFF, before the state. The screen writes them as Execute, Refuse, Hold and Handoff. A hold also says why, and whether to repeat the action |
 | **Long numbers** | No text holds five digits in a row, and a space or a dash doesn't break the run. Amounts, dates and times come from their own fields. An order number arrives masked, as "•• 8842" |
 | **People** | "You", or a masked reference. The names drawn are examples |
-| **Roles** | Three: ops, approver, audit. The screens say Operations, Approver and Audit. A view changes what someone sees first, and never what they can do |
-| **Modes** | One for each action in a system, never one for an agent |
+| **Roles** | The screens show six: Administrator, Security reviewer, Risk owner, Operator, Approver and Auditor. The contract has three today: ops, approver, audit. Until a committed record says which, build what the contract gives. Nobody gives themselves more, or approves what they asked for |
+| **Modes** | One for each operation in a system, never one for an agent |
 | **Kinds of agent** | Workforce, Personal or Shared, on every agent's page. A kind only sets limits. It never gives an agent anything |
 | **Publishers** | Whoever makes an agent is its publisher. A publisher is unreviewed, approved, restricted or blocked |
 | **No access** | One answer for no access, wrong company and not found, the same on every surface: "There's nothing here for you to open". It names nobody |
@@ -32,13 +32,14 @@ The backend sends the outcome. The page never works it out.
 | --- | --- | --- |
 | Verified: happened | EXECUTE | |
 | Verified: did not happen | EXECUTE | Never counted as a success |
-| In progress. Committed, not sent | EXECUTE | |
+| In progress | EXECUTE | |
 | Sent, result unknown | HOLD | "Do not repeat this action", and what is being read |
-| Held, nothing sent | HOLD | Why it is held |
-| Waiting for a person | HOLD | Who has to answer |
+| Held, before anything is sent | HOLD | Why it is held, and that nothing was sent |
+| Waiting for a person's yes | HOLD | Who has to answer |
 | Refused, nothing sent | REFUSE | The reason |
 | Handed off, nothing sent | HANDOFF | Who it went to |
-| Expired. Answered. Watched only | **Ask.** Nothing says which outcome they show, so none is drawn | |
+| Expired. Answered | **Ask.** Nothing says which outcome they show, so none is drawn | |
+| Watched only | **Ask.** None is drawn. The page shows the mode, Shadow, in its place | What would have been decided |
 
 What happened after sending is never rewritten. An unknown result stays unknown until it is read.
 

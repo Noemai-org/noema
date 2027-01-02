@@ -23,12 +23,12 @@ for (const screen of SCREENS) {
     const was = last[screen.surface] ?? {};
     let page = readFileSync(file, "utf8");
     const before = page;
-    for (const key of new Set([words.title, ...words.words.split(" ")])) {
+    for (const key of new Set([words.title, ...words.words.split(" "), ...(words.labels?.split(" ") ?? [])])) {
       const old = was[key], now = read(key);
       if (old === undefined || old === now) continue;
       page = page
-        .replace(/>((?:[^<]|<br[^>]*>|<\/tspan><tspan[^>]*>)+)</g, (all, text) => { if (flat(text) !== esc(old)) return all; if (/<tspan/.test(text)) { byHand.push(`${state.id}: “${old}”`); return all; } return `>${esc(now)}<`; })
-        .replace(/ (data-label|aria-label|placeholder|value|title)="([^"]*)"/g, (all, name, text) => (text === esc(old).replace(/"/g, "&quot;") ? ` ${name}="${esc(now).replace(/"/g, "&quot;")}"` : all))
+        .replace(/>((?:[^<]|<br[^>]*>|<\/tspan><tspan[^>]*>)+)</g, (all, text) => { if (flat(text) !== esc(old)) return all; if (/<tspan/.test(text)) { byHand.push(`${state.id}: “${old}”`); return all; } const [, before, after] = text.match(/^(\s*)[\s\S]*?(\s*)$/); return `>${before}${esc(now)}${after}<`; })
+        .replace(/ (data-label|aria-label|placeholder|value|title|alt)="([^"]*)"/g, (all, name, text) => (text === esc(old).replace(/"/g, "&quot;") ? ` ${name}="${esc(now).replace(/"/g, "&quot;")}"` : all))
         .replace(/<title>([^<]*)<\/title>/, (all, text) => (key === words.title ? all.replace(esc(old), esc(now)) : all));
     }
     if (page === before) continue;

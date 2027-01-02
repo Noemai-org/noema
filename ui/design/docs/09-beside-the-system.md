@@ -17,14 +17,17 @@ The console, the principal's page, the sandbox and the developer portal belong i
 
 ## Where the design and the contracts disagree
 
-The first version of these drawings disagreed with the contracts on eleven points. The contracts won, and the screens were redrawn on 31 December 2026: nine stages, all nine states, no list of candidates, no "Take it", the four held-action controls, three roles, a mode for each action, one answer for no access, no long numbers, and a page that fits every width. `10-what-the-rules-ask.md` has each rule.
+The first version of these drawings disagreed with the contracts on eleven points. The contracts won, and the screens were redrawn on 31 December 2026: nine stages, all nine states, no list of candidates, no "Take it", the four held-action controls, a mode for each action, one answer for no access, no long numbers, and a page that fits every width. `10-what-the-rules-ask.md` has each rule.
 
-Two are left, and neither is a mistake to fix quietly.
+Five are left, and none is a mistake to fix quietly. The last three came with the pages drawn on 2 January 2027.
 
 | | The design | The contracts, or the rules |
 | --- | --- | --- |
-| People | Named: Tomas Lindqvist, Amara Oyelaran | "You", or a masked reference |
+| People | Named: Ines Duarte, Tomas Lindqvist, Amara Oyelaran | "You", or a masked reference |
 | Stop everything | Shows what each part answered | The switch is on or off, with a time and a count of scoped brakes |
+| Roles | Six: Administrator, Security reviewer, Risk owner, Operator, Approver and Auditor, and a few powers held by name | Three: ops, approver, audit |
+| Decision words in a reply | The screens say Execute, Refuse, Hold or Handoff. The samples in the portal and the sandbox show the words the contract has today | `ALLOW`, `REJECT`, `CONFIRM`, `CLARIFY`, `WAIT`, `UNKNOWN`, `ESCALATE`. `docs-changelog` says that four words are coming, as an example |
+| Times with seconds | Written whole, as 09:41:54 | The check for long numbers in `ui/src/privacy.ts` also stops on a time with seconds. Times need their own field there, or a form without seconds |
 
 ## Closest matches
 
@@ -58,4 +61,4 @@ The emergency stop, `login-stop`, is here and not with sign-in. It has to work w
 
 ## A safe first step
 
-Bring over the look before any new screen: the five files in `src/styles`, the typefaces and the parts, applied to the seven screens that already read real contracts. `ui/` keeps one tokens file, so the values go into it. Then One action.
+Bring over the look before any new screen: `tokens.css`, `base.css` and `parts.css` in `src/styles`, the typefaces and the parts, applied to the seven screens that already read real contracts. `ui/` keeps one tokens file, so the values go into it. Then One action.

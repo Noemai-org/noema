@@ -1,5 +1,6 @@
 {
-"screen": "person-confirm--notyours",
-"title": "person-confirm.nothing-here-a-request-for-your",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist person-confirm.theres-nothing-here-for-you-to person-confirm.the-page-may-not-exist-or person-confirm.back-to-your-requests"
+ "screen": "person-confirm--notyours",
+ "title": "person-confirm.theres-nothing-here-for-you-to-open",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-confirm.theres-nothing-here-for-you-to-open person-confirm.the-page-may-not-exist-or-it person-confirm.back-to-your-requests",
+ "labels": "everywhere.decurrent"
 }

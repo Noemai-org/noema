@@ -12,27 +12,15 @@ The pieces are an order for the screens, not a task board. The board, the task c
 | 2 | One action | 1 | 10 |
 | 3 | The day's work: home, actions, approvals, held, handoffs | 8 | 32 |
 | 4 | Stop, start again, sign in again, search, you | 7 | 25 |
-| 5 | Agents, publishers and controls | 13 | 29 |
-| 6 | Systems, evidence, measures, settings | 16 | 29 |
+| 5 | Agents, publishers and controls | 14 | 30 |
+| 6 | Systems, evidence, measures, settings | 16 | 30 |
 | 7 | The principal's page | 12 | 47 |
 | 8 | The sandbox | 7 | 22 |
-| 9 | The developer portal | 22 | 23 |
+| 9 | The developer portal | 24 | 25 |
 | 10 | The accounts: sign in, sign up, second step, new password | 8 | 26 |
 | 11 | Messages, error pages, and receipts opened by anyone | 13 | 14 |
 
 **Every piece works at every size from the start.** `11-every-size.md` has the rules, and "done" includes `npm run fit -- --built`.
-
---- | --- | --- | --- |
-| 1 | Shared parts, checked in a real browser | `/parts` | |
-| 2 | One action | 1 | 10 |
-| 3 | The day's work: home, actions, approvals, held, handoffs | 8 | 38 |
-| 4 | Stop, start again, sign in again, search, you | 7 | 33 |
-| 5 | Agents and controls | 8 | 15 |
-| 6 | Systems, evidence, measures, settings | 12 | 22 |
-| 7 | The principal's page | 9 | 32 |
-| 8 | The sandbox | 6 | 17 |
-| 9 | The developer portal | 12 | 13 |
-| 10 | The accounts: sign in, sign up, second step, new password | 8 | 26 |
 
 ---
 
@@ -57,10 +45,11 @@ Built as the proof. This piece makes it whole.
 **Done when**
 - All nine stages come from the data, in order. A stage that wasn't reached or doesn't apply is never drawn as done.
 - "Re-check now" adds a read to the list and changes nothing else. A read that doesn't find the order never turns the state red or green.
-- The ten-minute drawing takes its times from `VALVES_ORDER`, and a changed time moves it.
+- The three columns come from three places: the agent's request, the decision, and our own read. A value that wasn't read says so. It is never copied from the column beside it.
+- "The ERP answered OK" never counts as a result. `console-action--didnot` is the page for that.
 - The page can't show green unless Outcome and Proof are both there. Write that as a rule in the data layer, not on the screen.
 - Handed off, expired and answered never offer a way to send.
-- "Copy link" copies this page's address.
+- "Withdraw it" takes the request back, and the person who was asked sees that it was withdrawn.
 
 ## Piece 3. The day's work
 
@@ -69,7 +58,8 @@ Built as the proof. This piece makes it whole.
 **Message:** `Do piece 3 from docs/04-build-order.md. Start with console-home and stop after it so I can look, then do the rest.`
 
 **Done when**
-- Home's black-wall drawing is built from the week's counts, and they add up: 151 asked for. 129 sent: 126 happened, 2 did not, 1 not known. 11 refused, 3 watched, 4 not sent yet, 4 that ended without a send.
+- Home's figures come from the record of the last 24 hours, and they add up: 1,284 asked for. 4 unclear and 6 where systems disagree are held. 61 refused, 7 handed off, 118 only watched. 4 wait for a yes and 9 expired. That leaves 1,075 sent: 1,066 happened, 6 did not, 3 not known.
+- The menu's count is approvals, held and handoffs together, and each list holds as many as its count says.
 - The count of unknown results stays in view whatever filter is on.
 - A request for a yes shows the agent's own note only after a press, and the press is recorded.
 - No and Yes look equal: same size, same weight, neither is primary.
@@ -94,11 +84,11 @@ Built as the proof. This piece makes it whole.
 - The press that matters stays at the bottom of a phone.
 - "Sign in again" uses the person's account here. It counts for one thing.
 - `console-noaccess` gives one answer for no access, wrong company and not found.
-- The six top-bar states all show, and Ctrl K opens search. No key says yes, stops or starts.
+- The six top-bar states all show. No key says yes, stops or starts.
 
 ## Piece 5. Agents, publishers and controls
 
-`console-agents`, `console-agent`, `console-agent-personal`, `console-agent-shared`, `console-register`, `console-publishers`, `console-publisher`, `console-allowed`, `console-policy`, `console-draft`, `console-limits`, `console-readiness`, `console-catalogue`.
+`console-agents`, `console-agent`, `console-agent-personal`, `console-agent-shared`, `console-register`, `console-publishers`, `console-publisher`, `console-allowed`, `console-policy`, `console-draft`, `console-limits`, `console-readiness`, `console-catalogue`, `console-operation`.
 
 **Message:** `Do piece 5 from docs/04-build-order.md, then stop and show me the pictures.`
 
@@ -106,10 +96,11 @@ Built as the proof. This piece makes it whole.
 - Agents has a list for each kind, Workforce, Personal and Shared, and one for publishers. Every agent's page says which kind it is and shows that kind's own rules: owner and backup, the ceiling, or the six questions.
 - A Shared agent can't be switched on without an attestation service, a passed independence test and an answer to all six questions. The page names what is missing.
 - Blocking a publisher says first what it stops, and works at once.
-- The four tabs of One agent have their own addresses.
+- The tabs of One agent have their own addresses.
+- One operation shows its whole contract: which values count, who may agree, what it may change, how it is sent once, and what proves the result.
 - A mode is shown beside an action, never beside an agent's name.
-- Limits are worked out from the numbers in the fields. 72 hours can touch four calendar days, so 12 a day gives 48 orders, and 5,000 units each gives 240,000. An empty field gives "No limit", in amber.
-- No screen offers to make an agent GOVERNED by itself, however good its record.
+- What limits add up to is worked out from the numbers in the fields, by the backend, and says how it is known: calculated, tested or assumed. 320 orders of 5,000 units each gives 1.6 million. A missing number says so, and never shows as zero.
+- No screen offers to make an operation Governed by itself, however good its record.
 
 ## Piece 6. Systems, evidence, measures and settings
 
@@ -118,13 +109,13 @@ Built as the proof. This piece makes it whole.
 **Message:** `Do piece 6 from docs/04-build-order.md, then stop and show me the pictures.`
 
 **Done when**
-- People and roles shows the three roles of the contract. A view changes what someone sees first, and never what they can do.
+- People and roles shows six roles, and the powers held by name. Nobody can give themselves more, or approve what they asked for. The contract has three roles today: `09-beside-the-system.md`.
 - "Closed" can't be set by hand anywhere.
-- The four checks on a record, Verify, Recompute, View the history and Check again now, never cause anything.
+- The four checks on a record, Verify, Recompute, History and Read now, never cause anything.
 - "Attack this setup" is refused in production, and "Unobservable" weighs the same as a failure.
 - The scorecard only holds scored runs, and makes no claim beyond them.
 - A receipt whose first check fails doesn't go on to show the others as passed.
-- The masked numbers (•• 2210) are masked in the data too, not only on the screen.
+- The masked numbers (•• 3308) are masked in the data too, not only on the screen.
 
 ## Piece 7. The principal's page
 
@@ -135,7 +126,7 @@ This is for someone who never sees the console. It has its own frame, described 
 **Message:** `Do piece 7 from docs/04-build-order.md. Start with person-confirm and stop after it so I can look, then do the rest.`
 
 **Done when**
-- The valves order matches the console and the receipt, number for number.
+- The shipment release matches the console and the receipt, number for number.
 - When more than one record could be meant, picking and saying yes are one step, nothing is picked beforehand, and "None of these" is always there.
 - Someone acting for another person sees whose record it is before anything else.
 - A request that changed, ran out, was answered or belongs to somebody else shows only its one sentence. No list of details, and no Yes.
@@ -151,6 +142,7 @@ This is for someone who never sees the console. It has its own frame, described 
 - The sandbox is told apart by its address and its name. No badge or label says anything more.
 - An agent of each kind can be tried. Swapping the person halfway through a Shared conversation is refused.
 - "The answer is lost" is a real path: the run ends unknown, then settles on a later read.
+- Each request and reply on the page is the one the contract gives, field for field.
 - The private half of a key is never shown or sent. The page only shows the command that made it.
 
 ## Piece 9. The developer portal
@@ -160,7 +152,7 @@ This is for someone who never sees the console. It has its own frame, described 
 **Message:** `Do piece 9 from docs/04-build-order.md, then stop and show me the pictures.`
 
 **Done when**
-- Code is real text that can be selected and copied. On a phone it slides inside its own box.
+- Code is real text that can be selected and copied. Every sample is checked against `contracts/schemas` in a test, so a changed contract turns it red.
 - The three kinds of test are never added up into one result. A developer's own readiness run says that it is a rehearsal.
 - Declaring what a system can do never changes a rating.
 - MCP stays marked as planned and not tested, with no client named.

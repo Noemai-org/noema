@@ -1,5 +1,6 @@
 {
-"screen": "mail-done",
-"title": "mail-done.message-something-changed",
-"words": "mail-done.halden-group mail-done.theres-news-about-something-you-agreed mail-done.open-your-page-to-see-what mail-done.open-my-page mail-done.we-never-ask-for-a-password mail-done.sent-by-decurrent-this-message-cant"
+ "screen": "mail-done",
+ "title": "mail-done.news-about-something-you-agreed-to",
+ "words": "mail-done.from mail-done.decurrent-for-halden-group mail-done.subject mail-done.news-about-something-you-agreed-to mail-done.theres-news-about-something-you-agreed-to mail-done.open-your-page-to-see-what-happened mail-done.open-my-page mail-done.nobody-asks-for-a-password-or-a mail-done.sent-by-decurrent-this-message-cant-be",
+ "labels": "everywhere.decurrent"
 }

@@ -1,49 +1,30 @@
-import type { Color } from "../styles/tokens";
-import { Text } from "./Text";
+import { classes } from "./Tag";
 
-export type ComparisonColumn = { name: string; under: string };
-export type ComparisonRow = { name: string; cells: { words: string; tone?: Color }[] };
-/** Stands where a column has nothing to show, and says why. Never leave the cells blank instead. */
-export type ComparisonGap = { column: number; tone: "amber" | "red" | "neutral"; title: string; text: string };
+/** good: proven. bad: proven not to have happened. open: not known yet. */
+export type Finding = "good" | "bad" | "open";
+const FINDING: Record<Finding, string> = { good: "ok", bad: "bad", open: "un" };
 
-type Props = { caption: string; columns: ComparisonColumn[]; rows: ComparisonRow[]; gaps?: ComparisonGap[]; /** The share of the width each column gets. */ widths?: number[] };
+export type ComparisonColumn = { name: string; /** Whose words these are, or how they were found. */ under: string };
+export type ComparisonRow = { name: string; cells: readonly { words: string; finding?: Finding }[] };
+type Three<T> = readonly [T, T, T];
+type Props = { columns: Three<ComparisonColumn>; rows: readonly ComparisonRow[]; /** One last line for each column, such as when the grant was spent. */ foot?: Three<string> };
 
-/** What the agent asked for, what was decided, what the system really shows. On a phone each row becomes a card. */
-export function Comparison({ caption, columns, rows, gaps = [], widths = [150, 300, 340, 354] }: Props) {
-  const all = widths.reduce((a, b) => a + b, 0);
-  const gapAt = (column: number) => gaps.find((gap) => gap.column === column);
+/** What the agent asked for, what was decided and sent, what the system really shows. The middle column is Decurrent’s, so it is the black one. On a phone each row is a block of three. */
+export function Comparison({ columns, rows, foot }: Props) {
   return (
-    <div className="tbl-box">
-      <div className="cmp-box">
-        <table className="cmp">
-          <caption className="visually-hidden">{caption}</caption>
-          <colgroup>{widths.map((w, i) => <col key={i} style={{ width: `${((w / all) * 100).toFixed(1)}%` }} />)}</colgroup>
-          <thead>
-            <tr>
-              <th><span className="visually-hidden">What</span></th>
-              {columns.map((column) => <th key={column.name} scope="col"><span className="ui-strong">{column.name}</span><span className="small c-faded">{column.under}</span></th>)}
+    <div className="triw">
+      <table className="tri">
+        <thead><tr><td />{columns.map((column) => <th key={column.name} scope="col"><b>{column.name}</b><i>{column.under}</i></th>)}</tr></thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.name}>
+              <th scope="row">{row.name}</th>
+              {row.cells.map((cell, i) => <td key={i} className={classes(i === 1 && "d", !cell.words && "no")} data-label={columns[i]?.name.split(",")[0]}><span>{cell.finding ? <span className={FINDING[cell.finding]}>{cell.words}</span> : cell.words}</span></td>)}
             </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, r) => (
-              <tr key={row.name}>
-                <th scope="row">{row.name}</th>
-                {columns.map((column, i) => {
-                  const gap = gapAt(i);
-                  if (gap) return r ? null : <td key={column.name} rowSpan={rows.length} className={`gone notice-${gap.tone}`}><strong className="read-strong">{gap.title}</strong><p className="ui">{gap.text}</p></td>;
-                  const cell = row.cells[i];
-                  return <td key={column.name} data-label={column.name}><Text as="span" look={i ? "read-strong" : "read"} tone={cell?.tone}>{cell?.words}</Text></td>;
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {gaps.map((gap) => (
-          <div key={gap.column} className={`gone-narrow notice-${gap.tone}`} data-again>
-            <span className="small c-faded">{columns[gap.column]?.name}</span><strong className="read-strong">{gap.title}</strong><p className="ui">{gap.text}</p>
-          </div>
-        ))}
-      </div>
+          ))}
+          {foot ? <tr className="ft"><th scope="row" />{foot.map((words, i) => <td key={i} className={i === 1 ? "d" : undefined}>{words}</td>)}</tr> : null}
+        </tbody>
+      </table>
     </div>
   );
 }

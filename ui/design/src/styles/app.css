@@ -1,0 +1,5 @@
+/* Everything the built screens and the shared parts need, in order: the values, the ground, then the parts. */
+@import "./tokens.css";
+@import "./fonts.css";
+@import "./base.css";
+@import "./parts.css";

@@ -1,5 +1,6 @@
 {
-"screen": "mail-yes",
-"title": "mail-yes.message-something-needs-you",
-"words": "mail-yes.halden-group mail-yes.something-needs-your-answer mail-yes.an-agent-has-asked-for-a mail-yes.its-also-waiting-in-haldens-own mail-yes.open-my-page mail-yes.this-message-never-says-what-the mail-yes.sent-by-decurrent-this-message-cant"
+ "screen": "mail-yes",
+ "title": "mail-yes.something-needs-your-answer",
+ "words": "mail-yes.from mail-yes.decurrent-for-halden-group mail-yes.subject mail-yes.something-needs-your-answer mail-yes.something-needs-your-answer mail-yes.an-agent-has-asked-for-a-change mail-yes.open-my-page mail-yes.this-message-never-says-what-the-change mail-yes.sent-by-decurrent-this-message-cant-be",
+ "labels": "everywhere.decurrent"
 }

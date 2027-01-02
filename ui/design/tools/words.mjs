@@ -18,7 +18,7 @@ function visibleTexts(html) {
       const field = tag.match(/^<(?:input|textarea)[^>]*?(?:\svalue|\splaceholder)="([^"]+)"/);
       if (field && !hidden.length && !/type="(radio|checkbox|hidden)"/.test(tag)) texts.push(decode(field[1]));
       if (tag.endsWith("/>") || /^<(input|img|br|hr|col|meta|link)\b/.test(tag)) continue;
-      if (/class="[^"]*visually-hidden|\sdata-again\b|\saria-hidden="true"/.test(tag)) hidden.push(depth);
+      if (/class="[^"]*\bvh\b|\sdata-again\b|\saria-hidden="true"/.test(tag)) hidden.push(depth);
       depth += 1;
     } else if (!hidden.length && text.trim()) texts.push(decode(text));
   }

@@ -98,7 +98,7 @@ function look(width) {
   for (let node; (node = walk.nextNode()); ) {
     if (!node.data.trim()) continue;
     const el = node.parentElement;
-    if (!seen(el) || el.closest(".visually-hidden,svg,option")) continue;
+    if (!seen(el) || el.closest(".vh,svg,option")) continue;
     const range = document.createRange(); range.selectNodeContents(node);
     const boxes = [...range.getClientRects()].filter((b) => b.width > 1);
     if (!boxes.length) continue;

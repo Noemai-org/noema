@@ -1,20 +1,9 @@
-export type TagKind = "neutral" | "green" | "amber" | "red" | "outline" | "rust" | "dark";
+/** The colour says how something stands: green is proven or allowed, amber is not known yet, red is refused or didn’t happen, rust waits for a person. Plain is everything else. */
+export type Tone = "plain" | "green" | "amber" | "red" | "rust";
+export const TONE: Record<Tone, string> = { plain: "", green: "g", amber: "a", red: "x", rust: "c" };
+export const classes = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
 
-export function Tag({ children, kind = "neutral", mono }: { children: string; kind?: TagKind; mono?: boolean }) {
-  return <span className={`tag tag-${kind} ${mono ? "mono" : ""}`}>{children}</span>;
-}
-
-/** How far an agent may go. Always in capitals, always one of these five. */
-export type ModeName = "OFF" | "READ" | "SHADOW" | "ASSISTED" | "GOVERNED";
-const MODE_KIND: Record<ModeName, TagKind> = { OFF: "neutral", READ: "neutral", SHADOW: "neutral", ASSISTED: "outline", GOVERNED: "rust" };
-
-export function Mode({ mode }: { mode: ModeName }) {
-  return <Tag kind={MODE_KIND[mode]} mono>{mode}</Tag>;
-}
-
-/** What was decided. Always in capitals, always one of these four, and always from the backend. */
-export type OutcomeName = "EXECUTE" | "REFUSE" | "HOLD" | "HANDOFF";
-
-export function Outcome({ outcome }: { outcome: OutcomeName }) {
-  return <Tag kind="dark" mono>{outcome}</Tag>;
+/** A short label. Its words always say what its colour says. */
+export function Tag({ children, tone = "plain" }: { children: string; tone?: Tone }) {
+  return <span className={classes("tag", TONE[tone])}>{children}</span>;
 }

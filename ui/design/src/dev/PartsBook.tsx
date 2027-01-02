@@ -1,75 +1,60 @@
 import { useState, type ReactNode } from "react";
-import {
-  Actions, Brand, Button, Choice, Columns, Comparison, Details, Dialog, Empty, Field, Icon, Initials, Logo, LogoMark, Mark, Mode, Notice, Reach, Section, Skeleton, State, STATES, Steps, Table, Tabs, Tag, Text, TextLink, Tick, TwoLines,
-  type ActionState, type ButtonKind, type ModeName, type NoticeKind, type TagKind,
-} from "../parts";
+import { Actions, Box, Brand, Button, Checks, Chips, Choice, Comparison, Dialog, Empty, Facts, Field, Figures, Icon, Listing, Logo, LogoMark, Notice, PageHead, PlaceTabs, Section, STEP_NAMES, Steps, Table, Tag, TextLink, Track, WithSide, type Finding, type StepKind, type Tone } from "../parts";
 import { ICON_PATHS, type IconName } from "../parts/icon-paths";
-import { url } from "../routes";
-import { COLORS, LOOKS, color, type Look } from "../styles/tokens";
+import { COLORS, color } from "../styles/tokens";
 
-const STATE_KEYS = Object.keys(STATES) as ActionState[];
-const BUTTONS: ButtonKind[] = ["primary", "secondary", "danger", "danger-line", "quiet", "white", "rust"];
-const TAGS: TagKind[] = ["neutral", "green", "amber", "red", "outline", "rust", "dark"];
-const MODES: ModeName[] = ["OFF", "READ", "SHADOW", "ASSISTED", "GOVERNED"];
-const NOTICES: NoticeKind[] = ["neutral", "amber", "red", "green", "rust"];
-const wrap = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14 } as const;
+const TONES: Tone[] = ["plain", "green", "amber", "red", "rust"];
+const KINDS: StepKind[] = ["done", "done", "done", "stop", "wait", "skip", "open", "proven", "done"];
+const FOUND: { name: string; finding?: Finding }[] = [{ name: "Read back", finding: "good" }, { name: "Not there", finding: "bad" }, { name: "Not known yet", finding: "open" }, { name: "Plain" }];
+const row = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14, marginTop: 16 } as const;
 
 /** Every shared part in every state, on one page at /parts. For the people building, not for the public. */
 export function PartsBook() {
   const [open, setOpen] = useState(false);
   return (
-    <main className="content col" style={{ gap: 44 }}>
-      <Text as="h1" look="display-s">Parts</Text>
-      <Block title="Colours"><div style={wrap}>{COLORS.map((name) => <span key={name} style={{ display: "grid", gap: 5, width: 122 }}><span style={{ height: 44, borderRadius: 4, background: color(name), boxShadow: "inset 0 0 0 1px rgb(0 0 0 / 0.1)" }} /><Text as="span" look="small">{name}</Text></span>)}</div></Block>
-      <Block title="Type styles">{(Object.keys(LOOKS) as Look[]).filter((look) => LOOKS[look].size < 50).map((look) => <div key={look} style={{ display: "flex", alignItems: "baseline", gap: 24 }}><span style={{ width: 150 }}><Text as="span" look="mono-small" tone="stone">{look}</Text></span><Text as="span" look={look}>Raise a purchase order, 13:51:46</Text></div>)}</Block>
-      <Block title="States">
-        <div style={wrap}>{STATE_KEYS.map((s) => <State key={s} state={s} />)}</div>
-        <div style={wrap}>{STATE_KEYS.map((s) => <State key={s} state={s} big />)}</div>
-        <div style={{ ...wrap, gap: 28 }}>{STATE_KEYS.map((s) => <Reach key={s} state={s} />)}</div>
-      </Block>
-      <Block title="Buttons and links">
-        <div style={wrap}>{BUTTONS.map((kind) => <Button key={kind} kind={kind}>{kind}</Button>)}<Button disabled>off</Button><Button icon="search">with an icon</Button></div>
-        <div style={wrap}><Button kind="primary" big>Big, primary</Button><Button big>Big, secondary</Button><Button kind="danger" big>Big, danger</Button><Button big disabled>Big, off</Button></div>
-        <Actions reach><Button big>No</Button><Button big>Yes, order them</Button></Actions>
-        <div style={wrap}><TextLink to={url("console-actions")}>A link</TextLink></div>
-      </Block>
-      <Block title="Labels, modes and tiles">
-        <div style={wrap}>{TAGS.map((kind) => <Tag key={kind} kind={kind}>{kind}</Tag>)}{MODES.map((mode) => <Mode key={mode} mode={mode} />)}</div>
-        <div style={wrap}><Initials name="Amara Oyelaran" /><Initials name="Tomas Lindqvist" size={48} /><Brand surface="Console" to="/" /><Mark icon="agent" /><Mark icon="system-of-record" size={42} /><Logo height={24} /><LogoMark height={30} /></div>
-      </Block>
-      <Block title="Notices">{NOTICES.map((kind) => <Notice key={kind} kind={kind} title={`A ${kind} notice`} text="One sentence that says what it means and what to do." acts={<Button>Open it</Button>} />)}</Block>
-      <Block title="Fields and choices">
-        <Columns room={240}>
-          <Field label="Order number" name="a" value="•• 8842" />
-          <Field label="Why" name="b" placeholder="What you checked" hint="Kept with the record" optional />
-          <Field label="Owner" name="c" value="Kofi Mensah" error="Kofi’s access ends on Friday. Choose someone who’s staying." />
-          <Field label="Publisher" name="d" options={["Tallow Works", "Fenn Labs"]} />
-          <Field label="Its public key" name="e" placeholder="Paste it here" height={92} />
-        </Columns>
-        <Columns room={240}>
-          <Choice title="The order is in the ERP" text="Give its number. We’ll read that order and settle this ourselves." name="f" value="1" checked />
-          <Choice title="I can’t tell" text="It stays open, and we keep reading." name="f" value="2" />
-          <Choice title="Orders" name="g" value="1" type="checkbox" checked />
-          <Tick title="Tell me when it settles" name="h" checked />
-        </Columns>
-      </Block>
-      <Block title="Tabs, table and details">
-        <Tabs label="Agent" on="Overview" items={[{ name: "Overview", to: url("console-agent") }, { name: "What it can really do", to: url("console-agent--power") }]} />
-        <Table caption="Actions" columns={[{ name: "What was asked for", width: 300 }, { name: "How far it got", width: 220 }, { name: "State", width: 260, align: "right" }]} rows={STATE_KEYS.slice(0, 3).map((s) => ({ key: s, to: url("console-action--unknown"), label: "Raise a purchase order", cells: [<TwoLines key="a" top="Raise a purchase order" under="1,200 valves for Plant 2" />, <Reach key="b" state={s} />, <State key="c" state={s} />] }))} />
-        <Details rows={[{ key: "Policy", value: "Plant spares, version 9" }, { key: "Permission", value: "Used once, 13:51:46" }]} />
-        <div aria-busy="true" style={{ display: "grid", gap: 10 }}><Skeleton width={190} /><Skeleton width={120} /></div>
-      </Block>
-      <Block title="Comparison and steps">
-        <Comparison caption="Example" columns={[{ name: "Asked for", under: "The agent’s words. They carry no authority." }, { name: "Decided", under: "Nothing was authorised." }, { name: "Found in the directory", under: "Our own read, on a separate account." }]} rows={["People", "Change", "Source"].map((name) => ({ name, cells: [{ words: "“everyone on the leavers list”" }, { words: "" }, { words: "" }] }))} gaps={[{ column: 1, tone: "red", title: "Over the limit", text: "One person for each request. This asked for 214." }, { column: 2, tone: "neutral", title: "Nothing to read", text: "Nothing was sent, so nothing changed." }]} />
-        <Steps rows={[{ time: "13:47:02", name: "Request", what: "Taken in as data. It grants nothing.", by: "Procurement agent", kind: "checked" }, { time: "13:51:46", name: "Action", what: "Written down first, then sent once. No answer after 30 seconds.", by: "Decurrent", kind: "sent" }]} rest="Proof: written once we know how it ended." />
-      </Block>
-      <Block title="Nothing here"><Empty title="Nothing is left open" text="The last one was a purchase order. It took 10 minutes and two reads, and it had landed." art="how-it-works/07-verify-light.svg" act={<Button to={url("console-action--verified")}>See how it ended</Button>} /></Block>
-      <Block title="Dialog"><div><Button onClick={() => setOpen(true)}>Open one</Button></div>{open ? <Dialog title="Sign in again to do this" onClose={() => setOpen(false)}><Text as="h2" look="heading">Sign in again to do this</Text><Button kind="primary" big onClick={() => setOpen(false)}>Close</Button></Dialog> : null}</Block>
-      <Block title="Icons"><div style={{ ...wrap, gap: 20 }}>{(Object.keys(ICON_PATHS) as IconName[]).map((name) => <span key={name} style={{ display: "grid", justifyItems: "center", gap: 6, width: 100 }}><Icon name={name} size={24} /><Text as="span" look="small" tone="faded" align="center">{name}</Text></span>)}</div></Block>
+    <main>
+      <PageHead title="Parts" text="Every shared part, in every state. Nothing here is copy for a page." back={{ name: "Where it came from", to: "/", reference: "a reference" }} tags={<Tag tone="rust">A label</Tag>} acts={<><Button kind="line">Second</Button><Button>Main</Button></>} />
+      <Section title="Colours"><div style={row}>{COLORS.map((name) => <span key={name} style={{ width: 122 }}><span style={{ display: "block", height: 44, borderRadius: 4, background: color(name), border: `1px solid ${color("line")}` }} /><span className="s">{name}</span></span>)}</div></Section>
+      <Section title="Labels"><div style={row}>{TONES.map((tone) => <Tag key={tone} tone={tone}>{tone}</Tag>)}</div></Section>
+      <Section title="Buttons and links" text="44px high on a phone and a tablet.">
+        <div style={row}><Button>Solid</Button><Button kind="line">Line</Button><Button kind="stop">Stop</Button><Button big>Big</Button><Button big kind="line">Big, line</Button><TextLink to="/">A link</TextLink><TextLink>An action in words</TextLink></div>
+        <div style={row}><Actions reach><Button big kind="line">No</Button><Button big kind="line">Yes</Button></Actions></div>
+      </Section>
+      <Section title="The brand"><div style={row}><Brand surface="Console" to="/" /><Logo width={150} /><LogoMark width={24} /></div></Section>
+      <Section title="Notices">{TONES.map((tone) => <Notice key={tone} tone={tone} title={`A ${tone} notice`} text="One sentence that says what it means and what to do." act={<Button kind="line">Open it</Button>} />)}</Section>
+      <Section title="Tabs and chips">
+        <PlaceTabs label="Actions" on="Held" items={[{ name: "All actions", to: "/" }, { name: "Held", to: "/", count: 13 }]} />
+        <Chips on="All" items={[{ name: "All", to: "/", count: 1284 }, { name: "Refused", to: "/", count: 61 }]} />
+      </Section>
+      <Section title="Figures"><Figures items={[{ name: "Asked for", value: "1,284" }, { name: "Read back", value: "1,083", mark: "green" }, { name: "Not known", value: "3", mark: "amber" }, { name: "Refused", value: "61", mark: "red", under: "Nothing was sent" }]} /></Section>
+      <Section title="A table" text="On a phone, one block for each row.">
+        <Table columns={[{ name: "What", width: 3 }, { name: "How far", width: 2 }, { name: "Number", width: 1, align: "right" }, { name: "", width: 1 }]} foot={<>6 of 8. <TextLink>Show the other 2</TextLink></>}
+          rows={[{ key: "a", hot: true, cells: [{ top: "A strong line", under: "A quiet one under it" }, <Track key="t" stage={5} end="person" />, "1,200", <TextLink key="l">Open</TextLink>] }, { key: "b", cells: ["Plain words", <Track key="t" stage={9} end="happened" />, "", ""] }]} />
+        <div style={row}><Track stage={4} end="stopped" /><Track stage={8} end="open" /><Track stage={4} end="waits" /></div>
+      </Section>
+      <Section title="Asked for, decided, found">
+        <Comparison columns={[{ name: "Asked for", under: "The agent’s words" }, { name: "Decided, and sent once", under: "One grant, for exactly this" }, { name: "Found in the system", under: "Our own read" }]} foot={["A last line", "When the grant was spent", "How it was read"]}
+          rows={FOUND.map((item) => ({ name: item.name, cells: [{ words: "“about this”" }, { words: "Exactly this" }, { words: "This", finding: item.finding }] }))} />
+      </Section>
+      <WithSide side={<><Box title="A quiet box"><Facts rows={[{ name: "Name", value: "Value", under: "A quieter line" }, { name: "Another", value: <TextLink>A link</TextLink> }]} /></Box><Box title="A dark box" dark><p>Only for what Decurrent itself proved or said.</p></Box></>}>
+        <Section title="Nine stages"><Steps rows={STEP_NAMES.map((name, i) => ({ kind: KINDS[i] ?? "done", what: `${name}, as ${KINDS[i]}.`, by: "Who did it", time: "09:41:08" }))} /></Section>
+        <Section title="Checks"><Checks items={[{ mark: "yes", title: "It holds" }, { mark: "no", title: "It doesn’t", text: "Why" }, { mark: "open", title: "It can’t be said yet" }, { mark: "later", title: "Not checked", right: <TextLink>Check it</TextLink> }]} /></Section>
+      </WithSide>
+      <Section title="Fields and choices">
+        <div className="two">
+          <div><Field label="A field" name="a" value="With a value" hint="A hint under it" /><Field label="With an error" name="b" error="What is wrong, and what to do" /><Field label="A reason" name="c" long /></div>
+          <Choice name="d" label="Two answers" chosen="1" options={[{ value: "1", title: "The first", text: "What it does" }, { value: "2", title: "The second", text: "What it does" }]} />
+        </div>
+      </Section>
+      <Section title="A listing"><div style={{ marginTop: 20 }}><Listing title="A request" right="POST">{"{\n  "}<span className="k">"operation"</span>{': "shipment.hold.release"\n}'}</Listing></div></Section>
+      <Section title="Nothing in a list"><Empty title="Nothing here yet" text="What will appear, and what to do." act={<Button kind="line">Do it</Button>} /></Section>
+      <Section title="A panel" right={<Button kind="line" onClick={() => setOpen(true)}>Open it</Button>}><p className="f">It comes over the page from the right, and on a phone from the bottom.</p></Section>
+      {open ? <Dialog title="A panel" text="The keyboard stays inside, and Escape closes it." onClose={() => setOpen(false)} acts={<Button onClick={() => setOpen(false)}>Close</Button>} /> : null}
+      <Group title="Icons">{(Object.keys(ICON_PATHS) as IconName[]).map((name) => <span key={name} style={{ width: 122 }}><Icon name={name} /><span className="s f">{name}</span></span>)}</Group>
     </main>
   );
 }
 
-function Block({ title, children }: { title: string; children: ReactNode }) {
-  return <Section title={title} gap={18}>{children}</Section>;
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return <Section title={title}><div style={row}>{children}</div></Section>;
 }

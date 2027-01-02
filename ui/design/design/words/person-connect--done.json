@@ -1,5 +1,6 @@
 {
-"screen": "person-connect--done",
-"title": "person-connect.connected-connect-an-agent",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist person-connect.pocket-assistant person-connect.made-by-fenn-labs-approved-by person-connect.pocket-assistant-is-connected person-connect.it-can-look-at-your-staff person-connect.see-connected-agents"
+ "screen": "person-connect--done",
+ "title": "person-connect.connected",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-connect.pocket-assistant-is-connected person-connect.it-can-look-at-your-staff-record person-connect.see-connected-agents",
+ "labels": "everywhere.decurrent"
 }

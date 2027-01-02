@@ -1,9 +1,56 @@
-/* The order matters: values, type, the shared parts, distances, then everything about width. */
-@import "./tokens.css";
-@import "./type.css";
-@import "./parts.css";
-@import "./layout.css";
-@import "./fit.css";
+/* The ground every page stands on: text, links, buttons, labels, code and the brand. No colour is written here. They are in tokens.css. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+body { font: 400 14px/20px var(--font-text); color: var(--ink); background: var(--white); -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
+ul, ol { list-style: none; }
+a { color: inherit; text-decoration: none; }
+img, svg { display: block; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+h1, h2, h3 { font-weight: 400; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+.f { color: var(--faded); }
+.s { font-size: 13px; line-height: 18px; }
+.b { font-weight: 500; }
+.m { font: 500 12.5px/18px var(--font-mono); }
+.r { text-align: right; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.btn { display: inline-block; font-weight: 500; padding: 9px 14px; border-radius: 5px; background: var(--ink); color: var(--white); white-space: nowrap; }
+.btn.line { background: var(--white); color: var(--ink); border: 1.25px solid var(--control-line); padding: 8px 13px; }
+.btn.red { background: var(--red); }
+.btn.big { font-size: 17px; padding: 16px 26px; border-radius: 6px; }
+.btn.white { background: var(--white); color: var(--ink); }
+.u { font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.tag { display: inline-block; font-weight: 500; font-size: 13px; line-height: 18px; padding: 3px 8px; border-radius: 4px; background: var(--ink-tint); white-space: nowrap; }
+.tag.g { background: var(--green-tint); color: var(--green); }
+.tag.a { background: var(--amber-tint); color: var(--amber); }
+.tag.x { background: var(--red-tint); color: var(--red); }
+.tag.c { background: var(--rust-tint); color: var(--rust-dark); }
+pre { font: 500 13px/21px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+pre .k { color: var(--clay); }
+pre .v { color: var(--on-dark-strong); }
+pre .p { color: var(--on-dark-quiet); }
+.bl { display: flex; align-items: center; gap: 12px; }
+.bl .sf { font-weight: 500; padding-left: 12px; border-left: 1px solid var(--line); line-height: 20px; }
 
-.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-button { cursor: pointer; }
+@media (max-width:1100px){
+  .btn { padding: 12px 14px; }
+  .btn.line { padding: 11px 13px; }
+  .u { display: inline-block; padding: 2px 0; }
+  p .u, td .u, .foot .u { display: inline; padding: 0; }
+  .choice input { width: 24px; height: 24px; margin-top: 0; }
+}
+
+
+@media (max-width:1100px){
+  .brand { display: block; padding: 3px 0; }
+  summary { padding: 6px; margin: -6px; }
+  .run { padding: 4px 0; }
+}
+
+
+@media (max-width:1100px){
+  .now .what a { display: inline-block; padding: 2px 0; }
+  .checks .u { padding: 3px 0; }
+}
+
+.foot button.u, p button.u { margin: 0 4px; }

@@ -1,32 +1,28 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { Icon } from "./Icon";
-import type { IconName } from "./icon-paths";
-import type { Color } from "../styles/tokens";
+import { classes } from "./Tag";
 
-export type ButtonKind = "primary" | "secondary" | "danger" | "danger-line" | "quiet" | "white" | "dark" | "rust";
+/** solid: the one main action. line: everything else. stop: stopping, and nothing else. */
+export type ButtonKind = "solid" | "line" | "stop";
+const LOOK: Record<ButtonKind, string> = { solid: "btn", line: "btn line", stop: "btn red" };
 
 type Props = {
   children: ReactNode;
   kind?: ButtonKind;
   big?: boolean;
-  /** As wide as the room it has. */
-  full?: boolean;
-  icon?: IconName;
+  /** The button in the top bar that stops everything, or lifts the stop. It is in view at every width. */
+  stop?: boolean;
   /** Goes to another page. Leave it out for something that acts. */
   to?: string;
   onClick?: () => void;
-  disabled?: boolean;
   type?: "button" | "submit";
 };
 
-const ICON_TONE: Record<ButtonKind, Color> = { primary: "white", secondary: "ink", danger: "white", "danger-line": "red", quiet: "ink", white: "ink", dark: "white", rust: "white" };
-
-export function Button({ children, kind = "secondary", big, full, icon, to, onClick, disabled, type = "button" }: Props) {
-  const className = ["btn", `btn-${disabled ? "off" : kind}`, big ? "btn-big" : "", full ? "btn-full" : ""].filter(Boolean).join(" ");
-  const inside = <>{icon ? <Icon name={icon} tone={disabled ? "stone" : ICON_TONE[kind]} /> : null}{children}</>;
-  if (to && !disabled) return <Link className={className} to={to}>{inside}</Link>;
-  return <button className={className} type={type} onClick={onClick} disabled={disabled}>{inside}</button>;
+/** 44px high on a phone and a tablet, by itself. */
+export function Button({ children, kind = "solid", big, stop, to, onClick, type = "button" }: Props) {
+  const look = classes(LOOK[kind], big && "big", stop && "stop");
+  if (to) return <Link className={look} to={to}>{children}</Link>;
+  return <button className={look} type={type} onClick={onClick}>{children}</button>;
 }
 
 /** Buttons beside each other. `reach` keeps them at the bottom of a phone, where a thumb is. Use it for the one decision of a page. */

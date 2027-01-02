@@ -1,5 +1,6 @@
 {
-"screen": "account-pick",
-"title": "account-pick.choose-where-to-go",
-"words": "account-pick.where-to account-pick.your-account-opens-two-workspaces account-pick.halden-group account-pick.operations-last-used-today account-pick.halden-group-sandbox account-pick.a-separate-place-with-its-own account-pick.open-it account-pick.developer-portal account-pick.sign-out everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+ "screen": "account-pick",
+ "title": "account-pick.choose-where-to-go",
+ "words": "everywhere.account account-pick.where-to account-pick.your-account-opens-three-places account-pick.halden-group-production account-pick.the-console-risk-owner-last-used-today account-pick.halden-group-sandbox account-pick.practice-data-with-its-own-record-and account-pick.developer-portal account-pick.contracts-connectors-and-the-five-calls account-pick.sign-out everywhere.need-to-stop-agents-right-now everywhere.emergency-stop",
+ "labels": "everywhere.decurrent"
 }

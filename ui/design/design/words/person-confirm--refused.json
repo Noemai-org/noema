@@ -1,5 +1,6 @@
 {
-"screen": "person-confirm--refused",
-"title": "person-confirm.refused-a-request-for-your-yes",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist person-confirm.procurement-agent person-confirm.made-by-tallow-works-approved-by person-confirm.this-was-refused person-confirm.the-new-contact-number-came-from person-confirm.back-to-your-requests"
+ "screen": "person-confirm--refused",
+ "title": "person-confirm.this-was-refused",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-confirm.this-was-refused person-confirm.the-agent-asked-to-release-sh-2231 person-confirm.back-to-your-requests",
+ "labels": "everywhere.decurrent"
 }

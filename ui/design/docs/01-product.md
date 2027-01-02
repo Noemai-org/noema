@@ -8,46 +8,44 @@ It is neutral across agents, models and systems of record. It isn't an agent, a 
 
 ## The nine stages
 
-Always in this order, always with these names. They are the stages of `console-action-detail.v1`.
+Always in this order, always with these names. They are the stages of `console-action-detail.v1`. Every request shows all nine, also when it ended early: a stage that wasn't reached stays in the list and says why.
 
-| Stage | What happens | Bar |
-| --- | --- | --- |
-| Request | Taken in as data. It grants nothing | grey |
-| Understanding | Which agent, which person it asks for, and the one exact record | grey |
-| Evidence | The facts, read just now | grey |
-| Decision | Fixed rules apply the policy | grey |
-| Approval | A person says yes, if the policy asks for one | grey |
-| Grant | One permission, for exactly this, used once | grey |
-| Action | Written down first, then sent once | black |
-| Outcome | We read the system ourselves, on a separate account | rust |
-| Proof | Signed, and anyone can check it | rust |
+| Stage | What happens |
+| --- | --- |
+| Request | A signed request, taken in as data. It grants nothing |
+| Understanding | Which agent, which person it acts for, and the one exact record and values |
+| Evidence | The facts, read just now from the systems that own them |
+| Decision | Fixed rules apply the policy |
+| Approval | A person says yes, if the policy asks for one |
+| Grant | One grant, for exactly this, used once |
+| Action | Written down first, then sent once |
+| Outcome | We read the system ourselves, through a separate connection |
+| Proof | A receipt, signed by the parts that decided, sent and checked |
 
-A refusal turns its stage's bar red. A result nobody knows turns Outcome amber. A stage that doesn't apply, or wasn't reached, is named in one sentence under the list.
+The square beside a stage is black when it is done, rust where a person is waited for, red where it ended, amber while a sent action isn't known, green when the read-back proved it, and empty when it wasn't reached. In a list, the same nine are nine small bars.
 
 ## How an action can stand
 
 | State | Words on the screen | Colour |
 | --- | --- | --- |
 | `happened` | Verified: happened | green |
-| `did-not-happen` | Verified: did not happen | black outline |
+| `did-not-happen` | Verified: did not happen | red |
 | `unknown` | Sent, result unknown | amber |
 | `refused` | Refused, nothing sent | red |
-| `waiting` | Waiting for a person | outline |
-| `watched` | Watched only, nothing sent | grey |
-| `committed` | Committed, not sent | grey |
-| `held` | Held, nothing sent | amber |
+| `waiting` | Waiting for a person's yes | rust |
 | `in-progress` | In progress | grey |
-| `handed-off` | Handed off, nothing sent | outline |
+| `handed-off` | Handed off, nothing sent | rust |
 | `expired` | Expired, nothing sent | grey |
 | `answered` | Answered, nothing to change | grey |
+| `watched` | Watched only, nothing sent | grey |
 
-Beside the state, One action, a held action and a handoff also show what was decided: EXECUTE, REFUSE, HOLD or HANDOFF.
+Before the state, One action, a held action and a handoff also show what was decided: Execute, Refuse, Hold or Handoff. A list may say both at once, as in "Hold, systems disagree".
 
-The first five are the ones the public pages explain. "Did not happen" is not an error: it's a verified result, so it is never red. Red means refused, or stop.
+"Did not happen" is a proven result, not a failure of Decurrent. It is red because a change somebody counts on isn't there. The words always say which it is, so red alone never has to.
 
 ## How far an agent may go
 
-OFF, READ, SHADOW, ASSISTED, GOVERNED, in that order and in capitals. SHADOW decides and never sends. ASSISTED asks a person about every change. GOVERNED acts alone inside limits people set. A mode belongs to one action in one system, never to an agent.
+Off, Read, Shadow, Assisted, Governed, in that order. Shadow decides and never sends. Assisted asks a person about every change. Governed acts alone inside the policy and the limits people set. A mode belongs to one operation in one system, never to an agent.
 
 ## How the screens speak
 
@@ -59,6 +57,6 @@ OFF, READ, SHADOW, ASSISTED, GOVERNED, in that order and in capitals. SHADOW dec
 
 ## The example that runs through everything
 
-An agent asks for 1,200 valves for Plant 2, for a buyer called Tomas. The ERP goes quiet, so for ten minutes nobody knows. The second read finds the order.
+Shipment SH-2207 is on hold in a warehouse. The fulfilment agent asks to release it to Dock 4, for Ines Duarte. Three systems disagree about it, and Quality is the one that decides on inspections. Ines says yes on Decurrent's own page. The release is sent once, and the answer never comes back. For 30 seconds nobody knows. Then the warehouse itself shows the release.
 
-Follow it: sandbox (Run an action), Tomas's page (A request for your yes), console (One action), then receipt 7F2C 0941. Every number and time is in `VALVES_ORDER` in `src/data/halden.ts`. On the console, now is 14:01 on Tuesday 29 December 2026, in Lagos.
+Follow it: the sandbox (Run an action), Ines's page (A request for your yes), the console (One action), then receipt `rcp_7KwQ2mXc`. Every number and time is in `RELEASE` in `src/data/halden.ts`. On the console, now is 14:02 UTC on Tuesday 12 January 2027. A second example shows a result that is still not known: 1,200 valves, sent once to an ERP that went quiet, at `inv_5Nq8RvHz`.

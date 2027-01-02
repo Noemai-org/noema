@@ -5,10 +5,11 @@ The words, the look and the arrangement will be reworked. Each of them is kept i
 | To change | Change this | Then |
 | --- | --- | --- |
 | **A sentence** | `design/copy/<surface>.json`. Keep the key, change the words | `npm run copy` puts it on every page of the design that uses it. The built screens read the same keys |
-| **A colour, a typeface, a size of type, a corner** | `src/styles/tokens.css` and `type.css` | Nothing. Every page and every part reads them |
-| **How a part looks**, such as a button or a table | Its classes in `src/styles/parts.css` | Nothing. The design pages and the built parts use the same classes |
-| **How things fit a width** | `src/styles/fit.css` | `npm run fit` |
-| **The menu, its order and its names** | `PLACES` in `src/routes.ts`, where there is a console | Nothing. The frame reads it |
+| **A colour or a typeface** | `src/styles/tokens.css` | Nothing. Every page and every part reads them |
+| **How a part looks**, such as a button, a table, a size of type or a corner | Its classes: text, links, buttons and labels in `src/styles/base.css`, every other part in `parts.css`, and the frames in `principal.css`, `developer.css` and `account.css` | `npm run fit`. The design pages and the built parts use the same classes |
+| **How things fit a width** | The `@media` rules beside the part, at 700 and 1,100 px | `npm run fit` |
+| **The menu: its names** | `design/copy/console.json`, like any sentence | `npm run copy` |
+| **The menu: its order** | `PLACES` in `src/routes.ts` for the built screens, and the pages | `npm run fit` |
 | **The logo** | The files in `public/logo` and `public/icons` | Nothing. Nobody draws it anywhere else |
 | **What is on a screen** | Its page in `design/pages`, and its component | `npm run fit`, `npm run words`, `npm run compare` |
 
@@ -16,7 +17,7 @@ The words, the look and the arrangement will be reworked. Each of them is kept i
 
 1. **What a screen does.** Reading data, sending an answer, permissions, the nine stages, the four outcomes, every safety rule. It draws nothing and holds no sentence.
 2. **Parts and arrangement.** A screen is put together from `src/parts` and nothing else. A part gets its data and its words from outside.
-3. **Values.** `tokens.css` and `type.css`. No raw colour, size of type or letter-spacing anywhere else.
+3. **The look.** Colours and typefaces in `tokens.css`, and sizes and spacing in the class of each part. None of them in a screen.
 4. **Words.** One file for each surface. A screen names a key and never holds a sentence. Reasons, states and advice come from the backend, so new words can never change what a refusal means.
 
 ## The list of screens

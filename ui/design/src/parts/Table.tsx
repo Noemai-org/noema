@@ -1,40 +1,30 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
-import { Text } from "./Text";
 
-type Column = { name: string; /** The share of the width it gets. The numbers in one table are only compared with each other. */ width: number; align?: "left" | "right" | "center" };
-type Row = { key: string; cells: ReactNode[]; /** The whole row goes here. The first cell of plain words carries the link. */ to?: string; label?: string; chosen?: boolean };
-type Props = { columns: Column[]; rows: Row[]; pad?: number; caption: string; header?: boolean };
+export type Column = { /** Empty for a column with no name, such as the one with a link. */ name: string; /** Its share of the width. The numbers in one table are only compared with each other. */ width: number; align?: "right" };
+/** A cell: nothing, words, or a strong line with a quieter one under it. */
+export type Cell = ReactNode | { top: string; under?: string };
+type Row = { key: string; cells: Cell[]; /** The row that waits for this person. */ hot?: boolean };
 
-/** A table while there is room for it, and one card for each row when there isn't. Each cell then says which column it came from. */
-export function Table({ columns, rows, pad = 11, caption, header = true }: Props) {
-  const side = (align?: Column["align"]) => (align === "right" ? "ar" : align === "center" ? "ac" : undefined);
-  const all = columns.reduce((sum, c) => sum + c.width, 0);
+const isTwoLines = (cell: Cell): cell is { top: string; under?: string } => typeof cell === "object" && cell !== null && "top" in cell;
+
+/** A table while there is room, and one block for each row on a phone, where each cell says which column it came from. */
+export function Table({ columns, rows, foot }: { columns: Column[]; rows: Row[]; foot?: ReactNode }) {
+  const all = columns.reduce((sum, column) => sum + column.width, 0);
+  const side = (i: number) => (columns[i]?.align === "right" ? "r" : "");
   return (
-    <div className="tbl-box">
-      <table className={`tbl tk${all > 900 ? 760 : all > 560 ? 560 : 420}`} style={{ ["--tp" as string]: `${pad}px` }}>
-        <caption className="visually-hidden">{caption}</caption>
-        <colgroup>{columns.map((c, i) => <col key={i} style={{ width: `${((c.width / all) * 100).toFixed(1)}%` }} />)}</colgroup>
-        <thead className={header ? undefined : "visually-hidden"}>
-          <tr>{columns.map((c, i) => <th key={i} scope="col" className={side(c.align)}>{c.name || <span className="visually-hidden">Open</span>}</th>)}</tr>
-        </thead>
+    <>
+      <table className="t">
+        <colgroup>{columns.map((column, i) => <col key={i} style={{ width: `${((column.width / all) * 100).toFixed(2)}%` }} />)}</colgroup>
+        <thead><tr>{columns.map((column, i) => (column.name ? <th key={i} scope="col" className={side(i)}>{column.name}</th> : <td key={i} />))}</tr></thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.key} className={[row.to ? "open" : "", row.chosen ? "sel" : ""].filter(Boolean).join(" ") || undefined}>
-              {row.cells.map((cell, i) => (
-                <td key={i} className={side(columns[i]?.align)} data-label={i ? columns[i]?.name || undefined : undefined}>
-                  {i === 0 && row.to ? <Link className="cover" to={row.to} aria-label={row.label}>{cell}</Link> : cell}
-                </td>
-              ))}
+            <tr key={row.key} className={row.hot ? "hot" : undefined}>
+              {row.cells.map((cell, i) => <td key={i} className={cell === "" ? `${side(i)} nil`.trim() : side(i)} data-label={columns[i]?.name}><span className="cell">{isTwoLines(cell) ? <><b>{cell.top}</b>{cell.under ? <i>{cell.under}</i> : null}</> : cell}</span></td>)}
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+      {foot ? <p className="foot">{foot}</p> : null}
+    </>
   );
-}
-
-/** A strong line with a small grey one under it: the usual first cell. */
-export function TwoLines({ top, under }: { top: string; under: string }) {
-  return <span className="col g1"><Text as="span" look="ui-strong">{top}</Text><Text as="span" look="small" tone="faded">{under}</Text></span>;
 }

@@ -1,5 +1,6 @@
 {
-"screen": "person-home--down",
-"title": "person-home.unavailable-home",
-"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist person-home.we-cant-show-this-right-now person-home.nothing-was-approved-or-changed-because person-home.try-again"
+ "screen": "person-home--down",
+ "title": "person-home.unavailable",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-home.home person-home.requests person-home.connected-agents person-home.permissions person-home.activity person-home.profile-and-security person-home.this-cant-be-shown-right-now person-home.nothing-was-approved-or-changed-because-of person-home.try-again",
+ "labels": "everywhere.decurrent person-home.your-page"
 }

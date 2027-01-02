@@ -1,5 +1,6 @@
 {
-"screen": "console-policy--empty",
-"title": "console-policy.none-yet-policy",
-"words": "everywhere.console everywhere.halden-group everywhere.home everywhere.actions everywhere.agents everywhere.controls console-policy.policy console-policy.limits console-policy.readiness console-policy.catalogue everywhere.systems everywhere.evidence everywhere.measures everywhere.settings everywhere.documentation everywhere.support everywhere.find-an-action-agent-receipt-or everywhere.ctrl-k everywhere.on everywhere.stop-everything console-policy.policy console-policy.what-each-action-allows-who-has-2 console-policy.no-policy-yet-so-everything-is console-policy.thats-on-purpose-start-from-one console-policy.carry-on-with-setup"
+ "screen": "console-policy--empty",
+ "title": "console-policy.no-policy-yet",
+ "words": "everywhere.console everywhere.halden-group everywhere.home everywhere.actions everywhere.agents everywhere.controls everywhere.systems everywhere.measures everywhere.evidence everywhere.settings everywhere.documentation everywhere.support everywhere.find-an-action-agent-system-or-receipt everywhere.on everywhere.stop-everything everywhere.ao console-policy.operations console-policy.policy console-policy.limits console-policy.readiness console-policy.no-policy-yet-so-everything-is-refused console-policy.thats-on-purpose-start-from-one-operation console-policy.carry-on-with-setup",
+ "labels": "everywhere.decurrent everywhere.places everywhere.your-account everywhere.controls"
 }

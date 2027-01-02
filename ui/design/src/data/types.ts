@@ -1,16 +1,15 @@
 // The shapes the screens read. They describe what a screen shows, not what the backend sends.
 // When the real backend is connected, one adapter turns its contract types into these (docs/07-contracts.md).
 import type { ButtonKind } from "../parts/Button";
-import type { ComparisonColumn, ComparisonGap, ComparisonRow } from "../parts/Comparison";
-import type { ActionState } from "../parts/State";
+import type { ComparisonColumn, ComparisonRow } from "../parts/Comparison";
 import type { StepRow } from "../parts/Steps";
-import type { OutcomeName } from "../parts/Tag";
+import type { Tone } from "../parts/Tag";
 import type { ScreenId } from "../routes";
+import type { ActionState, Mode, OutcomeName } from "./outcomes";
 
 export type ActButton = { label: string; kind: ButtonKind; /** Opens a screen. */ to?: ScreenId; /** What pressing it does. A note for the builder, never shown to a person. */ says?: string };
-export type LinkText = { text: string; to?: ScreenId };
-export type DetailRow = { key: string; text: string; /** A small line under it, as with a person and their job. */ under?: string; strong?: boolean; to?: ScreenId; mono?: boolean };
-export type DetailGroup = { title: string; rows: DetailRow[]; link?: LinkText; note?: string };
+export type FactRow = { name: string; words: string; /** A quieter line under it. */ under?: string; to?: ScreenId; mono?: boolean };
+export type SideBox = { title: string; /** Only for what Decurrent itself proved or told the agent. */ dark?: boolean; facts?: readonly FactRow[]; text?: readonly string[]; link?: { text: string; to: ScreenId } };
 
 /** Everything the One action page shows. */
 export type ActionView = {
@@ -20,14 +19,14 @@ export type ActionView = {
   state: ActionState;
   /** What was decided, from the backend. Left out where the contract gives none: watched, expired, answered. */
   outcome?: OutcomeName;
-  /** The sentence beside the state. */
-  beside: string;
-  buttons: ActButton[];
-  columns: ComparisonColumn[];
-  rows: ComparisonRow[];
-  gaps: ComparisonGap[];
-  steps: StepRow[];
-  /** The stages that were not reached, in one sentence. */
-  rest?: string;
-  groups: DetailGroup[];
+  /** Only when nothing could have been sent, because the operation is in Shadow. */
+  mode?: Extract<Mode, "SHADOW">;
+  notice?: { tone: Tone; title: string; text: string };
+  buttons: readonly ActButton[];
+  columns: readonly [ComparisonColumn, ComparisonColumn, ComparisonColumn];
+  rows: readonly ComparisonRow[];
+  foot?: readonly [string, string, string];
+  /** All nine, in order. */
+  steps: readonly StepRow[];
+  boxes: readonly SideBox[];
 };
