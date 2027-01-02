@@ -136,12 +136,16 @@ func newWorld() *world {
 		ceiling: []string{"work.look.status", "work.change.update", "work.sensitive.details"}, session: &pages.Session{Tenant: "ten_1", Subject: "sub_a", Strong: false}, publisher: "Acme Agents"}
 }
 
-func (w *world) handler(t *testing.T) http.Handler {
-	t.Helper()
-	flow := connect.New(connect.Config{MismatchAlertCount: 3, ConsentFreshness: 15 * time.Minute}, connect.Ports{Records: w, Keys: w, Invites: w, Store: w, Record: w,
+func (w *world) flowFor() *connect.Flow {
+	return connect.New(connect.Config{MismatchAlertCount: 3, ConsentFreshness: 15 * time.Minute}, connect.Ports{Records: w, Keys: w, Invites: w, Store: w, Record: w,
 		Vet:      func(connect.Agent) error { return nil },
 		Ceilings: func(string) connection.Ceiling { return connection.Ceiling{Allowed: w.ceiling} },
 		Device:   func(string) bool { return w.device }})
+}
+
+func (w *world) handler(t *testing.T) http.Handler {
+	t.Helper()
+	flow := w.flowFor()
 	h, err := pages.Handler(pages.Config{Origin: origin}, pages.Ports{Flow: flow, Agents: w, Directory: w, Pending: w, Changes: w, Finish: w.Finish,
 		Session: func(*http.Request) (pages.Session, bool) { s := w.session; return derefOr(s), s != nil },
 		SignIn: func(tenant, back string) string {
