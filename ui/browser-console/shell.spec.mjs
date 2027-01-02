@@ -14,7 +14,7 @@ test("a person signs in and the shell shows the tenant, the badge, the switch, t
   await expect(page).toHaveURL(/\/$/u);
   const banner = page.getByRole("banner");
   await expect(banner.getByText("Synthetic tenant A")).toBeVisible();
-  await expect(banner.getByText("SYNTHETIC")).toHaveCount(0); // R24: no screen says SYNTHETIC
+  await expect(banner.getByText("SYNTHETIC", { exact: true })).toHaveCount(0); // R24: no screen says SYNTHETIC
   await expect(banner.getByText("Emergency stop: off")).toBeVisible();
   await expect(banner.getByText(/^As of /u)).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Screens" });

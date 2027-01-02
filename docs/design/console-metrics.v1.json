@@ -189,7 +189,7 @@
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
       "notes": null,
-      "plain": "Actions sent whose result Noema cannot yet prove: the latest check was inconclusive, or none has been made and the target gave no answer."
+      "plain": "Actions sent whose result Decurrent cannot yet prove: the latest check was inconclusive, or none has been made and the target gave no answer."
     },
     {
       "id": "dash.missed_deadlines",
@@ -312,7 +312,7 @@
     },
     {
       "id": "dash.verified_resolutions",
-      "name": "Verified resolutions",
+      "name": "Verified completions",
       "group": "today_vs_previous",
       "screens": [
         "dashboard",
@@ -1222,7 +1222,7 @@
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
       "notes": null,
-      "plain": "Requests that were answered and ended without Noema acting: no action was granted and no outcome was checked."
+      "plain": "Requests that were answered and ended without Decurrent acting: no action was granted and no outcome was checked."
     },
     {
       "id": "ana.handoff_decisions",
@@ -1737,7 +1737,7 @@
     },
     {
       "id": "ana.why_stopped.handoff",
-      "name": "Why Noema stopped: handoff reasons",
+      "name": "Why Decurrent stopped: handoff reasons",
       "group": "why_stopped",
       "screens": [
         "analytics"
@@ -1782,7 +1782,7 @@
     },
     {
       "id": "ana.why_stopped.refusal",
-      "name": "Why Noema stopped: refusal reasons",
+      "name": "Why Decurrent stopped: refusal reasons",
       "group": "why_stopped",
       "screens": [
         "analytics"
@@ -1826,7 +1826,7 @@
     },
     {
       "id": "ana.why_stopped.clarification",
-      "name": "Why Noema stopped: clarification reasons",
+      "name": "Why Decurrent stopped: clarification reasons",
       "group": "why_stopped",
       "screens": [
         "analytics"
@@ -2201,7 +2201,7 @@
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
       "notes": null,
-      "plain": "Times Noema switched to another AI provider."
+      "plain": "Times Decurrent switched to another AI provider."
     },
     {
       "id": "ana.achieved_then_contradicted",
@@ -2382,12 +2382,12 @@
     },
     {
       "id": "ana.shadow.would_have",
-      "name": "SHADOW: what Noema would have done",
+      "name": "SHADOW: what Decurrent would have done",
       "group": "shadow",
       "screens": [
         "analytics"
       ],
-      "definition": "Decisions Noema recorded in SHADOW, never mixed with real results.",
+      "definition": "Decisions Decurrent recorded in SHADOW, never mixed with real results.",
       "formula": {
         "numerator": "count of decisions with recorded mode SHADOW by outcome",
         "denominator": null
@@ -2408,7 +2408,7 @@
       "display_today": "No source",
       "wave": "A8",
       "notes": null,
-      "plain": "Decisions Noema recorded in SHADOW, never mixed with real results."
+      "plain": "Decisions Decurrent recorded in SHADOW, never mixed with real results."
     },
     {
       "id": "ana.shadow.agreement_with_staff",
@@ -2417,7 +2417,7 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Agreement between what Noema would have done and what staff did, only if the enterprise supplies the real outcomes.",
+      "definition": "Agreement between what Decurrent would have done and what staff did, only if the enterprise supplies the real outcomes.",
       "formula": {
         "numerator": "n/a",
         "denominator": "n/a"
@@ -2438,7 +2438,7 @@
       "display_today": "No comparison source",
       "wave": "A8",
       "notes": null,
-      "plain": "Agreement between what Noema would have done and what staff did, only if the enterprise supplies the real outcomes."
+      "plain": "Agreement between what Decurrent would have done and what staff did, only if the enterprise supplies the real outcomes."
     },
     {
       "id": "ana.version_changes",
