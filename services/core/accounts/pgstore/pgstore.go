@@ -1,4 +1,4 @@
-// Package pgstore implements the accounts service's store ports on PostgreSQL, through the accounts_* SECURITY DEFINER functions of migration 0240 and nothing else
+// Package pgstore implements the accounts service's store ports on PostgreSQL, through the accounts_* SECURITY DEFINER functions of migration 0241 and nothing else
 // (ACC-01 slice 3; REQ-ACC-001, REQ-ACC-002, REQ-SEC-004; OD-P-402). The login it connects as is accounts_rw: it holds no privilege on any table, so a statement that is not one of those
 // functions is refused by the database. One Store value implements every port the service needs.
 package pgstore

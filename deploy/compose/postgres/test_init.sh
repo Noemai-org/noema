@@ -183,7 +183,7 @@ if NOEMA_SECRETS_DIR="$work/secrets_dup" sh "$here/init.sh" 2>&1 | grep -q "evid
 # The result writer's secret must differ from every other login's, the verifier's above all (A2240): init.sh refuses a shared one before it touches the cluster.
 mkdir "$work/secrets_dup2"; cp -r "$work/secrets"/. "$work/secrets_dup2"/; cp "$work/secrets/noema_verify_password" "$work/secrets_dup2/noema_verify_result_password"
 if NOEMA_SECRETS_DIR="$work/secrets_dup2" sh "$here/init.sh" 2>&1 | grep -q "noema_verify_result_password"; then :; else echo "init.sh accepted a result writer secret equal to the verifier's"; exit 1; fi
-# After 0240 (OD-P-402): the accounts login holds no privilege on any table, executes the accounts functions, and is refused everything else; its secret must differ from every other login's.
+# After 0241 (OD-P-402): the accounts login holds no privilege on any table, executes the accounts functions, and is refused everything else; its secret must differ from every other login's.
 as_ac() { PGPASSWORD="synthetic-accounts_rw_password" psql -X -q -tA -U accounts_rw -d noema -c "$1" 2>&1; }
 [ "$(as_ac "select count(*) from accounts_by_email('nobody@example.invalid')")" = "0" ] || { echo "accounts_rw cannot run accounts_by_email"; exit 1; }
 for stmt in "select * from account" "select * from account_session" "select * from decision_record" "select * from record_event" "select * from tenant_login" "select * from tenant" "create temp table t(i int)"; do

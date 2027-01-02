@@ -24,12 +24,12 @@ var ownerRegistry = map[string]string{
 	"tenant_login":        "login to tenant and power; read by the *_login_tenant() definers by session_user",
 	"exposure_envelope":   "per-tenant exposure limit; provisioned by the migration login, read through exposure_read() and exposure_reserve()",
 	"tenant_pack_set":     "packs bound to a tenant; written by bind_tenant_pack(), read through tenant_pack_set_of_login()",
-	"account":             "the enterprise team's accounts (migration 0240, OD-P-402): read and written only by the accounts_* functions, executable by accounts_rw alone",
-	"account_session":     "sessions of those accounts, by the token's hash (migration 0240)",
-	"account_failure":     "failed sign-ins for the lockout window (migration 0240)",
-	"account_proof_spent": "fresh sign-in proofs used once (migration 0240)",
-	"account_reset":       "recovery links by the token's hash; a decoy row has the tenant _decoy (migration 0240)",
-	"account_invite":      "invitations by the link's hash (migration 0240)",
+	"account":             "the enterprise team's accounts (migration 0241, OD-P-402): read and written only by the accounts_* functions, executable by accounts_rw alone",
+	"account_session":     "sessions of those accounts, by the token's hash (migration 0241)",
+	"account_failure":     "failed sign-ins for the lockout window (migration 0241)",
+	"account_proof_spent": "fresh sign-in proofs used once (migration 0241)",
+	"account_reset":       "recovery links by the token's hash; a decoy row has the tenant _decoy (migration 0241)",
+	"account_invite":      "invitations by the link's hash (migration 0241)",
 }
 
 // reviewedGrants: every tenant table, and for each role the privileges it holds (S select, I insert, U update, D delete, T truncate, R references, G trigger). The owner roles

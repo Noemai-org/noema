@@ -123,7 +123,7 @@ CREATE ROLE noema_verify LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
 -- The verification result is written by a login of its own (REC-07, A2240): migration 0228 grants record_verify_result INSERT on record_verification_result and nothing else. noema_verify READS and is
 -- never a member of this role, nor this login of record_verify.
 CREATE ROLE record_verify_result NOLOGIN;
--- The accounts service's login (OD-P-402, migration 0240): it holds no privilege on any table and may execute the accounts_* SECURITY DEFINER functions only. It is a member of no role.
+-- The accounts service's login (OD-P-402, migration 0241): it holds no privilege on any table and may execute the accounts_* SECURITY DEFINER functions only. It is a member of no role.
 CREATE ROLE accounts_rw LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'accounts_pw';
 CREATE ROLE noema_verify_result LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'verify_result_pw' IN ROLE record_verify_result;
 -- The nightly evidence recompute's login (EVD-03, D9): a member of no role, so it holds only what migration 0020 grants it directly (SELECT on

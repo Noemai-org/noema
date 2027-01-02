@@ -1,8 +1,8 @@
 # services/core/accounts/pgstore
 
-Date: 2027-01-01 · Status: built, draft; migration 0240 is a placeholder number (the pull request to merge renumbers it, A34)
+Date: 2027-01-01 · Status: built, draft; migration 0241 is a placeholder number (the pull request to merge renumbers it, A34)
 
-What it does: implements the accounts service's store ports (`AccountStore`, `FailureStore`, `SessionStore`, `SpentStore`, `ResetStore`) on PostgreSQL through the `accounts_*` SECURITY DEFINER functions of migration 0240 and nothing else. The login is `accounts_rw` (created in `deploy/compose/postgres/init.sh`); it holds no privilege on any table.
+What it does: implements the accounts service's store ports (`AccountStore`, `FailureStore`, `SessionStore`, `SpentStore`, `ResetStore`) on PostgreSQL through the `accounts_*` SECURITY DEFINER functions of migration 0241 and nothing else. The login is `accounts_rw` (created in `deploy/compose/postgres/init.sh`); it holds no privilege on any table.
 
 REQs: REQ-ACC-001, REQ-ACC-002, REQ-SEC-004. Decision: OD-P-402 (approved for a draft build, 1 Jan 2027).
 

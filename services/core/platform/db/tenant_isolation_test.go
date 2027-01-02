@@ -17,7 +17,7 @@ var registryTables = map[string]string{
 	"tenant_login":        "the map from a login to its tenant and power; read only by the SECURITY DEFINER *_login_tenant functions",
 	"exposure_envelope":   "the per-tenant, per-unit limit of the exposure meter (A920): written by provision_exposure_envelope(), read through exposure_read() and exposure_reserve(), all SECURITY DEFINER; no power role holds a privilege on it",
 	"tenant_pack_set":     "the packs a tenant is bound to (A920): written by bind_tenant_pack() and read by tenant_pack_set_of_login(), both SECURITY DEFINER; no power role holds a privilege on it",
-	"account":             "the accounts service's tables (migration 0240, OD-P-402): no role holds a privilege on them; the accounts_* SECURITY DEFINER functions alone read and write them, and accounts_rw alone executes those",
+	"account":             "the accounts service's tables (migration 0241, OD-P-402): no role holds a privilege on them; the accounts_* SECURITY DEFINER functions alone read and write them, and accounts_rw alone executes those",
 	"account_session":     "see account",
 	"account_failure":     "see account",
 	"account_proof_spent": "see account",

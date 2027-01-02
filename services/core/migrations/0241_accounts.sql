@@ -1,4 +1,4 @@
--- 0240: the accounts service's tables and the only functions that touch them (ACC-01 slice 3; REQ-ACC-001, REQ-ACC-002, REQ-SEC-004; INV-12; design v3.2 sections 6, 12B and 13;
+-- 0241: the accounts service's tables and the only functions that touch them (ACC-01 slice 3; REQ-ACC-001, REQ-ACC-002, REQ-SEC-004; INV-12; design v3.2 sections 6, 12B and 13;
 -- OD-P-402, approved for a draft build by the Architect on 1 Jan 2027). PLACEHOLDER NUMBER: above main's highest at the time of writing (0239); the pull request to merge renumbers (A34, A2008).
 -- Forward-only. No CREATE ROLE here: the login accounts_rw is created in deploy/compose/postgres/init.sh (TestNoMigrationAfter0001CreatesARole).
 --
