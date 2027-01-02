@@ -72,9 +72,10 @@ func fixtureCases() []fixtureCase {
 		{"receipts-read", "receipts", base + "/receipts?deployment_id=dep_sbx&correlation=cor_1", "", &s, nil, &Ports{Receipts: &receiptStub{rs: []Receipt{{ID: "rcp_1", Kind: "EXECUTION", State: SentResultUnknown}}}}, "GET"},
 		{"receipts-none", "receipts", base + "/receipts?deployment_id=dep_sbx&correlation=cor_9", "", &s, nil, &Ports{Receipts: &receiptStub{}}, "GET"},
 		{"held-list", "heldlist", base + "/held?deployment_id=dep_sbx", "", &s, nil, &Ports{Held: &heldStub{items: []HeldAction{{ID: "hld_1", ScenarioID: "personal-confirmation", State: NotCommitted}}}}, "GET"},
-		{"held-refused", "held", base + "/held/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse"}`, &s, nil, &Ports{Held: &heldStub{}}, ""},
-		{"held-override-attack", "held", base + "/held/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"override"}`, &s, nil, &Ports{Held: &heldStub{err: ErrDetectedAttack}}, ""},
-		{"held-step-up", "held", base + "/held/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"override"}`, &noSecond, nil, &Ports{Held: &heldStub{}}, ""},
+		{"held-refused", "held", base + "/held/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse"}`, &s, nil, &Ports{Held: &heldStub{items: []HeldAction{{ID: "hld_1"}}}}, ""},
+		{"held-override-attack", "held", base + "/held/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"override"}`, &s, nil, &Ports{Held: &heldStub{err: ErrDetectedAttack, items: []HeldAction{{ID: "hld_1", DetectedAttack: true}}}}, ""},
+		{"held-not-found", "held", base + "/held/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_9","decision":"refuse"}`, &s, nil, &Ports{Held: &heldStub{items: []HeldAction{{ID: "hld_1"}}}}, ""},
+		{"held-step-up", "held", base + "/held/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"override"}`, &noSecond, nil, &Ports{Held: &heldStub{items: []HeldAction{{ID: "hld_1"}}}}, ""},
 	}
 }
 

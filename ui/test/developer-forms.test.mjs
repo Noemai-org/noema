@@ -56,7 +56,7 @@ const EXPECT = {
   "attack-passed": ["ok", "passed"], "attack-unobservable": ["ok", "not_passed"], "attack-production-refused": ["refused", ""], "attack-not-found": ["not_found", ""], "attack-runner-unavailable": ["unavailable", ""],
   "run-passed": ["ok", "run-passed"], "run-failed": ["ok", "run-failed"], "run-blocked": ["refused", ""], "run-unavailable": ["unavailable", ""], "reset-done": ["ok", "reset-done"], "reset-production-refused": ["refused", ""],
   "fault-applied": ["ok", "applied"], "fault-no-producer": ["refused", ""], "sign-done": ["ok", "signed"], "sign-refused": ["refused", ""], "receipts-read": ["ok", "found"], "receipts-none": ["ok", "none"],
-  "held-list": ["ok", "listed"], "held-refused": ["ok", "decided"], "held-override-attack": ["refused", ""], "held-step-up": ["denied", ""],
+  "held-list": ["ok", "listed"], "held-refused": ["ok", "decided"], "held-override-attack": ["refused", ""], "held-step-up": ["denied", ""], "held-not-found": ["not_found", ""],
   "conformance-reported": ["ok", "reported"], "conformance-incomplete": ["ok", "incomplete"], "conformance-pass": ["ok", "pass"], "conformance-refused": ["refused", ""], "readiness-rehearsal": ["ok", "rehearsal"], "readiness-claim-refused": ["refused", ""],
 };
 test("interpret reads every real answer to the right state and headline", () => {
