@@ -1,4 +1,4 @@
-"""BEN-39 P11 (ruling A1681; REQ-AUD-003, REQ-AUD-001; AGENT-13): the golden bodies the Go view writes (services/core/record/reconstruct/testdata) validate against reconstruction.v5.
+"""BEN-39 P11 (ruling A1681; REQ-AUD-003, REQ-AUD-001; AGENT-13): the golden bodies the Go view writes (services/core/record/reconstruct/testdata) validate against reconstruction.v7 (R36 of 2 Jan 2027: the view writes the major that carries all its events; it was v5).
 They ship with the view (noema#1594); the schema and its own tests ship in the contracts change. SYNTHETIC values only (AGENT-25)."""
 import copy
 import hashlib
@@ -27,14 +27,14 @@ def schemas():
 
 def errors(body):
     s, reg = schemas()
-    return [e.message for e in StrictValidator(s["reconstruction.v5.json"], registry=reg).iter_errors(body)]
+    return [e.message for e in StrictValidator(s["reconstruction.v7.json"], registry=reg).iter_errors(body)]
 
 class Ben39P11Goldens(unittest.TestCase):
     def setUp(self):
         self.assertTrue(V5.exists(), "contracts/schemas/reconstruction.v5.json does not exist")
 
     def test_the_mode2_body_of_the_view_validates(self):
-        """REQ-AUD-003: the body the Go view serves for a Mode 2 span (record-event.v3 and v6 events) is a reconstruction.v5 body."""
+        """REQ-AUD-003: the body the Go view serves for a Mode 2 span (record-event.v3 and v6 events) is a reconstruction.v7 body."""
         body = json.loads(MODE2_GOLDEN.read_text())
         self.assertEqual(errors(body), [])
         self.assertEqual({e["schema_version"][0] for e in body["events"]}, {"3", "6"})
@@ -48,7 +48,7 @@ class Ben39P11Goldens(unittest.TestCase):
         self.assertEqual(request[0]["basis"], "PRINCIPAL_ACTION")
 
     def test_the_governed_body_of_the_view_validates(self):
-        """A1681: the body of a Mode 1 governed run, with its payloads, is a reconstruction.v5 body too."""
+        """A1681: the body of a Mode 1 governed run, with its payloads, is a reconstruction.v7 body too."""
         self.assertEqual(errors(json.loads(GOVERNED_GOLDEN.read_text())), [])
 
     def test_the_timeline_names_record_event_v6_types_only(self):
