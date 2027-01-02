@@ -51,3 +51,18 @@ test("the counts of an incomplete run are bucketed too: no run of five digits is
   assert.doesNotMatch(text(html), RUN);
   assert.doesNotMatch(text(html), /12345|23456|34567|45678|56789|67890/u);
 });
+
+// R27-era review (SR on noema#680, scorecard-inspector.ts:28): the six labels of an incomplete run are words of the copy file, not literals of the screen. The inspector prints each from SCORECARD_WORDS.
+test("the six labels of an incomplete run come from the copy file", async () => {
+  const { SCORECARD_WORDS } = await import("../build/js/scorecard-words.js");
+  const keys = ["MISSING", "ERRORED", "STALE_VERSION", "DUPLICATE", "UNKNOWN_COUNT", "INVALID_CASE"];
+  for (const k of keys) assert.ok(typeof SCORECARD_WORDS[k] === "string" && SCORECARD_WORDS[k].length > 0, `SCORECARD_WORDS.${k} is not a word`);
+  const big = structuredClone(fixture);
+  big.complete = false;
+  big.release_result = false;
+  big.incomplete_counts = { missing: 1, errored: 2, stale_version: 3, duplicate: 4, unknown: 5, invalid_case: 6 };
+  const shown = text(inspector(big));
+  for (const k of keys) assert.ok(shown.includes(SCORECARD_WORDS[k]), `${k} is not printed from the copy file`);
+  const src = (await import("node:fs")).readFileSync(new URL("../src/scorecard-inspector.ts", import.meta.url), "utf8");
+  for (const literal of ["missing: ", "errored: ", "stale version: ", "duplicate: ", "unknown: ", "invalid: "]) assert.ok(!src.includes(literal), `the screen holds the literal ${JSON.stringify(literal)}`);
+});
