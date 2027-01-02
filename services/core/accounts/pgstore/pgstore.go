@@ -269,3 +269,41 @@ func (s *Store) Live(ctx context.Context, accountID string, now time.Time) ([]ac
 	}
 	return out, nil
 }
+
+// PutSealed stores a staged second-factor secret (already sealed by the accounts service). It is false when the account already has one in force.
+func (s *Store) PutSealed(ctx context.Context, accountID, sealed, keyID string, at time.Time) (bool, error) {
+	var ok bool
+	if err := s.db.QueryRow(ctx, `SELECT accounts_totp_stage($1, $2, $3, $4)`, accountID, sealed, keyID, at).Scan(&ok); err != nil {
+		return false, fmt.Errorf("pgstore: totp stage: %w", err)
+	}
+	return ok, nil
+}
+
+// GetSealed reads the sealed secret of an account and whether it is in force.
+func (s *Store) GetSealed(ctx context.Context, accountID string) (sealed string, confirmed, found bool, err error) {
+	err = s.db.QueryRow(ctx, `SELECT sealed_secret, confirmed FROM accounts_totp_get($1)`, accountID).Scan(&sealed, &confirmed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, false, nil
+	}
+	if err != nil {
+		return "", false, false, fmt.Errorf("pgstore: totp get: %w", err)
+	}
+	return sealed, confirmed, true, nil
+}
+
+// ConfirmSealed puts the staged secret in force and marks the account enrolled, in one transaction (the function is one).
+func (s *Store) ConfirmSealed(ctx context.Context, accountID string) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_totp_confirm($1)`, accountID); err != nil {
+		return fmt.Errorf("pgstore: totp confirm: %w", err)
+	}
+	return nil
+}
+
+// SpendCounter is true only for the first use of an account's counter: the primary key is the rule.
+func (s *Store) SpendCounter(ctx context.Context, accountID string, counter uint64) (bool, error) {
+	var first bool
+	if err := s.db.QueryRow(ctx, `SELECT accounts_totp_spend($1, $2)`, accountID, int64(counter)).Scan(&first); err != nil {
+		return false, fmt.Errorf("pgstore: totp spend: %w", err)
+	}
+	return first, nil
+}

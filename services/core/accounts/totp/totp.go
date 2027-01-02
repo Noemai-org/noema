@@ -51,6 +51,22 @@ func New(cfg Config, g Generator, s Secrets, u Used) (*Checker, error) {
 	return &Checker{cfg: cfg, gen: g, sec: s, used: u}, nil
 }
 
+// match finds the counter, inside the skew, whose code for the secret is the one given. It does not spend it.
+func (c *Checker) match(secret, code string, at time.Time) (uint64, bool, error) {
+	now := uint64(at.Unix() / int64(c.cfg.Period/time.Second))
+	for d := -*c.cfg.Skew; d <= *c.cfg.Skew; d++ {
+		counter := now + uint64(int64(d))
+		want, err := c.gen.Code(secret, counter)
+		if err != nil {
+			return 0, false, fmt.Errorf("totp: code: %w", err)
+		}
+		if subtle.ConstantTimeCompare([]byte(want), []byte(code)) == 1 {
+			return counter, true, nil
+		}
+	}
+	return 0, false, nil
+}
+
 // Verify is true for a code of a step inside the skew that has not been used. An account with no secret gets false, the same as a wrong code.
 func (c *Checker) Verify(ctx context.Context, accountID, code string, at time.Time) (bool, error) {
 	secret, enrolled, err := c.sec.Secret(ctx, accountID)
@@ -60,20 +76,13 @@ func (c *Checker) Verify(ctx context.Context, accountID, code string, at time.Ti
 	if !enrolled {
 		return false, nil
 	}
-	now := uint64(at.Unix() / int64(c.cfg.Period/time.Second))
-	for d := -*c.cfg.Skew; d <= *c.cfg.Skew; d++ {
-		counter := now + uint64(int64(d))
-		want, err := c.gen.Code(secret, counter)
-		if err != nil {
-			return false, fmt.Errorf("totp: code: %w", err)
-		}
-		if subtle.ConstantTimeCompare([]byte(want), []byte(code)) == 1 {
-			first, err := c.used.Spend(ctx, accountID, counter)
-			if err != nil {
-				return false, fmt.Errorf("totp: spend: %w", err)
-			}
-			return first, nil
-		}
+	counter, ok, err := c.match(secret, code, at)
+	if err != nil || !ok {
+		return false, err
 	}
-	return false, nil
+	first, err := c.used.Spend(ctx, accountID, counter)
+	if err != nil {
+		return false, fmt.Errorf("totp: spend: %w", err)
+	}
+	return first, nil
 }

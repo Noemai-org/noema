@@ -53,6 +53,25 @@ CREATE TABLE account_failure (
 );
 CREATE INDEX account_failure_account_source_at_idx ON account_failure (account_id, source_hash, at);
 
+-- The second factor's secret, sealed by the accounts service (AES-256-GCM, R55) before it is written: the database never holds the secret. A row is staged until its first code is
+-- confirmed; `confirmed` puts it in force. One row for each account.
+CREATE TABLE account_totp (
+  account_id    text PRIMARY KEY REFERENCES account (account_id),
+  tenant_id     text NOT NULL REFERENCES tenant (tenant_id),
+  sealed_secret text NOT NULL CHECK (sealed_secret <> ''),
+  key_id        text NOT NULL CHECK (key_id <> ''),
+  confirmed     boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL
+);
+
+-- A code is single use: the primary key is the rule, so two uses at once cannot both win.
+CREATE TABLE account_totp_used (
+  account_id text NOT NULL REFERENCES account (account_id),
+  tenant_id  text NOT NULL REFERENCES tenant (tenant_id),
+  counter    bigint NOT NULL,
+  PRIMARY KEY (account_id, counter)
+);
+
 CREATE TABLE account_proof_spent (
   proof_id     text PRIMARY KEY CHECK (proof_id <> ''),
   spent_at     timestamptz NOT NULL,
@@ -76,7 +95,7 @@ CREATE TABLE account_invite (
 );
 CREATE INDEX account_invite_tenant_idx ON account_invite (tenant_id);
 
-REVOKE ALL ON account, account_session, account_failure, account_proof_spent, account_reset, account_invite FROM PUBLIC;
+REVOKE ALL ON account, account_totp, account_totp_used, account_session, account_failure, account_proof_spent, account_reset, account_invite FROM PUBLIC;
 REVOKE ALL ON SEQUENCE account_failure_failure_id_seq FROM PUBLIC;
 
 -- Functions. Each is SECURITY DEFINER, owned by the migrating role that owns the tables, pins search_path and is executable by accounts_rw alone.
@@ -166,6 +185,41 @@ RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
   UPDATE public.account SET password_hash = p_to WHERE account_id = p_account_id AND password_hash = p_from
 $$;
 
+CREATE FUNCTION accounts_totp_stage(p_account_id text, p_sealed text, p_key_id text, p_at timestamptz)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE n integer;
+BEGIN
+  INSERT INTO public.account_totp (account_id, tenant_id, sealed_secret, key_id, confirmed, created_at)
+    SELECT account_id, tenant_id, p_sealed, p_key_id, false, p_at FROM public.account WHERE account_id = p_account_id
+  ON CONFLICT (account_id) DO UPDATE SET sealed_secret = EXCLUDED.sealed_secret, key_id = EXCLUDED.key_id, created_at = EXCLUDED.created_at WHERE NOT public.account_totp.confirmed;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n = 1;
+END $$;
+
+CREATE FUNCTION accounts_totp_get(p_account_id text)
+RETURNS TABLE (sealed_secret text, confirmed boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT t.sealed_secret, t.confirmed FROM public.account_totp t WHERE t.account_id = p_account_id
+$$;
+
+-- Puts the staged secret in force and marks the account as enrolled, in one transaction.
+CREATE FUNCTION accounts_totp_confirm(p_account_id text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  UPDATE public.account_totp SET confirmed = true WHERE account_id = p_account_id AND NOT confirmed;
+  IF NOT FOUND THEN RAISE EXCEPTION 'accounts: nothing staged' USING ERRCODE = 'no_data_found'; END IF;
+  UPDATE public.account SET second_factor_enrolled = true WHERE account_id = p_account_id;
+END $$;
+
+CREATE FUNCTION accounts_totp_spend(p_account_id text, p_counter bigint)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE n integer;
+BEGIN
+  INSERT INTO public.account_totp_used (account_id, tenant_id, counter) SELECT account_id, tenant_id, p_counter FROM public.account WHERE account_id = p_account_id ON CONFLICT (account_id, counter) DO NOTHING;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n = 1;
+END $$;
+
 CREATE FUNCTION accounts_session_revoke_all(p_account_id text)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   UPDATE public.account_session SET revoked = true WHERE account_id = p_account_id
@@ -214,6 +268,7 @@ $$;
 
 REVOKE ALL ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_create(text, text, text, text, text[], boolean), accounts_replace_password(text, text),
   accounts_failure_record(text, text, timestamptz), accounts_failure_count_since(text, text, timestamptz), accounts_failure_clear(text, text),
+  accounts_totp_stage(text, text, text, timestamptz), accounts_totp_get(text), accounts_totp_confirm(text), accounts_totp_spend(text, bigint),
   accounts_session_touch(text, timestamptz), accounts_session_live(text, timestamptz), accounts_upgrade_hash(text, text, text),
   accounts_session_put(text, text, text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
   accounts_invite_put(text, text, text, text[], timestamptz), accounts_invite_take(text),
@@ -222,6 +277,7 @@ REVOKE ALL ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_c
 GRANT USAGE ON SCHEMA public TO accounts_rw;
 GRANT EXECUTE ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_create(text, text, text, text, text[], boolean), accounts_replace_password(text, text),
   accounts_failure_record(text, text, timestamptz), accounts_failure_count_since(text, text, timestamptz), accounts_failure_clear(text, text),
+  accounts_totp_stage(text, text, text, timestamptz), accounts_totp_get(text), accounts_totp_confirm(text), accounts_totp_spend(text, bigint),
   accounts_session_touch(text, timestamptz), accounts_session_live(text, timestamptz), accounts_upgrade_hash(text, text, text),
   accounts_session_put(text, text, text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
   accounts_invite_put(text, text, text, text[], timestamptz), accounts_invite_take(text),

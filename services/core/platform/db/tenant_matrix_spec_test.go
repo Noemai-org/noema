@@ -30,6 +30,8 @@ var ownerRegistry = map[string]string{
 	"account_proof_spent": "fresh sign-in proofs used once (migration 0241)",
 	"account_reset":       "recovery links by the token's hash; a decoy row has the tenant _decoy (migration 0241)",
 	"account_invite":      "invitations by the link's hash (migration 0241)",
+	"account_totp":        "the sealed second-factor secret of an account (R55) (migration 0241)",
+	"account_totp_used":   "second-factor codes used once (migration 0241)",
 }
 
 // reviewedGrants: every tenant table, and for each role the privileges it holds (S select, I insert, U update, D delete, T truncate, R references, G trigger). The owner roles
@@ -94,6 +96,8 @@ var reviewedGrants = map[string]map[string]string{
 	"account_proof_spent":        {},
 	"account_reset":              {},
 	"account_invite":             {},
+	"account_totp":               {},
+	"account_totp_used":          {},
 	"tenant_login":               {"record_append": "SIUDTRG"},
 	"tenant_pack_set":            {"record_append": "S"}, // the console's dashboard reads which packs a tenant runs (UI-08 CONSOLE-5, migration 0235)
 	"wait_time":                  {"orchestrator_rw": "SI"},

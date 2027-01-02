@@ -365,3 +365,55 @@ func TestUpgradeHashIsConditionalAndEndsNoSession(t *testing.T) {
 		t.Fatal("the upgrade ended a session")
 	}
 }
+
+// R55: the database holds the sealed value the service gave it; a staged secret is replaced until confirmed, confirming marks the account enrolled, an enrolled account cannot be staged
+// again, and a code's counter is spent once even under concurrency.
+func TestTOTPRowsStageConfirmAndSpend(t *testing.T) {
+	s, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := s.Create(ctx, account("acc_aa1", "ten_aa", "ada@example.invalid")); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.PutSealed(ctx, "acc_aa1", "k1.nonce.ct1", "k1", at); !ok || err != nil {
+		t.Fatalf("stage: %v %v", ok, err)
+	}
+	if ok, _ := s.PutSealed(ctx, "acc_aa1", "k1.nonce.ct2", "k1", at); !ok {
+		t.Fatal("a staged secret was not replaced")
+	}
+	if got, confirmed, found, _ := s.GetSealed(ctx, "acc_aa1"); got != "k1.nonce.ct2" || confirmed || !found {
+		t.Fatalf("get: %q %v %v", got, confirmed, found)
+	}
+	if a, _, _ := s.ByID(ctx, "acc_aa1"); a.SecondFactorEnrolled {
+		t.Fatal("staging enrolled the account")
+	}
+	if err := s.ConfirmSealed(ctx, "acc_aa1"); err != nil {
+		t.Fatal(err)
+	}
+	if a, _, _ := s.ByID(ctx, "acc_aa1"); !a.SecondFactorEnrolled {
+		t.Fatal("confirming did not enrol the account")
+	}
+	if ok, _ := s.PutSealed(ctx, "acc_aa1", "k1.nonce.ct3", "k1", at); ok {
+		t.Fatal("an enrolled account was staged again")
+	}
+	if err := s.ConfirmSealed(ctx, "acc_aa1"); err == nil {
+		t.Fatal("confirming with nothing staged succeeded")
+	}
+	var wins int32
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if ok, err := s.SpendCounter(ctx, "acc_aa1", 57000000); err == nil && ok {
+				atomic.AddInt32(&wins, 1)
+			}
+		}()
+	}
+	wg.Wait()
+	if wins != 1 {
+		t.Fatalf("%d winners for one counter", wins)
+	}
+	if _, _, found, _ := s.GetSealed(ctx, "acc_bb9"); found {
+		t.Fatal("an unknown account has a secret")
+	}
+}
