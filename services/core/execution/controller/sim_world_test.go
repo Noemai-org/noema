@@ -112,6 +112,8 @@ type World struct {
 	QualErr   error
 	QualReads []QualRead
 	MinTier   string
+	// PlanTweak, when set, edits the stored plan step before it is read (TST-03: the registered, prohibited and adapter facts of INV-17).
+	PlanTweak func(*controller.PlanStep)
 
 	// Ledger state.
 	spentGrants map[string]bool
@@ -188,6 +190,9 @@ func (w *World) PlanFor() controller.PlanStep {
 		ConnectorRef: "sim-conn", ConnectorCommand: "sim.cmd.create_case", MinConnectorTier: tierOrA(w.MinTier),
 		KeyFields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
 	step.RevalidationReads = w.PlanReads
+	if w.PlanTweak != nil {
+		w.PlanTweak(&step)
+	}
 	return step
 }
 
@@ -563,7 +568,7 @@ func (w *World) Dispatch(_ context.Context, req controller.DispatchRequest) cont
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	grantID := ""
-	if rec := w.idem[req.IdempotencyKey]; rec != nil && int(req.Attempt) <= len(rec.Attempts) {
+	if rec := w.idem[req.IdempotencyKey]; rec != nil && req.Attempt >= 1 && int(req.Attempt) <= len(rec.Attempts) { // an attempt below 1 names no grant: a dispatch without a spend is for the test to count, not for the double to crash on
 		grantID = rec.Attempts[req.Attempt-1].GrantID
 	}
 	recorded := false
