@@ -5,21 +5,35 @@ package read_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Noemai-org/noema/services/core/console/read"
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/trust/held"
+	"github.com/Noemai-org/noema/services/core/trust/held/heldstore"
 )
+
+// openHolds makes one Trust login of the tenant and opens a hold for each reference, a minute apart (holdOf makes a login for each call, which a tenant can have once).
+func (w *world) openHolds(tenant string, refs ...string) {
+	w.t.Helper()
+	p := testpg.TenantLogin(w.t, w.admin, w.dsn, "trust_rw", tenant)
+	for _, ref := range refs {
+		h := held.Hold{Ref: "hld_" + ref, InvestigationID: "inv_" + ref, CorrelationID: "corr_held01", DecisionID: "dec_" + ref, IntentHash: "sha256:" + strings.Repeat("ab", 32), RequestedBy: "usr_requester", State: held.NotSent,
+			ReasonCode: "identity_unreachable", Reason: "The identity source could not be reached.", ReleaseCondition: "The identity source answers again.", ActionText: "Change the delivery address",
+			TargetMasked: "Account ending ****", Evidence: []held.Fact{{Label: "Source", Value: "identity"}}, PolicyVersion: "synth_policy@1.0", CreatedAt: w.clk.Now(), NotAfter: w.clk.Now().Add(24 * time.Hour)}
+		w.tx(p, func(tx pgx.Tx) error { _, err := (&heldstore.Store{}).Open(ctx(w.t), tx, tenant, h); return err })
+		w.clk.Advance(time.Minute)
+	}
+}
 
 func TestTheListOfOpenHoldsIsPagedByACursorNewestFirstAndNeverRepeatsOrSkips(t *testing.T) {
 	w := newWorld(t)
-	for i, ref := range []string{"one", "two", "three", "four", "five"} {
-		w.holdOf(tenantA, "hld_"+ref, "inv_"+ref, "dec_"+ref, held.NotSent)
-		_ = i
-		w.clk.Advance(time.Minute)
-	}
-	w.holdOf(tenantB, "hld_other", "inv_other", "dec_other", held.NotSent)
+	w.openHolds(tenantA, "one", "two", "three", "four", "five")
+	w.openHolds(tenantB, "other")
 	var got []string
 	cursor, pages := "", 0
 	for {
@@ -73,9 +87,8 @@ func TestAnExpiredHoldIsNotOpenAndTheListRefusesNoPageSizeABadCursorAndNoClock(t
 
 func TestACursorOfAnotherTenantNamesNothingOfAnotherTenant(t *testing.T) { // INV-12: a cursor is a position, never a key
 	w := newWorld(t)
-	w.holdOf(tenantB, "hld_bee", "inv_bee", "dec_bee", held.NotSent)
-	w.clk.Advance(time.Minute)
-	w.holdOf(tenantA, "hld_one", "inv_one", "dec_one", held.NotSent)
+	w.openHolds(tenantB, "bee")
+	w.openHolds(tenantA, "one")
 	b, err := w.console[tenantB].OpenHolds(ctx(t), "", 1, w.clk.Now())
 	if err != nil || len(b.Items) != 1 {
 		t.Fatalf("B: %+v %v", b, err)
