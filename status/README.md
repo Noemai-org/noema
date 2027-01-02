@@ -39,6 +39,7 @@ One file per task, `status/<task-id>.md`. It is the log of every message a sessi
 - `NEU-04.md` (Core Engineer 2, 17 Dec 2026): core vocabulary on the files noema#1516 does not touch (compensation, item and counterparty words; stored values kept); what is not done and the two decisions it needs (Q17, Q18).
 - `NEU-04b.md` (C2, 17 Dec 2026): the pinned digests of `evidence/snapshot` regenerated with neutral inputs (A1414, A752); an independent script first reproduces the seven old pins; the hash code is unchanged; the baseline falls by 14 findings in 4 files.
 - `NEU-07.md` (Core Engineer 2, 17 Dec 2026): opaque fin ids and the NGN unit made neutral in 86 test files where the code under test is domain-blind; the 113 files that read the real fintech pack stay, and where a fin suite lives is a question (Q20).
+- `SEC-16.md` (BO2, 2 Jan 2027): the AWS anchor-store click script (`docs/security/anchor-aws-click-script.md`), its policy test (`deploy/spike/anchor-store/test_anchor_policies.py`), the audit against `main`, the gaps and what needs the Founder.
 - `NEU-05.md` (Core Engineer 2, 17 Dec 2026): the explanation slot inventory moved to the fintech pack; the core's explanation words reworded; the slot ids, the movement shape and the model pipeline words held (Q19).
 
 ## The rules (from the founder's instruction of 24 Oct 2026)

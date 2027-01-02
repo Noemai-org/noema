@@ -25,6 +25,8 @@ These notes list the paths in the database that could let someone bypass row-lev
 - [`record-paths-audit.md`](record-paths-audit.md) (historical, superseded by the audit above): which role holds what on the Record tables (ruling A20: audit reads through read functions only); checked by `platform/db/record_paths_test.go`.
 - [`record-provenance-audit.md`](record-provenance-audit.md): what the stored Record carries for who, intent, evidence, policy, decision, action, verification and outcome; a reconstruction is consistent, not authenticated (ruling A40).
 
+- [`anchor-aws-click-script.md`](anchor-aws-click-script.md) (SEC-16, 2 Jan 2027): click-by-click steps for the AWS test bucket (Object Lock at creation, default Compliance retention, the `ci-probe/` lifecycle rule) and the two IAM users, with the exact policy JSON for the put-only writer, the read-only verifier and the bucket policy, a table of what each row of `deploy/spike/anchor-store/aws_check.py` needs, and the GitHub Environment `anchor-store`. Tested as text by `deploy/spike/anchor-store/test_anchor_policies.py`; what AWS itself does stays UNVERIFIED until the first real run.
+
 - [`authenticator-contract.md`](authenticator-contract.md) (SEC-22, 22 Dec 2026): what an adapter to the enterprise's IdP must provide behind `session.Authenticator`, and the conformance suite it must pass. Not an audit of the Record.
 
 ## What is not done

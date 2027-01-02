@@ -16,6 +16,13 @@ spec = importlib.util.spec_from_file_location("aws_check", os.path.join(HERE, "a
 ac = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ac)
 
+
+# SEC-16: the click script's policies are tested in this same CI step (workflow anchor-aws.yml, `python3 test_aws_check.py`).
+_pspec = importlib.util.spec_from_file_location("test_anchor_policies", os.path.join(HERE, "test_anchor_policies.py"))
+_pmod = importlib.util.module_from_spec(_pspec)
+_pspec.loader.exec_module(_pmod)
+PolicyDocument = _pmod.PolicyDocument
+
 BUCKET = "synthetic-anchor-test"
 
 

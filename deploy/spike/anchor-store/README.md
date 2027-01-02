@@ -16,6 +16,7 @@ Tests a candidate write-once store for chain-head anchors: can a write-only cred
 ## What is done
 
 - `run.sh seaweedfs|silo`, `run_a.py` (checks A1 to A7), `s3.py` (stdlib SigV4 client), two Dockerfiles pinned by digest, `s3.json.tmpl`; `aws_check.py` with `test_aws_check.py` (9 test functions) for the AWS check run by workflow `anchor-aws.yml` (the old README does not mention it).
+- `test_anchor_policies.py` (SEC-16, 2 Jan 2027, 13 tests; loaded by `test_aws_check.py`, so the existing `anchor-aws` self-test step runs it): reads the policies from `docs/security/anchor-aws-click-script.md` and checks them against every row of `aws_check.py` with a small model of AWS policy evaluation; it also checks the script's names, Environment table and row table against the check and the workflow, and that the script holds no secret or account id. It does not call AWS.
 
 ## What is not done
 
@@ -39,12 +40,13 @@ Tests a candidate write-once store for chain-head anchors: can a write-only cred
 | deploy/spike | parent | [deploy/spike](..) |
 | anchor-store-spike workflow | runs `run.sh` | [.github/workflows/anchor-store-spike.yml](../../../.github/workflows/anchor-store-spike.yml) |
 | anchor-aws workflow | runs `aws_check.py` tests and the AWS check | [.github/workflows/anchor-aws.yml](../../../.github/workflows/anchor-aws.yml) |
+| click script | the console steps and the exact policies for the AWS test bucket | [docs/security/anchor-aws-click-script.md](../../../docs/security/anchor-aws-click-script.md) |
 | seaweedfs/ | image build | [deploy/spike/anchor-store/seaweedfs](seaweedfs) |
 | silo/ | image build | [deploy/spike/anchor-store/silo](silo) |
 
 ## How to run its tests
 
-`deploy/spike/anchor-store/run.sh seaweedfs` or `run.sh silo` (needs docker and python3; CI: `anchor-store-spike`). Self-test of the AWS check: `cd deploy/spike/anchor-store && python3 test_aws_check.py` (the step in `.github/workflows/anchor-aws.yml`; the real AWS step runs only on main with a GitHub Environment).
+`deploy/spike/anchor-store/run.sh seaweedfs` or `run.sh silo` (needs docker and python3; CI: `anchor-store-spike`). Self-test of the AWS check: `cd deploy/spike/anchor-store && python3 test_aws_check.py` (22 tests, the policy tests included) (the step in `.github/workflows/anchor-aws.yml`; the real AWS step runs only on main with a GitHub Environment).
 
 ## Sources and gaps
 
