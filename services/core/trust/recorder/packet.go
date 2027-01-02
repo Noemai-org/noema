@@ -68,8 +68,8 @@ func (w *Writer) buildPacket(ctx context.Context, tx pgx.Tx, r Request, requestI
 	return sealPacket(pkt)
 }
 
-// sealPacket gives the exact text that is hashed (the RFC 8785 form) and its hash, for a packet of either version.
-func sealPacket[P contracts.ApprovalPacketV2 | contracts.ApprovalPacketV3](pkt P) (builtPacket, error) {
+// sealPacket gives the exact text that is hashed (the RFC 8785 form) and its hash, for a packet of any version.
+func sealPacket[P contracts.ApprovalPacketV2 | contracts.ApprovalPacketV3 | contracts.ApprovalPacketV4](pkt P) (builtPacket, error) {
 	canon, err := crypto.CanonicalJSON(pkt)
 	if err != nil {
 		return builtPacket{}, fmt.Errorf("%w: canonical form: %v", ErrPacket, err)

@@ -414,14 +414,14 @@ func TestThePacketAcceptsTheCompositePolicyVersionOfARequest(t *testing.T) {
 	}
 }
 
-// A1598 (REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15): the packet of a write that moves no money is a version 3 packet with no `value` member, never a made-up zero amount.
+// A1598 (REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15): the packet of a write that moves no money is a version 4 packet (version 3 is kept for stored packets) with no `value` member, never a made-up zero amount.
 func nonMonetary() approvalpacket.Input {
 	in := good()
 	in.BoundParams, in.ExecutedParam, in.Parts = nil, "", nil
 	return in
 }
 
-func TestBuildNonMonetaryYieldsAVersionThreePacketWithNoValue(t *testing.T) {
+func TestBuildNonMonetaryYieldsAVersionFourPacketWithNoValue(t *testing.T) {
 	p, err := approvalpacket.BuildNonMonetary(nonMonetary())
 	if err != nil {
 		t.Fatal(err)
@@ -434,10 +434,10 @@ func TestBuildNonMonetaryYieldsAVersionThreePacketWithNoValue(t *testing.T) {
 	if err := json.Unmarshal(raw, &members); err != nil {
 		t.Fatal(err)
 	}
-	if _, has := members["value"]; has || string(p.SchemaVersion) != "3.0" {
-		t.Fatalf("version %q, members %s; want 3.0 and no value", p.SchemaVersion, raw)
+	if _, has := members["value"]; has || string(p.SchemaVersion) != "4.0" {
+		t.Fatalf("version %q, members %s; want 4.0 and no value", p.SchemaVersion, raw)
 	}
-	var back contracts.ApprovalPacketV3
+	var back contracts.ApprovalPacketV4
 	if err := json.Unmarshal(raw, &back); err != nil {
 		t.Fatalf("the contract refuses the built packet: %v", err)
 	}

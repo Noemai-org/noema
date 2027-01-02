@@ -21,6 +21,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/approvalpacket"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
@@ -859,7 +860,7 @@ func TestARequestWithNoPacketSpecKeepsTheEightValueBindingByteForByte(t *testing
 	}
 }
 
-// A1598 (REQ-TRU-015, REQ-TRU-017; INV-25): a CONFIRM for a write that moves no money stores a version 3 packet with no `value`, binds its hash as the ninth value, and the requester's own ACCEPT of it is
+// A1598 (REQ-TRU-015, REQ-TRU-017; INV-25): a CONFIRM for a write that moves no money stores a version 4 packet (A2224(b); version 3 is kept for stored packets) with no `value`, binds its hash as the ninth value, and the requester's own ACCEPT of it is
 // recorded with that packet's hash, so the database's rule that an answer rests on a stored packet (0071) is met, not loosened.
 func TestAConfirmWithANonMonetaryPacketSpecStoresAPacketWithNoValueAndItsAcceptIsRecorded(t *testing.T) {
 	w := newWorld(t)
@@ -881,8 +882,14 @@ func TestAConfirmWithANonMonetaryPacketSpecStoresAPacketWithNoValueAndItsAcceptI
 	if err := json.Unmarshal([]byte(body), &members); err != nil {
 		t.Fatal(err)
 	}
-	if _, has := members["value"]; has || string(members["schema_version"]) != `"3.0"` || packetHash != stored {
-		t.Fatalf("packet %s, hash %q stored %q; want a 3.0 packet with no value whose hash the request names", body, packetHash, stored)
+	if _, has := members["value"]; has || string(members["schema_version"]) != `"4.0"` || packetHash != stored {
+		t.Fatalf("packet %s, hash %q stored %q; want a 4.0 packet with no value whose hash the request names", body, packetHash, stored)
+	}
+	if v, err := approvalpacket.Verify(body, stored, tenant); err != nil || v.Major != 4 || v.Hash != stored {
+		t.Fatalf("the stored packet does not verify as version 4: %+v, %v", v, err)
+	}
+	if _, err := approvalpacket.Verify(body, stored, "ten_other"); !errors.Is(err, approvalpacket.ErrPacketTenant) {
+		t.Fatalf("another tenant read the stored packet: %v", err)
 	}
 	if _, err := w.trust.Exec(ctx(t), `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles) VALUES ($1, $2, $3, 'ACCEPT', $4, '{}')`,
 		tenant, given, res.ConfirmationRequestID, n.PrincipalID); err != nil {
