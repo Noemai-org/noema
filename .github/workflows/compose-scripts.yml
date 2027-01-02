@@ -34,6 +34,20 @@ jobs:
             noema-pg-sig:ci -euc '
             initdb --version | grep -q "(PostgreSQL) 17.11" || { echo "not PostgreSQL 17.11"; initdb --version; exit 1; }
             sh deploy/compose/postgres/test_init.sh'
+      # SEC-15 / DEBT-13 (A2323): the operator's way off the shared password for a volume made before the per-login secrets, on a real server. The suite, then the planted faults (each must make the suite fail).
+      - name: test_rotate_logins.sh (PostgreSQL 17.11; an old volume, check refuses, apply is all or nothing)
+        if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
+        run: |
+          docker run --rm --user postgres --entrypoint sh -v "$PWD:/repo:ro" -w /repo \
+            noema-pg-sig:ci -euc '
+            initdb --version | grep -q "(PostgreSQL) 17.11" || { echo "not PostgreSQL 17.11"; initdb --version; exit 1; }
+            sh deploy/compose/postgres/test_rotate_logins.sh suite'
+      - name: test_rotate_logins.sh --mutants (PostgreSQL 17.11; every planted fault makes the suite fail)
+        if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
+        run: |
+          docker run --rm --user postgres --entrypoint sh -v "$PWD:/repo:ro" -w /repo \
+            noema-pg-sig:ci -euc '
+            sh deploy/compose/postgres/test_rotate_logins.sh --mutants'
       - name: test_provision_env.sh (PostgreSQL 17.11)
         if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
         run: |
