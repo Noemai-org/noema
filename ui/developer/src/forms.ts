@@ -26,7 +26,7 @@ function values(form: HTMLFormElement, submitter: HTMLElement | null): Record<st
   const get = (n: string): string => (form.elements.namedItem(n) as HTMLInputElement | null)?.value ?? "";
   const statuses: Record<string, string> = {};
   for (const s of SUITE_IDS) { const el = form.elements.namedItem(`suite-${s}`) as HTMLSelectElement | null; if (el) statuses[s] = el.value; }
-  return { document: get("document"), deployment_id: get("deployment_id"), read: get("read"), ask: get("ask"), act: get("act"), unknown: get("unknown"), statuses, scenario_id: get("scenario_id"), fault_id: get("fault_id"), method: get("method"), path: get("path"), body: get("body"), correlation: get("correlation"), held_id: get("held_id"), decision: submitter?.dataset.decision ?? "" };
+  return { document: get("document"), deployment_id: get("deployment_id"), read: get("read"), ask: get("ask"), act: get("act"), unknown: get("unknown"), statuses, scenario_id: get("scenario_id"), fault_id: get("fault_id"), method: get("method"), path: get("path"), body: get("body"), correlation: get("correlation"), held_id: get("held_id"), reason: get("reason"), decision: submitter?.dataset.decision ?? "" };
 }
 
 async function submit(form: HTMLFormElement, submitter: HTMLElement | null): Promise<void> {

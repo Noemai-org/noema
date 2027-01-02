@@ -882,6 +882,7 @@
  "form.held.hint": "Refuse keeps the action from running. Override needs your second factor and is never accepted for an action held because an attack was detected.",
  "form.held.label.deployment_id": "Deployment ID",
  "form.held.label.held_id": "Held action ID",
+ "form.held.label.reason": "Your words for the record",
  "endpoint.held.route": "GET /sandbox/api/v1/held",
  "endpoint.held.purpose": "List the actions waiting for a decision.",
  "endpoint.held.availability": "Implemented and tested. Answers that it is unavailable until the sandbox adapter is connected to a running stack.",

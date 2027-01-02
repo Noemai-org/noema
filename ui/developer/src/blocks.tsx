@@ -142,7 +142,7 @@ function SignForm() {
   );
 }
 function HeldForm() {
-  return <Form id="held" decisions><p className="faded">{useStr("form.held.hint")}</p><FormField id="deployment_id" form="held" kind="text" /><FormField id="held_id" form="held" kind="text" /></Form>;
+  return <Form id="held" decisions><p className="faded">{useStr("form.held.hint")}</p><FormField id="deployment_id" form="held" kind="text" /><FormField id="held_id" form="held" kind="text" /><FormField id="reason" form="held" kind="text" /></Form>;
 }
 
 export const BLOCKS: Record<string, () => ReactNode> = {

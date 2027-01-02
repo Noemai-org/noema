@@ -9,7 +9,7 @@ export const FORMS = {
 } as const;
 export type FormId = keyof typeof FORMS;
 
-export interface Values { document?: string; deployment_id?: string; scenario_id?: string; fault_id?: string; method?: string; path?: string; body?: string; correlation?: string; held_id?: string; decision?: string; read?: string; ask?: string; act?: string; unknown?: string; statuses?: Record<string, string> }
+export interface Values { document?: string; deployment_id?: string; scenario_id?: string; fault_id?: string; method?: string; path?: string; body?: string; correlation?: string; held_id?: string; decision?: string; reason?: string; read?: string; ask?: string; act?: string; unknown?: string; statuses?: Record<string, string> }
 export type Built = { ok: true; route: string; body: string; method: "GET" | "POST" } | { ok: false; reason: "empty" | "unknown_form" | "bad_status" };
 
 const isStatus = (s: unknown): boolean => typeof s === "string" && (STATUS_IDS as readonly string[]).includes(s);
@@ -46,7 +46,7 @@ export function buildRequest(form: string, v: Values): Built {
     const decision = word(v.decision);
     if (word(v.held_id) === "") return { ok: false, reason: "empty" };
     if (decision !== "override" && decision !== "refuse") return { ok: false, reason: "bad_status" };
-    return { ok: true, route, body: JSON.stringify({ deployment_id: dep, held_id: word(v.held_id), decision }), method: "POST" };
+    return { ok: true, route, body: JSON.stringify({ deployment_id: dep, held_id: word(v.held_id), decision, reason: (v.reason ?? "").trim() }), method: "POST" };
   }
   if (![v.read, v.ask, v.act, v.unknown].every(isStatus)) return { ok: false, reason: "bad_status" };
   return { ok: true, route, body: JSON.stringify({ deployment_id: dep, read: v.read, ask: v.ask, act: v.act, unknown: v.unknown }), method: "POST" };

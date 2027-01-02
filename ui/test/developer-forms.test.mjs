@@ -135,8 +135,8 @@ test("buildRequest for the workspace forms sends exactly what the routes read, a
   assert.deepEqual([rc.ok, rc.method, rc.body], [true, "GET", ""]);
   assert.equal(rc.route, "/sandbox/api/v1/receipts?deployment_id=d&correlation=cor%201%26x");
   assert.equal(buildRequest("heldlist", { deployment_id: "d" }).method, "GET");
-  const h = buildRequest("held", { deployment_id: "d", held_id: "hld_1", decision: "refuse" });
-  assert.deepEqual(JSON.parse(h.body), { deployment_id: "d", held_id: "hld_1", decision: "refuse" });
+  const h = buildRequest("held", { deployment_id: "d", held_id: "hld_1", decision: "refuse", reason: " not what I asked " });
+  assert.deepEqual(JSON.parse(h.body), { deployment_id: "d", held_id: "hld_1", decision: "refuse", reason: "not what I asked" });
   assert.equal(buildRequest("held", { deployment_id: "d", held_id: "hld_1", decision: "approve" }).ok, false);
   assert.equal(buildRequest("held", { deployment_id: "d", held_id: "", decision: "refuse" }).ok, false);
 });

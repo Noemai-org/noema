@@ -7,7 +7,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/sandbox"
-	"github.com/Noemai-org/noema/services/core/trust/held"
+	trustheld "github.com/Noemai-org/noema/services/core/trust/held"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
@@ -38,9 +38,9 @@ func TestTheSandboxDeciderSendsAnExactDecisionWithTheWordsAndNoObservation(t *te
 func TestTheDecidersRefusalsBecomeTheSandboxsAndAFaultNever(t *testing.T) {
 	fault := errors.New("db down")
 	for _, c := range []struct{ in, want error }{
-		{held.ErrStale, sandbox.ErrHoldChanged}, {held.ErrExpired, sandbox.ErrHoldChanged}, {held.ErrDecided, sandbox.ErrHoldChanged},
-		{held.ErrNotAllowed, sandbox.ErrNotAllowed}, {held.ErrMakerChecker, sandbox.ErrNotAllowed}, {held.ErrOverrideNotOffered, sandbox.ErrNotAllowed},
-		{held.ErrReason, sandbox.ErrReasonInvalid}, {opslistener.ErrHeldNotFound, sandbox.ErrHoldNotFound},
+		{trustheld.ErrStale, sandbox.ErrHoldChanged}, {trustheld.ErrExpired, sandbox.ErrHoldChanged}, {trustheld.ErrDecided, sandbox.ErrHoldChanged},
+		{trustheld.ErrNotAllowed, sandbox.ErrNotAllowed}, {trustheld.ErrMakerChecker, sandbox.ErrNotAllowed}, {trustheld.ErrOverrideNotOffered, sandbox.ErrNotAllowed},
+		{trustheld.ErrReason, sandbox.ErrReasonInvalid}, {opslistener.ErrHeldNotFound, sandbox.ErrHoldNotFound},
 		{operator.ErrInvalid, sandbox.ErrStepUp}, {operator.ErrNotForThisRequest, sandbox.ErrStepUp}, {&modes.Refusal{Reason: "not step-up"}, sandbox.ErrStepUp},
 		{fault, fault},
 	} {
