@@ -326,16 +326,27 @@ func VerifyDPoP(tok string, r DPoPRequest, now time.Time) (string, error) {
 	return thumb, nil
 }
 
-// ReplayCache remembers token ids until they expire, so a reused jti is refused (RFC 9449 section 11.1).
+// ReplayCache remembers token ids until they expire, so a reused jti is refused (RFC 9449 section 11.1). It holds at most max live entries: when it is full it refuses, so a flood cannot grow it
+// without bound. The bound is a Founder value with no default.
 type ReplayCache struct {
 	mu   sync.Mutex
 	seen map[string]time.Time
+	max  int
 }
 
-// NewReplayCache returns an empty cache.
-func NewReplayCache() *ReplayCache { return &ReplayCache{seen: map[string]time.Time{}} }
+// NewReplayCache returns an empty cache that holds at most max live entries. A max of zero or less holds none, so every entry is refused.
+func NewReplayCache(max int) *ReplayCache {
+	return &ReplayCache{seen: map[string]time.Time{}, max: max}
+}
 
-// First reports whether key has not been seen before and records it until exp.
+// Len is the number of entries held.
+func (c *ReplayCache) Len() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.seen)
+}
+
+// First reports whether key has not been seen before and records it until exp. It reports false, and records nothing, when the cache is full of live entries.
 func (c *ReplayCache) First(key string, exp, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -344,7 +355,7 @@ func (c *ReplayCache) First(key string, exp, now time.Time) bool {
 			delete(c.seen, k)
 		}
 	}
-	if _, dup := c.seen[key]; dup {
+	if _, dup := c.seen[key]; dup || len(c.seen) >= c.max {
 		return false
 	}
 	c.seen[key] = exp
