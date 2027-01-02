@@ -5,6 +5,8 @@ import { createElement as h, useCallback, useEffect, useRef, useState, type Reac
 import { EMPTY_QUERY, loadActionItem, loadActionItems, STATUSES, statusText, type ActionItemDetail, type ActionItem, type ActionItemList, type ActionItemQuery, type Stage } from "./action-items.js";
 import { clockTime } from "./session.js";
 import { HeldPanel } from "./held-view.js";
+import { loadHoldList, type HoldList } from "./hold-list.js";
+import { HoldListPanel } from "./hold-list-view.js";
 
 type Props = { f: typeof fetch; csrf: string; refreshSeconds: number; refreshKey: number };
 
@@ -35,6 +37,7 @@ export function ActionItems({ f, csrf, refreshSeconds, refreshKey }: Props) {
   const [state, setState] = useState<"loading" | "ready" | "failed" | "signedOut">("loading");
   const [lost, setLost] = useState(false);
   const [one, setOne] = useState<{ status: "loading" } | { status: "ok"; c: ActionItemDetail } | { status: "failed" } | undefined>();
+  const [holds, setHolds] = useState<HoldList | undefined>(); // the operator's list of open holds: no panel when the route answers 404 (a role without it, a console with no list)
   const seq = useRef(0);
   const extra = useRef(0);
   extra.current = more.length;
@@ -60,6 +63,13 @@ export function ActionItems({ f, csrf, refreshSeconds, refreshKey }: Props) {
     setOne({ status: "loading" });
     void loadActionItem(f, ref).then((r) => setOne(r.status === "ok" ? { status: "ok", c: r.value } : { status: "failed" }));
   }, [f]);
+  const loadHolds = useCallback((cursor: string | null, append: boolean) => {
+    void loadHoldList(f, cursor).then((r) => {
+      if (r.status !== "ok") { if (!append) setHolds(undefined); return; }
+      setHolds((prev) => (append && prev ? { holds: [...prev.holds, ...r.value.holds], nextCursor: r.value.nextCursor } : r.value));
+    });
+  }, [f]);
+  useEffect(() => { loadHolds(null, false); }, [loadHolds, refreshKey]);
   const showMore = useCallback(() => {
     if (!cursor) return;
     void loadActionItems(f, applied, cursor).then((r) => {
@@ -103,6 +113,7 @@ export function ActionItems({ f, csrf, refreshSeconds, refreshKey }: Props) {
   return h("main", { id: "main" },
     h("h1", null, "Actions"),
     lost && list ? h("p", { role: "status", className: "console-lost" }, `This list is as of ${clockTime(list.asOf)}. Live updates are lost.`) : null,
+    holds ? h(HoldListPanel, { list: holds, onOpen: (ref: string) => open(ref), onMore: () => loadHolds(holds.nextCursor, true) }) : null,
     form, body,
     one ? (one.status === "loading" ? h("p", null, "Loading the action")
       : one.status === "failed" ? h("section", { className: "console-empty" }, h("p", { role: "alert" }, "The action could not be shown."), h("button", { type: "button", onClick: () => setOne(undefined) }, "Close"))
