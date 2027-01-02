@@ -4,15 +4,12 @@ import { useStr } from "../copy.js";
 export function Brand({ home, reversed }: { home: string; reversed: boolean }) {
   const name = useStr("brand.name");
   const surface = useStr("brand.surface");
-  const logo = reversed ? "assets/logo/decurrent-logo-reversed.svg" : "assets/logo/decurrent-logo.svg";
+  const logo = reversed ? "/assets/logo/decurrent-logo-reversed.svg" : "/assets/logo/decurrent-logo.svg";
   return (
     <span className="brandline" data-part="brand">
-      <a className="brand" href={home} aria-label={name}><img src={`${rootPrefix(home)}${logo}`} alt={name} /></a>
+      <a className="brand" href={home} aria-label={name}><img src={logo} alt={name} /></a>
       <strong>{name}</strong>
       <span className="surface">{surface}</span>
     </span>
   );
-}
-function rootPrefix(home: string): string {
-  return home.endsWith("/") ? home : `${home}/`;
 }
