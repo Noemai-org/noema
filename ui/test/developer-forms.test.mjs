@@ -13,10 +13,10 @@ const dark = { name: "dark", tokensHref: "/tokens.css", partsHref: "/parts.css" 
 const fixtures = JSON.parse(readFileSync("developer/data/api-fixtures.json", "utf8")).fixtures;
 const fx = (n) => { const f = fixtures.find((x) => x.name === n); assert.ok(f, `no fixture ${n}`); return f; };
 const page = (id) => renderPage(REGISTRY.find((s) => s.id === id), "normal", copy, data, dark);
-const WHERE = { validate: "operation-contracts", attack: "sandbox-break", conformance: "sandbox-conformance", readiness: "sandbox-conformance", attest: "sandbox-conformance", run: "sandbox-scenarios", reset: "sandbox-faults", fault: "sandbox-faults", sign: "sandbox-run", receipts: "sandbox-request", held: "sandbox-requests", heldlist: "sandbox-requests" };
+const WHERE = { validate: "operation-contracts", attack: "sandbox-break", conformance: "sandbox-conformance", readiness: "sandbox-conformance", attest: "sandbox-conformance", qualify: "sandbox-conformance", run: "sandbox-scenarios", reset: "sandbox-faults", fault: "sandbox-faults", sign: "sandbox-run", receipts: "sandbox-request", held: "sandbox-requests", heldlist: "sandbox-requests" };
 
-test("the twelve forms exist on their screens with a label for every field, a submit button and a status region", () => {
-  assert.deepEqual(Object.keys(FORMS).sort(), ["attack", "attest", "conformance", "fault", "held", "heldlist", "readiness", "receipts", "reset", "run", "sign", "validate"]);
+test("the thirteen forms exist on their screens with a label for every field, a submit button and a status region", () => {
+  assert.deepEqual(Object.keys(FORMS).sort(), ["attack", "attest", "conformance", "fault", "held", "heldlist", "qualify", "readiness", "receipts", "reset", "run", "sign", "validate"]);
   for (const [form, screen] of Object.entries(WHERE)) {
     const html = page(screen);
     const m = html.match(new RegExp(`<form[^>]*data-form="${form}"[\\s\\S]*?</form>`));
@@ -57,7 +57,7 @@ const EXPECT = {
   "run-passed": ["ok", "run-passed"], "run-failed": ["ok", "run-failed"], "run-blocked": ["refused", ""], "run-unavailable": ["unavailable", ""], "reset-done": ["ok", "reset-done"], "reset-production-refused": ["refused", ""],
   "fault-applied": ["ok", "applied"], "fault-no-producer": ["refused", ""], "sign-done": ["ok", "signed"], "sign-refused": ["refused", ""], "receipts-read": ["ok", "found"], "receipts-none": ["ok", "none"],
   "held-list": ["ok", "listed"], "held-refused": ["ok", "decided"], "held-override-attack": ["refused", ""], "held-step-up": ["denied", ""], "held-not-found": ["not_found", ""],
-  "conformance-reported": ["ok", "reported"], "conformance-incomplete": ["ok", "incomplete"], "conformance-pass": ["ok", "pass"], "conformance-refused": ["refused", ""], "readiness-rehearsal": ["ok", "rehearsal"], "readiness-claim-refused": ["refused", ""], "attest-issued": ["ok", "attested"], "attest-not-all-passed": ["refused", ""],
+  "conformance-reported": ["ok", "reported"], "conformance-incomplete": ["ok", "incomplete"], "conformance-pass": ["ok", "pass"], "conformance-refused": ["refused", ""], "readiness-rehearsal": ["ok", "rehearsal"], "readiness-claim-refused": ["refused", ""], "attest-issued": ["ok", "attested"], "attest-not-all-passed": ["refused", ""], "qualify-measured": ["ok", "measured"], "qualify-not-offered": ["refused", ""],
 };
 test("interpret reads every real answer to the right state and headline", () => {
   assert.equal(Object.keys(EXPECT).length, fixtures.length, "every fixture is covered");
@@ -166,4 +166,18 @@ test("an attestation is claimed only for a Decurrent run that passed all four pa
   for (const bad of [{ ...ok, rehearsal: true }, { ...ok, parts: { ...ok.parts, act: "failed" } }, { ...ok, parts: { read: "passed" } }, { ...ok, expires_at: undefined }, { ...ok, issued_at: 5 }, {}]) {
     assert.equal(interpret("attest", 200, JSON.stringify(bad)).good, false, JSON.stringify(bad));
   }
+});
+
+test("a qualification is shown only when it is measured, sandbox-only, with a tier of A, B or C and its probes; a tier is never read from anything else (INV-34, AGENT-21)", () => {
+  const ok = { measured: true, sandbox_only: true, tier: "B", connector_id: "c1", command: "x", qualified_at: "a", valid_until: "b", observations: { atomic: "held" }, missing: [] };
+  const r = interpret("qualify", 200, JSON.stringify(ok));
+  assert.equal(r.headline, "measured");
+  assert.equal(r.good, false);
+  assert.equal(interpret("qualify", 200, JSON.stringify({ ...ok, tier: "A" })).good, true);
+  for (const bad of [{ ...ok, measured: false }, { ...ok, sandbox_only: false }, { ...ok, tier: "S" }, { ...ok, tier: undefined }, { ...ok, observations: {} }, { ...ok, observations: "held" }]) {
+    assert.equal(interpret("qualify", 200, JSON.stringify(bad)).state, "unreadable", JSON.stringify(bad));
+  }
+  const b = buildRequest("qualify", { deployment_id: "d", connector_id: " c1 ", command: "fin.cmd.reverse" });
+  assert.deepEqual(JSON.parse(b.body), { deployment_id: "d", connector_id: "c1", command: "fin.cmd.reverse" });
+  assert.equal(buildRequest("qualify", { deployment_id: "d", connector_id: "", command: "x" }).ok, false);
 });

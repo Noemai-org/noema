@@ -13,7 +13,7 @@ type JobPorts struct{ J *JobExecutor }
 
 // Ports returns the ports this adapter serves.
 func (p JobPorts) Ports() Ports {
-	return Ports{Runs: p.Runs(), Reset: p.Resets(), Faults: p.FaultAppliers(), Signer: p.Signers(), Receipts: p.Readers()}
+	return Ports{Runs: p.Runs(), Reset: p.Resets(), Faults: p.FaultAppliers(), Signer: p.Signers(), Receipts: p.Readers(), Qualifier: p.Qualifiers()}
 }
 
 type jobRuns struct{ j *JobExecutor }

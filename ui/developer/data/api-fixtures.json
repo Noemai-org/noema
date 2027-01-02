@@ -588,6 +588,45 @@
    }
   },
   {
+   "name": "qualify-measured",
+   "form": "qualify",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"connector_id\":\"c1\",\"command\":\"fin.cmd.reverse\"}",
+   "status": 200,
+   "response": {
+    "command": "fin.cmd.reverse",
+    "connector_id": "c1",
+    "deployment_id": "dep_sbx",
+    "measured": true,
+    "missing": [
+     "NO_DEDUP_WINDOW"
+    ],
+    "observations": {
+     "atomic": "held",
+     "dedup": "broken"
+    },
+    "qualified_at": "2027-01-01T00:00:00Z",
+    "sandbox_only": true,
+    "tier": "B",
+    "valid_until": "2027-01-31T00:00:00Z"
+   }
+  },
+  {
+   "name": "qualify-not-offered",
+   "form": "qualify",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"connector_id\":\"c1\",\"command\":\"nope\"}",
+   "status": 409,
+   "response": {
+    "error": {
+     "code": "COMMAND_NOT_OFFERED",
+     "what": "The sandbox target does not offer this command.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Use a command the sandbox target offers.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
    "name": "held-list",
    "form": "heldlist",
    "request": "",

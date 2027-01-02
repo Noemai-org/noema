@@ -111,8 +111,14 @@ func (j *JobExecutor) Call(ctx context.Context, d Deployment, kind string, args 
 		switch code {
 		case "PRODUCTION_REFUSED":
 			return nil, ErrProductionRefused
-		case "NO_STACK":
+		case "NO_STACK", "QUALIFY_NOT_CONNECTED":
 			return nil, ErrNoStack
+		case "COMMAND_NOT_OFFERED":
+			return nil, ErrCommandNotOffered
+		case "BAD_ARGUMENTS":
+			return nil, ErrBadQualifyArguments
+		case "TARGET_UNREACHABLE":
+			return nil, ErrTargetUnreachable
 		}
 		return nil, fmt.Errorf("sandbox: the job refused the request (%s)", code)
 	}

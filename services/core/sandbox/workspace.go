@@ -65,12 +65,13 @@ type ReceiptReader interface {
 
 // Ports are the adapters of the routes above. A nil port makes its route answer 503.
 type Ports struct {
-	Runs     Runner
-	Reset    Resetter
-	Faults   FaultApplier
-	Signer   Signer
-	Receipts ReceiptReader
-	Held     HeldStore
+	Runs      Runner
+	Reset     Resetter
+	Faults    FaultApplier
+	Signer    Signer
+	Receipts  ReceiptReader
+	Held      HeldStore
+	Qualifier Qualifier
 }
 
 const (
