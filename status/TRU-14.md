@@ -420,3 +420,19 @@ The second kind named here before, a later step refused before the policy, is re
 
 ## Pre-work for the next agent
 - Exact next step: the writer of each non-terminal hold event calls `Store.CheckEvent` before its append.
+
+# Session 2027-01-02 07:00 WAT · TRU-14 (R27 to R37: enums.v8, hold caps, O5 guard, operator stop, O9 override; stacked on noema#2140)
+
+## Session summary
+- (1) `enums.v8.json` (AGENT-15): v7 plus NO_AUTHORITY_ROUTE, OPERATOR_STOP, HOLD_CEILING_FULL, HOLD_EVENT_CAP_FULL; fixtures, INVENTORY row and migration note, LEGACY and legacy-versions excuse for v7, state-registry row, shape_refusals, regenerated models; `tools/contracts/test_enums_v8.py` (red first). Two older tests that named the newest enums now name v8, deliberately (`test_a2285_enums_v5.py`, `test_a2315_enums_v6.py`). The lower-case hold words are replaced by the codes (`trust/hold`), and a test holds them to the file. No contract carries the four codes yet: `decision-record.v6` and a record-event major that lists them are the next change, so Trust's writable list (`trust/decide/reason.go`) is still the 27 of v7; that is a named gap, not built here.
+- (2) `trust/handoffroute` (R29): Check returns REFUSE with NO_AUTHORITY_ROUTE when the pack names no role or no active principal holds it; a directory fault is an error, never a guess. Gap: no pack field names a role for a handoff today (the pack.v4 change request, R43, is another agent's), and the directory port has no adapter; the recorder does not call it yet.
+- (3) `trust/operatorstop` (R21, R30): permission `operator.stop`; release needs a sign-in inside a configured age (no default); never expires; tenant scope is the kill switch's brake kind, operation scope is the CAPABILITY brake kind (my mapping of "operation"; please confirm), deployment scope has no EXE-12 brake: `ErrNoBrakeForScope`, a named gap. Refusal-first `Evaluate` returns OPERATOR_STOP. Not wired into the intake for the same reason as (2).
+- (4) `hold.Admit` reports HOLD_CEILING_FULL over a ceiling, and `holds.Store.Admit` also checks both event caps with ACTION_HELD counted (R35).
+- (5) The paged store read for open holds is `holds.Store.List` (no route; IO's `GET /console/v1/holds` is the only one, R31). Migration 0243 is edited in place (unmerged) to add `record_count_hold_events_t`.
+- (6) `trust/holdoverride` (R19, R33): permission, exact binding of the approval, maker is not the checker, re-authentication age and reason cap from config (no default), masked reason plus hash of the typed words, and `Next`: after UNKNOWN only read-only verification, a second write needs a verified not-applied result and a new grant.
+- (7) `holds/structure_test.go`: a Go AST test fails when a function builds a non-terminal hold event with no `CheckEvent` before it (mutant caught). The caps are `Config.Events`, required by `New`; tests inject the Founder's 50 and 5000 as SYNTHETIC test values.
+- SR conditions on 2140: the stale `version.go` comment is fixed on that branch; the two 0240 files stay for C1 to renumber.
+- Hand mutants caught: caps (exemption, off by one, count zero), stop (future sign-in, stale age, capability mapping, empty key), override (maker, age, operator binding, same grant, applied proof, hash), route (holder count, empty role), structural (CheckEvent removed from Admit).
+
+## Pre-work for the next agent
+- Exact next step: `decision-record.v6` and a record-event major that carry enums.v8, then the recorder writes the refusals of (2) and (3); the pack field for a handoff's role (pack.v4, R43).
