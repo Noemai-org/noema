@@ -4,9 +4,9 @@ import sys
 import unittest
 from pathlib import Path
 
-from tools.ci import seed_fingerprint
-
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "ci"))  # run as `python3 -I tools/ci/test_seed_fingerprint.py`, which drops the checkout root from the path
+import seed_fingerprint  # noqa: E402
 ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"  # SHA-256("abc"), the NIST test vector
 EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
