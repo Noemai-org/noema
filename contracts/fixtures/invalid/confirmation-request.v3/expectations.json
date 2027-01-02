@@ -1,0 +1,12 @@
+{
+  "approver_any.json": "oneOf",
+  "binding_hash_short.json": "pattern",
+  "digit_guard_target_digits_of_another_script.json": "pattern",
+  "digit_guard_target_five_digits_across_a_separator.json": "pattern",
+  "digit_guard_target_ten_digits_joined_by_commas.json": "pattern",
+  "display_missing_policy_version.json": "required",
+  "schema_version_major_1_is_the_old_form.json": "pattern",
+  "target_unmasked.json": "pattern",
+  "unknown_field.json": "additionalProperties",
+  "unsigned.json": "required"
+}
