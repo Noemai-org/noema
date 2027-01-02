@@ -7,11 +7,18 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/egress"
 )
+
+// SigLabel is the domain label of the callback signature (R37): Outcome signs under its own key, outcome.ed25519.N, and under this label, so a signature over a callback can never be
+// replayed as a verdict, a receipt or a Record event. A Signer refuses any other label.
+const SigLabel = "noema/outcome-updated/v2"
 
 // Kind is what a callback reports about a held or handed-off action: the event type of outcome-updated.v2.
 type Kind string
@@ -27,7 +34,13 @@ const (
 // ErrNotRecorded: the Record event the notification reports is not in the Record yet. Nothing is sent (INV-30; REQ-VER-005).
 var ErrNotRecorded = errors.New("callbacks: the Record event is not recorded; nothing is sent")
 
-// ErrBudgetSpent: every attempt of the retry budget failed. The delivery stops; the Record event stands and a later offer of the same fact may try again.
+// ErrRecordMismatch: the Record event exists but is not of the kind, tenant, proposal and correlation the fact names. Nothing is sent (SR2, 2 Jan 2027).
+var ErrRecordMismatch = errors.New("callbacks: the Record event is not the one the fact describes; nothing is sent")
+
+// ErrEndpointUnhealthy: the tenant's callback address answered 401 or 404 and is marked unhealthy; nothing more is posted to it until it is cleared (R27).
+var ErrEndpointUnhealthy = errors.New("callbacks: the tenant's callback endpoint is marked unhealthy")
+
+// ErrBudgetSpent: every attempt of the schedule failed. The delivery stops; the Record event stands and a later offer of the same fact may try again.
 var ErrBudgetSpent = errors.New("callbacks: the retry budget is spent")
 
 // ErrRefused: the receiver refused the event in a way a retry cannot change (a 4xx other than 429).
@@ -37,6 +50,7 @@ var ErrRefused = errors.New("callbacks: the receiver refused the event")
 // (AGENT-09, AGENT-13). The ids come from the Record event itself.
 type Fact struct {
 	RecordEventID string
+	TenantID      string // carried to the ports only; a callback body never names the tenant
 	Kind          Kind
 	ProposalID    string
 	CorrelationID string
@@ -44,31 +58,64 @@ type Fact struct {
 	At            time.Time
 }
 
-// Config holds the Founder's values. There is no default for either: New refuses a value that is not positive (AGENT-16).
+// Config holds the Founder's values (R27 of 2 Jan 2027). There is no default for any of them: New refuses a value that is not positive (AGENT-16). The deployment's configuration
+// carries the values; this package and its tests carry none.
 type Config struct {
-	RetryBudget int           // attempts per delivery, the first one included
-	Timeout     time.Duration // the bound of one attempt
+	Attempts          int           // attempts per delivery, the first one included
+	FirstDelay        time.Duration // the window before the second attempt; each window after it doubles
+	DelayCap          time.Duration // the largest window; full jitter draws the wait from [0, window]
+	Timeout           time.Duration // the bound of one attempt
+	TenantConcurrency int           // at most this many posts at once for one tenant
 }
 
-// Recorder answers whether a Record event exists. The deliverer reads the Record; it writes no hold state and keeps no second source of truth (INV-30).
+// RecordedEvent is what the Record holds of the event a notification reports: the kind it maps to and the ids the notification must repeat.
+type RecordedEvent struct {
+	Kind          Kind
+	TenantID      string
+	ProposalID    string
+	CorrelationID string
+}
+
+// Recorder reads a Record event. The deliverer reads the Record; it writes no hold state and keeps no second source of truth (INV-30).
 type Recorder interface {
-	Recorded(ctx context.Context, recordEventID string) (bool, error)
+	Event(ctx context.Context, recordEventID string) (RecordedEvent, bool, error)
 }
 
-// Signer signs the canonical bytes of an event without its sig member. The key handling of the callback signature is decided outside this package.
+// Signer signs the canonical bytes of an event without its sig member under Outcome's own key (R37). It is handed SigLabel and refuses any other label.
 type Signer interface {
-	Sign(ctx context.Context, canonical []byte) (keyID, value string, err error)
+	Sign(ctx context.Context, label string, canonical []byte) (keyID, value string, err error)
 }
 
-// Poster sends the bytes to the tenant's registered callback address. The address is fixed inside it, and it opens connections only through platform/egress.
+// Poster sends the bytes to the tenant's registered callback address. The address comes from the tenant id alone, and connections open only through platform/egress.
+// It never follows a redirect: a 3xx is returned as a status.
 type Poster interface {
-	Post(ctx context.Context, body []byte) (status int, err error)
+	Post(ctx context.Context, tenantID string, body []byte) (status int, err error)
 }
 
 // Sent remembers which events the receiver accepted, so an event offered again is not sent again.
 type Sent interface {
 	WasSent(ctx context.Context, eventID string) (bool, error)
 	MarkSent(ctx context.Context, eventID string) error
+}
+
+// Health remembers that a tenant's endpoint answered 401 or 404, so the deliverer does not hammer it.
+type Health interface {
+	Unhealthy(ctx context.Context, tenantID string) (bool, error)
+	MarkUnhealthy(ctx context.Context, tenantID string, status int) error
+}
+
+// Jitter draws the wait from the window: full jitter is a value in [0, window]. The deliverer clamps a larger answer to the window.
+type Jitter func(window time.Duration) time.Duration
+
+// Ports are the deliverer's collaborators; every one is required.
+type Ports struct {
+	Record Recorder
+	Signer Signer
+	Poster Poster
+	Sent   Sent
+	Health Health
+	Clock  clock.Clock
+	Jitter Jitter
 }
 
 // Result says what a Deliver call did.
@@ -81,22 +128,56 @@ type Result struct {
 
 // Deliverer sends the callback events of a held or handed-off action, at least once.
 type Deliverer struct {
-	cfg    Config
-	rec    Recorder
-	signer Signer
-	post   Poster
-	sent   Sent
+	cfg Config
+	p   Ports
+	mu  sync.Mutex
+	sem map[string]chan struct{}
 }
 
-// New builds a Deliverer. It refuses a budget or a timeout that is not positive and any missing port.
-func New(cfg Config, r Recorder, s Signer, p Poster, l Sent) (*Deliverer, error) {
-	if cfg.RetryBudget <= 0 || cfg.Timeout <= 0 {
-		return nil, errors.New("callbacks: the retry budget and the timeout are config fields with no default; both must be positive")
+// New builds a Deliverer. It refuses a schedule with a missing or non-positive value, a delay cap below the first delay, and any missing port.
+func New(cfg Config, p Ports) (*Deliverer, error) {
+	if cfg.Attempts <= 0 || cfg.FirstDelay <= 0 || cfg.DelayCap <= 0 || cfg.Timeout <= 0 || cfg.TenantConcurrency <= 0 {
+		return nil, errors.New("callbacks: the attempts, the first delay, the delay cap, the timeout and the tenant concurrency are config fields with no default; all must be positive")
 	}
-	if r == nil || s == nil || p == nil || l == nil {
+	if cfg.DelayCap < cfg.FirstDelay {
+		return nil, errors.New("callbacks: the delay cap is below the first delay")
+	}
+	if p.Record == nil || p.Signer == nil || p.Poster == nil || p.Sent == nil || p.Health == nil || p.Clock == nil || p.Jitter == nil {
 		return nil, errors.New("callbacks: a port is missing")
 	}
-	return &Deliverer{cfg: cfg, rec: r, signer: s, post: p, sent: l}, nil
+	return &Deliverer{cfg: cfg, p: p, sem: map[string]chan struct{}{}}, nil
+}
+
+// slot takes one of the tenant's concurrency places, or gives up with the context.
+func (d *Deliverer) slot(ctx context.Context, tenant string) (func(), error) {
+	d.mu.Lock()
+	ch, ok := d.sem[tenant]
+	if !ok {
+		ch = make(chan struct{}, d.cfg.TenantConcurrency)
+		d.sem[tenant] = ch
+	}
+	d.mu.Unlock()
+	select {
+	case ch <- struct{}{}:
+		return func() { <-ch }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// window is the largest wait after the n-th failed attempt (n from 1): the first delay doubled n-1 times, never above the cap.
+func (d *Deliverer) window(n int) time.Duration {
+	w := d.cfg.FirstDelay
+	for i := 1; i < n; i++ {
+		if w >= d.cfg.DelayCap-w {
+			return d.cfg.DelayCap
+		}
+		w += w
+	}
+	if w > d.cfg.DelayCap {
+		return d.cfg.DelayCap
+	}
+	return w
 }
 
 // eventIDBytes is how much of the digest an event_id keeps: the length of this string in bytes, whose hex form is the widest body the contract admits (32 alphanumerics). A shape, not a limit.
@@ -160,7 +241,7 @@ func (d *Deliverer) build(ctx context.Context, f Fact) (string, []byte, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	keyID, val, err := d.signer.Sign(ctx, canon)
+	keyID, val, err := d.p.Signer.Sign(ctx, SigLabel, canon)
 	if err != nil {
 		return "", nil, fmt.Errorf("callbacks: sign: %w", err)
 	}
@@ -176,18 +257,23 @@ func (d *Deliverer) build(ctx context.Context, f Fact) (string, []byte, error) {
 	return id, body, nil
 }
 
-// Deliver reports f to the tenant's callback. The Record event must exist first (INV-30); an event already accepted is not sent again; every attempt sends the same
-// bytes; an attempt that times out, fails on the network or meets a 5xx or 429 is tried again until the budget is spent.
+// Deliver reports f to the tenant's callback. The Record event must exist first and must be the one f describes (INV-30); an event already accepted is not sent again; an
+// endpoint marked unhealthy is not posted to; every attempt sends the same bytes; an attempt that times out, fails on the network or meets a 3xx, 408, 429 or 5xx is tried again
+// after a full-jitter wait until the attempts are spent; a 401 or 404 marks the endpoint unhealthy; any other 4xx stops. A failed callback changes no outcome: the deliverer has no
+// port that writes one.
 func (d *Deliverer) Deliver(ctx context.Context, f Fact) (Result, error) {
-	ok, err := d.rec.Recorded(ctx, f.RecordEventID)
+	ev, ok, err := d.p.Record.Event(ctx, f.RecordEventID)
 	if err != nil {
 		return Result{}, fmt.Errorf("callbacks: read the Record: %w", err)
 	}
 	if !ok {
 		return Result{}, ErrNotRecorded
 	}
+	if ev.Kind != f.Kind || ev.TenantID != f.TenantID || ev.ProposalID != f.ProposalID || ev.CorrelationID != f.CorrelationID {
+		return Result{}, ErrRecordMismatch
+	}
 	res := Result{EventID: EventID(f.RecordEventID)}
-	done, err := d.sent.WasSent(ctx, res.EventID)
+	done, err := d.p.Sent.WasSent(ctx, res.EventID)
 	if err != nil {
 		return res, fmt.Errorf("callbacks: read the sent: %w", err)
 	}
@@ -195,28 +281,68 @@ func (d *Deliverer) Deliver(ctx context.Context, f Fact) (Result, error) {
 		res.AlreadyDelivered = true
 		return res, nil
 	}
+	bad, err := d.p.Health.Unhealthy(ctx, f.TenantID)
+	if err != nil {
+		return res, fmt.Errorf("callbacks: read the endpoint's health: %w", err)
+	}
+	if bad {
+		return res, ErrEndpointUnhealthy
+	}
 	_, body, err := d.build(ctx, f)
 	if err != nil {
 		return res, err
 	}
-	for res.Attempts < d.cfg.RetryBudget {
+	for res.Attempts < d.cfg.Attempts {
 		if err := ctx.Err(); err != nil {
 			return res, err
 		}
 		res.Attempts++
-		actx, cancel := context.WithTimeout(ctx, d.cfg.Timeout)
-		status, perr := d.post.Post(actx, body)
-		cancel()
+		status, perr := d.attempt(ctx, f.TenantID, body)
 		switch {
+		case errors.Is(perr, egress.ErrEgressDenied):
+			return res, perr
 		case perr == nil && status >= http.StatusOK && status < http.StatusMultipleChoices:
-			if err := d.sent.MarkSent(ctx, res.EventID); err != nil {
+			if err := d.p.Sent.MarkSent(ctx, res.EventID); err != nil {
 				return res, fmt.Errorf("callbacks: mark delivered: %w", err)
 			}
 			res.Delivered = true
 			return res, nil
-		case perr == nil && status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusTooManyRequests:
+		case perr == nil && (status == http.StatusUnauthorized || status == http.StatusNotFound):
+			if err := d.p.Health.MarkUnhealthy(ctx, f.TenantID, status); err != nil {
+				return res, fmt.Errorf("callbacks: mark the endpoint unhealthy: %w", err)
+			}
+			return res, fmt.Errorf("%w: status %d", ErrEndpointUnhealthy, status)
+		case perr == nil && status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusTooManyRequests && status != http.StatusRequestTimeout:
 			return res, fmt.Errorf("%w: status %d", ErrRefused, status)
+		}
+		if res.Attempts == d.cfg.Attempts {
+			break
+		}
+		w := d.window(res.Attempts)
+		wait := d.p.Jitter(w)
+		if wait < 0 {
+			wait = 0
+		}
+		if wait > w {
+			wait = w
+		}
+		select {
+		case <-d.p.Clock.After(wait):
+		case <-ctx.Done():
+			return res, ctx.Err()
 		}
 	}
 	return res, ErrBudgetSpent
+}
+
+// attempt posts once, inside the tenant's concurrency cap and the attempt's timeout.
+func (d *Deliverer) attempt(ctx context.Context, tenant string, body []byte) (int, error) {
+	release, err := d.slot(ctx, tenant)
+	if err != nil {
+		return 0, err
+	}
+	defer release()
+	actx, cancel := context.WithTimeout(ctx, d.cfg.Timeout)
+	defer cancel()
+	return d.p.Poster.Post(actx, tenant, body)
 }

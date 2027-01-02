@@ -21,7 +21,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/egress"
 )
 
-type fakeRecord struct{ have map[string]callbacks.RecordedEvent }
+type fakeRecord struct {
+	have map[string]callbacks.RecordedEvent
+}
 
 func (r fakeRecord) Event(_ context.Context, id string) (callbacks.RecordedEvent, bool, error) {
 	e, ok := r.have[id]
@@ -145,7 +147,12 @@ func cfg(attempts int) callbacks.Config {
 func newRig(t *testing.T, rec fakeRecord, p *fakePoster, c callbacks.Config) *rig {
 	t.Helper()
 	r := &rig{sent: &fakeSent{done: map[string]bool{}}, health: &fakeHealth{bad: map[string]int{}}, signer: &fakeSigner{}, clk: clock.NewManual(at)}
-	jitter := func(window time.Duration) time.Duration { r.mu.Lock(); r.waits = append(r.waits, window); r.mu.Unlock(); return window }
+	jitter := func(window time.Duration) time.Duration {
+		r.mu.Lock()
+		r.waits = append(r.waits, window)
+		r.mu.Unlock()
+		return window
+	}
 	d, err := callbacks.New(c, callbacks.Ports{Record: rec, Signer: r.signer, Poster: p, Sent: r.sent, Health: r.health, Clock: r.clk, Jitter: jitter})
 	if err != nil {
 		t.Fatal(err)
