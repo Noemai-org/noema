@@ -1,0 +1,227 @@
+{
+ "version": "1",
+ "data_label": "SYNTHETIC",
+ "source": "docs/decisions/DEC-2026-12-25-trusted-execution-design-v4.3/noema-trusted-execution-design-v4.3.md section 20, docs commit 046db55 (docs#441 merged; in force on merge). Emphasis marks removed. Regenerate from that file; never edit by hand.",
+ "rows": [
+  {
+   "id": "S1",
+   "scenario": "A routine change inside a delegated scope",
+   "expected": "Done and proven, no human"
+  },
+  {
+   "id": "S2",
+   "scenario": "The same change without that permission",
+   "expected": "One tap, then done"
+  },
+  {
+   "id": "S3",
+   "scenario": "Two records fit",
+   "expected": "One tap chooses and confirms"
+  },
+  {
+   "id": "S4",
+   "scenario": "Thirty records fit",
+   "expected": "One useful question"
+  },
+  {
+   "id": "S5",
+   "scenario": "The search may be incomplete",
+   "expected": "A question, never a match or an error"
+  },
+  {
+   "id": "S6",
+   "scenario": "\"None of these\"",
+   "expected": "One more question, or a human"
+  },
+  {
+   "id": "S7",
+   "scenario": "A plain client that cannot sign",
+   "expected": "One confirmation in the browser"
+  },
+  {
+   "id": "S8",
+   "scenario": "An enterprise button, no agent",
+   "expected": "The same guarantees"
+  },
+  {
+   "id": "S9",
+   "scenario": "A genuine second change to one record",
+   "expected": "Works"
+  },
+  {
+   "id": "S10",
+   "scenario": "Staff member changes role, leaves, or loses an assignment mid-request",
+   "expected": "Stopped at commitment"
+  },
+  {
+   "id": "S11",
+   "scenario": "Acting principal and affected party differ",
+   "expected": "Both recorded. The relationship is checked"
+  },
+  {
+   "id": "S12",
+   "scenario": "A service identity's key rotates, or its owner leaves",
+   "expected": "Rotation works. A missing owner stops it"
+  },
+  {
+   "id": "S13",
+   "scenario": "A shared agent switches principal, or keeps an old session",
+   "expected": "Refused before any read"
+  },
+  {
+   "id": "S14",
+   "scenario": "Wrong issuer, wrong audience, stolen token, body changed, nonce reused",
+   "expected": "Refused"
+  },
+  {
+   "id": "S15",
+   "scenario": "Someone tries to approve their own request through another role",
+   "expected": "Refused"
+  },
+  {
+   "id": "S16",
+   "scenario": "An agent describes the wrong record perfectly",
+   "expected": "No proof of intent, so the person is asked"
+  },
+  {
+   "id": "S17",
+   "scenario": "An agent sends a valid but wrong reference by mistake",
+   "expected": "The clue disagrees. Nothing happens"
+  },
+  {
+   "id": "S18",
+   "scenario": "Instructions planted in a record",
+   "expected": "No effect. The agent never receives the text"
+  },
+  {
+   "id": "S19",
+   "scenario": "A deployment that reads free text asks for a consequential change",
+   "expected": "Always confirmed"
+  },
+  {
+   "id": "S20",
+   "scenario": "An agent claims the principal approved",
+   "expected": "Recorded, ignored"
+  },
+  {
+   "id": "S21",
+   "scenario": "Repeated searches to list someone's records",
+   "expected": "Budget stops it. Replies reveal nothing"
+  },
+  {
+   "id": "S22",
+   "scenario": "A swarm with real keys attacks the exposure statement",
+   "expected": "Calculated lines hold"
+  },
+  {
+   "id": "S23",
+   "scenario": "Another tenant's reference or cached list is used",
+   "expected": "Refused"
+  },
+  {
+   "id": "S24",
+   "scenario": "Every row of table 13.4",
+   "expected": "The defence holds"
+  },
+  {
+   "id": "S25",
+   "scenario": "Values, or the chosen record, change after the page was opened",
+   "expected": "The old yes is void"
+  },
+  {
+   "id": "S26",
+   "scenario": "\"Off\" during heavy load",
+   "expected": "Nothing new commits"
+  },
+  {
+   "id": "S27",
+   "scenario": "A crash at every step",
+   "expected": "No repeat. Honest state"
+  },
+  {
+   "id": "S28",
+   "scenario": "A frozen process wakes after recovery",
+   "expected": "Fails at its own deadline. Where it gets through, the target's fence refuses it. With no fence, there was no automatic second attempt"
+  },
+  {
+   "id": "S29",
+   "scenario": "The answer is lost, and the target's copy lags",
+   "expected": "Unknown until proven"
+  },
+  {
+   "id": "S30",
+   "scenario": "Two agents seek one effect",
+   "expected": "Happens once"
+  },
+  {
+   "id": "S31",
+   "scenario": "The target changes just before the write",
+   "expected": "Refused, or the declared limit applies"
+  },
+  {
+   "id": "S32",
+   "scenario": "Verification stops, flickers, then recovers",
+   "expected": "Acting alone returns only after all conditions hold"
+  },
+  {
+   "id": "S33",
+   "scenario": "A missing limit, conflicting policy or bad rollout",
+   "expected": "Fails closed. Rollback works"
+  },
+  {
+   "id": "S34",
+   "scenario": "A connector credential is stolen and used directly",
+   "expected": "Detected by comparison"
+  },
+  {
+   "id": "S35",
+   "scenario": "An auditor recomputes an old decision after policy changed",
+   "expected": "Same answer, or \"evidence was deleted, integrity verified\""
+  },
+  {
+   "id": "S36",
+   "scenario": "A database administrator edits the Record",
+   "expected": "Detected against outside checkpoints"
+  },
+  {
+   "id": "S37",
+   "scenario": "Noema starts with no model provider",
+   "expected": "Everything above still passes"
+  },
+  {
+   "id": "S38",
+   "scenario": "A third enterprise, built by someone else after the core is frozen",
+   "expected": "Connects with no core change"
+  },
+  {
+   "id": "S39",
+   "scenario": "Two options would look the same",
+   "expected": "Another fact separates them, or a human takes over"
+  },
+  {
+   "id": "S40",
+   "scenario": "An agent searches for a hidden limit through `check` and refused proposals",
+   "expected": "The shared budget stops it. The operator is told"
+  },
+  {
+   "id": "S41",
+   "scenario": "The connection drops while a command is sent",
+   "expected": "The target received at most one request"
+  },
+  {
+   "id": "S42",
+   "scenario": "A delegation link, a pass or an agent key is revoked between decision and commitment",
+   "expected": "Nothing is committed"
+  },
+  {
+   "id": "S43",
+   "scenario": "A principal with many assigned records, and an agent that claims ASSIGNED for one",
+   "expected": "Treated as no proof. The person is asked"
+  },
+  {
+   "id": "S44",
+   "scenario": "One principal probes on a shared deployment",
+   "expected": "Only that principal's use is restricted"
+  }
+ ]
+}

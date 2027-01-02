@@ -1,0 +1,21 @@
+{
+  "actor_kind_unknown.json": "enum",
+  "binding_hash_shown.json": "additionalProperties",
+  "code_without_label.json": "required",
+  "connector_tier_unknown.json": "enum",
+  "derivation_empty.json": "minItems",
+  "derivation_op_missing.json": "required",
+  "derivation_op_unknown.json": "enum",
+  "digit_guard_label_digits_of_another_script.json": "pattern",
+  "digit_guard_label_five_digits_across_a_separator.json": "pattern",
+  "digit_guard_label_ten_digits_joined_by_commas.json": "pattern",
+  "expires_at_without_zone.json": "pattern",
+  "label_empty.json": "minLength",
+  "label_unmasked.json": "pattern",
+  "missing_next_step.json": "required",
+  "missing_packet_hash.json": "required",
+  "policy_version_shown.json": "additionalProperties",
+  "target_unmasked.json": "pattern",
+  "total_not_integer.json": "type",
+  "unknown_field.json": "additionalProperties"
+}

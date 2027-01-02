@@ -14,6 +14,7 @@ const (
 	DecisionRecordV2 Kind = "noema/decision-record/v2"
 	DecisionRecordV3 Kind = "noema/decision-record/v3"
 	DecisionRecordV4 Kind = "noema/decision-record/v4"
+	DecisionRecordV5 Kind = "noema/decision-record/v5"
 )
 
 // Authoriser is what the live path holds: it can verify to authorise or dispatch and can do nothing else. It has no replay purpose, no signing function and no path to a private key.

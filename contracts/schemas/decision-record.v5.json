@@ -2,15 +2,24 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/decision-record.v5.json",
   "title": "Decision Record",
+<<<<<<< HEAD
   "description": "Version 5 (ruling A2130, 25 Dec 2026; A2016; renumbered from 4 to 5 by A2382, because major 4 is decision-record.v4 of A2315, OD-P-326; AGENT-15): decision-record.v3 with `schema_version` major 5 and one change, the form of `sig`. The signature is over a fixed-size message, never over the document: the label `noema/decision-record/v3+sha256`, one 0x00 byte, and the SHA-256 digest (32 bytes) of the RFC 8785 (JCS) form of the document without `sig.value` (crypto.DigestSigningMessage). The message is the same size whatever the document, so a key service whose message limit is smaller than the largest document this contract allows can sign it. Every member, bound field and rule is that of v3. A v3 document does not validate as v5, a v5 document does not validate as v3, and v3 is unchanged; a document of major 4 is not valid here either: its signatures verify as they did. Version 3 text follows. SoT §43.2 and PERD REQ-TRU-001. Produced by Trust; exactly one of seven outcomes. Written durably before any grant (SoT §48). Rules carried by the schema: CLARIFY carries a clarification and no other outcome does; WAIT carries reevaluate_at and no other outcome does; every outcome except ALLOW names at least one reason code; an ALLOW requires all three authority layers at PASS (DEC-2026-10-18; FAIL or NOT_EVALUATED on any layer makes it invalid, fail-closed). The fail-closed evaluation order, evidence freshness and policy precedence are Trust's behaviour, not the schema's. tenant_id and correlation_id are carried because SoT §43 requires them on every object. Version 3 (ruling A889, 5 Dec 2026): decision-record.v2 plus ten optional members (actor_kind, delegation_ref, assurance, effect_state, finality, slot_key, slot_epoch, connector_tier, approval_packet_hash, evidence_finding_ref; the tenth added by A921); none is required, and a record that carries none is a valid v3 record apart from its version. schema_version is major 3, and `sig` is HMAC-SHA-256 with the grant keys (`sig.key_id` names the key) over its own domain label `noema/decision-record/v3`, one 0x00 byte, and the RFC 8785 (JCS) form of the record without `sig.value` (the key_id stays in the signed bytes, so a signature cannot be re-attributed to another key). The bound fields are those of v2 and every optional member that is present. A v2 record does not validate as v3, and a v3 record does not validate as v2.",
   "type": "object",
   "properties": {
     "schema_version": {
       "description": "Contract version of this document: major 5. A v3 document carries major 3 and a v4 document major 4; neither is valid here.",
+=======
+  "description": "SoT §43.2 and PERD REQ-TRU-001. Produced by Trust; exactly one of seven outcomes. Written durably before any grant (SoT §48). Rules carried by the schema: CLARIFY carries a clarification and no other outcome does; WAIT carries reevaluate_at and no other outcome does; every outcome except ALLOW names at least one reason code; an ALLOW requires all three authority layers at PASS (DEC-2026-10-18; FAIL or NOT_EVALUATED on any layer makes it invalid, fail-closed). The fail-closed evaluation order, evidence freshness and policy precedence are Trust's behaviour, not the schema's. tenant_id and correlation_id are carried because SoT §43 requires them on every object. Version 3 (ruling A889, 5 Dec 2026): decision-record.v2 plus ten optional members (actor_kind, delegation_ref, assurance, effect_state, finality, slot_key, slot_epoch, connector_tier, approval_packet_hash, evidence_finding_ref; the tenth added by A921); none is required, and a record that carries none is a valid v3 record apart from its version. schema_version is major 3, and `sig` is HMAC-SHA-256 with the grant keys (`sig.key_id` names the key) over its own domain label `noema/decision-record/v3`, one 0x00 byte, and the RFC 8785 (JCS) form of the record without `sig.value` (the key_id stays in the signed bytes, so a signature cannot be re-attributed to another key). The bound fields are those of v2 and every optional member that is present. A v2 record does not validate as v3, and a v3 record does not validate as v2. Minor 3.1 (A2285; AGENT-15, additive): reason_codes reads the closed list of enums.v5, which is that of the versions before it and CAPABILITY_MODE_NOT_SET, a write refused because its capability has no mode setting (REQ-TRU-017). A record that states the code says 3.1; every other record is unchanged and stays valid at the version it says. Version 4 (ruling A2315, OD-P-326; AGENT-15, ruling of 28 Dec 2026): decision-record.v3 with its reason codes read from enums.v6, which adds the core reason code EVALUATION_FAILED (an evaluation that failed, so a person has the decision). decision-record.v2 and v3 are not edited and still read enums.v5. v5 (TRU-14; A2381, A2410): v4 with the enums reference moved to enums.v7, so the reasons CAPABILITY_NOT_ENABLED and SECURITY_SIGNAL are valid; nothing else changes.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "Contract version of this record: major 5. v1 to v4 records carry major 1 to 4 and are not valid here.",
+>>>>>>> origin/main
       "type": "string",
       "pattern": "^5\\.[0-9]+$"
     },
     "tenant_id": {
+<<<<<<< HEAD
       "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
     },
     "correlation_id": {
@@ -24,12 +33,31 @@
     },
     "intent_hash": {
       "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+=======
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/TenantId"
+    },
+    "correlation_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/CorrelationId"
+    },
+    "decision_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DecisionId"
+    },
+    "intent_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/IntentId"
+    },
+    "intent_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Hash"
+>>>>>>> origin/main
     },
     "disposition_decision_id": {
       "description": "Set on an action decision to name the ESCALATE disposition decision it serves (SOT-C-04, REQ-TRU-010). No grant ever comes from a non-ALLOW record.",
       "oneOf": [
         {
+<<<<<<< HEAD
           "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
+=======
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DecisionId"
+>>>>>>> origin/main
         },
         {
           "type": "null"
@@ -37,7 +65,11 @@
       ]
     },
     "outcome": {
+<<<<<<< HEAD
       "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/DecisionOutcome"
+=======
+      "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/DecisionOutcome"
+>>>>>>> origin/main
     },
     "reason_codes": {
       "type": "array",
@@ -45,7 +77,11 @@
         "description": "Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the catalogue and in the pack's namespace is checked by core and packcheck.",
         "oneOf": [
           {
+<<<<<<< HEAD
             "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/CoreReasonCode"
+=======
+            "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/CoreReasonCode"
+>>>>>>> origin/main
           },
           {
             "type": "string",
@@ -59,6 +95,7 @@
       "type": "object",
       "properties": {
         "technical": {
+<<<<<<< HEAD
           "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/AuthorityResult"
         },
         "policy": {
@@ -66,6 +103,15 @@
         },
         "business": {
           "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/AuthorityResult"
+=======
+          "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/AuthorityResult"
+        },
+        "policy": {
+          "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/AuthorityResult"
+        },
+        "business": {
+          "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/AuthorityResult"
+>>>>>>> origin/main
         }
       },
       "required": [
@@ -79,7 +125,11 @@
       "description": "A574/A577: a required key. The sealed context snapshot the decision rests on; null for an outcome reached before the evidence was evaluated (REJECT, CLARIFY, WAIT, ESCALATE, UNKNOWN), never for ALLOW or CONFIRM.",
       "oneOf": [
         {
+<<<<<<< HEAD
           "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SnapshotId"
+=======
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SnapshotId"
+>>>>>>> origin/main
         },
         {
           "type": "null"
@@ -111,7 +161,11 @@
             "type": "object",
             "properties": {
               "source": {
+<<<<<<< HEAD
                 "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PackId"
+=======
+                "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+>>>>>>> origin/main
               },
               "age_seconds": {
                 "type": "integer",
@@ -119,10 +173,17 @@
                 "maximum": 9007199254740991
               },
               "effective_limit_seconds": {
+<<<<<<< HEAD
                 "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PositiveInt"
               },
               "limit_set_by": {
                 "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/LimitSetBy"
+=======
+                "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PositiveInt"
+              },
+              "limit_set_by": {
+                "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/LimitSetBy"
+>>>>>>> origin/main
               }
             },
             "required": [
@@ -143,6 +204,7 @@
       "$ref": "https://contracts.noema.invalid/clarification.v1.json"
     },
     "reevaluate_at": {
+<<<<<<< HEAD
       "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
     },
     "evaluated_at": {
@@ -165,11 +227,36 @@
     },
     "actor_kind": {
       "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/ActorKind"
+=======
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "evaluated_at": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "issued_at": {
+      "description": "When Trust issued this record, on the simulated clock (ruling A13). Signed.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "expires_at": {
+      "description": "When this record stops being usable, on the simulated clock (ruling A13). Signed.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "sig": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Sig"
+    },
+    "freeze_event_id": {
+      "description": "A802 (additive, v2): on a decision that resolves a contradiction freeze, the Record event ID of the CONTRADICTION_FREEZE_SET row it clears. The operator route that resolves a freeze refuses a decision that does not name the row, and the freeze-cleared writer (core-trust or admin) checks it against the row (INV-20). Absent on every other decision; null is not allowed. It is a signed member when present.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/RecordEventId"
+    },
+    "actor_kind": {
+      "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/ActorKind"
+>>>>>>> origin/main
     },
     "delegation_ref": {
       "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DelegationId"
     },
     "assurance": {
+<<<<<<< HEAD
       "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/Assurance"
     },
     "effect_state": {
@@ -177,6 +264,15 @@
     },
     "finality": {
       "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/Finality"
+=======
+      "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/Assurance"
+    },
+    "effect_state": {
+      "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/EffectState"
+    },
+    "finality": {
+      "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/Finality"
+>>>>>>> origin/main
     },
     "slot_key": {
       "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
@@ -196,7 +292,11 @@
       ]
     },
     "approval_packet_hash": {
+<<<<<<< HEAD
       "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+=======
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Hash"
+>>>>>>> origin/main
     },
     "evidence_finding_ref": {
       "description": "A921: the finding the releasing decision rests on. A release of an effect slot requires this value to equal the finding ID stored with the release (an Outcome finding of absence, A888). 1 to 200 characters of the slot-key character set, as the stored finding ID is 1 to 200 characters. Absent on every decision that releases nothing.",
