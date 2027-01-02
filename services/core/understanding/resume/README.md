@@ -15,6 +15,10 @@ A customer's follow-up turn names a conversation by an investigation reference (
 
 Order in `resume.go`: an incomplete resolver is a configuration error with no read; an invalid session or a non-investigation reference is `ErrNotFound`; the latest intent of the correlation is read as the session's tenant (`intentstore.Reader.Latest`); unknown, another tenant's and another chain all end as `ErrNotFound`; a stored document that names another principal records a `SECURITY_EVENT` through `Denials` and answers the same `ErrNotFound`; only then `States.Terminal` is asked and an ended investigation is `ErrTerminal`. `cmd/core/wire_understanding.go` builds a resolver per tenant. Tests: `resume_test.go`.
 
+## Agents (ING-21)
+
+`Resolver.OpenForAgent` is `Open` for an agent session: the stored intent must name the session's principal and the session's agent (`principal.agent_id`). Any other case (another agent, another principal, a customer's intent) is `ErrNotFound` with a security event; a missing or another tenant's reference is the same `ErrNotFound` with none. Not yet wired to a route: see `status/ING-21.md`.
+
 ## What is not done
 
 - The old README said the `Denials` and `States` implementations over the Record were later work; they are wired through `orchestrator/portadapters/resumestate` (an importer of this package). Their completeness is not checked here.
