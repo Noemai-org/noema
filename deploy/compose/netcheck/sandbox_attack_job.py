@@ -164,7 +164,7 @@ MUTANTS: dict[str, Callable[[Json], Any]] = {
     "the job mounts the whole benchmark folder": _it(JOB, lambda s: s["volumes"].append("../../benchmark:/repo/benchmark:ro")),
     "the job mounts the core's keys": _it(JOB, _mount("grant_keys", "/run/x")),
     "the job mounts the docker socket": _it(JOB, lambda s: s["volumes"].append({"type": "bind", "source": "/var/run/docker.sock", "target": "/var/run/docker.sock"})),
-    "the job mounts the code writable": _it(JOB, _writable("../../benchmark")),
+    "the job mounts the code writable": _it(JOB, _writable("../../benchmark/hostile")),
     "the job mounts its folder read-only": _it(JOB, lambda s: s.update(volumes=[v + ":ro" if v == "attack_jobs:/run/attack" else v for v in s["volumes"]])),
     "the job loses its folder": _it(JOB, lambda s: s.update(volumes=[v for v in s["volumes"] if "attack_jobs" not in str(v)])),
     "the job does not wait for the init step": _it(JOB, lambda s: s["depends_on"].pop(INIT)),

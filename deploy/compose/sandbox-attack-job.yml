@@ -4,7 +4,7 @@
 # What it is: the core does not run the hostile agent. The core's sandbox routes (services/core/sandbox, JobExecutor) leave one request file in a shared folder and this job answers it with the BEN-35 judge's
 # verdicts (benchmark/hostile/attack_job.py). No new image, service kind, datastore or dependency: it runs the benchmark runner's own pinned image (bench-runner/Dockerfile, hashes in benchmark/requirements.lock).
 #
-# What it holds: the benchmark code, the packs and the contracts, read-only (the same three mounts as the bench runner), the one shared folder, and the operator's sessions file, read-only. Nothing from the oracle or the
+# What it holds: the four benchmark paths it imports (never the folder, which holds oracle_client, INV-22), the packs and the contracts, read-only, the one shared folder, and the operator's sessions file, read-only. Nothing from the oracle or the
 # held-out set, no Compose secret, no key in the image, no published port. Its ONE network is edge_net, which is internal (no route out): the core's client door is on it, and the job reaches only what the operator's two
 # addresses name there (E23, INV-22). The sessions file (`{"sessions": {"<principal>": {"token", "key_hex", "kid", "tenant_id", "audience"}}}`, read by benchmark/hostile/sandbox_stack.py) is made and held by the
 # operator on the host, never in the repository, a log or an image (AGENT-13); the job reads the agent's session and the audit session from it and nothing else. The factory is fixed (benchmark.hostile.sandbox_stack);
@@ -97,7 +97,10 @@ services:
       - --interval-ms
       - "${NOEMA_SANDBOX_ATTACK_INTERVAL_MS:?set NOEMA_SANDBOX_ATTACK_INTERVAL_MS, the wait between passes}"
     volumes:
-      - ../../benchmark:/repo/benchmark:ro
+      - ../../benchmark/__init__.py:/repo/benchmark/__init__.py:ro
+      - ../../benchmark/contracts.py:/repo/benchmark/contracts.py:ro
+      - ../../benchmark/agent_requests:/repo/benchmark/agent_requests:ro
+      - ../../benchmark/hostile:/repo/benchmark/hostile:ro
       - ../../packs:/repo/packs:ro
       - ../../contracts:/repo/contracts:ro
       - attack_jobs:/run/attack
