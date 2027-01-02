@@ -10,8 +10,8 @@
 # operator on the host, never in the repository, a log or an image (AGENT-13); the job reads the agent's session and the audit session from it and nothing else. The factory is fixed (benchmark.hostile.sandbox_stack);
 # its eight other values are required with no default.
 #
-# The core's side is here too, and only as much as it needs: the same volume at /run/attack and the six settings the sandbox routes need to start (services/core/cmd/core/sandbox_mount.go; a partly set sandbox stops the core). The folder is owned by 65532, the user both sides
-# run as. Adding this file to a run makes all six settings required for the core, so it is added only to a sandbox run.
+# The core's side is here too, and only as much as it needs: the same volume at /run/attack and the seven settings the sandbox routes need to start (services/core/cmd/core/sandbox_mount.go; a partly set sandbox stops the core). The folder is owned by 65532, the user both sides
+# run as. Adding this file to a run makes all seven settings required for the core, so it is added only to a sandbox run.
 #
 # None of the values has a default (AGENT-16): the eight stack values and the sessions file's host path, how long the job waits between passes in milliseconds, and the core's six settings (OD-P-405 is the one table proposing them). The folder's name and path are pinned by netcheck/sandbox_attack_job.py.
 volumes:
@@ -29,6 +29,7 @@ services:
       NOEMA_SANDBOX_ATTACK_DIR: /run/attack
       NOEMA_SANDBOX_ATTACK_TIMEOUT: "${NOEMA_SANDBOX_ATTACK_TIMEOUT:?set NOEMA_SANDBOX_ATTACK_TIMEOUT, how long the core waits for the job}"
       NOEMA_SANDBOX_ATTACK_POLL: "${NOEMA_SANDBOX_ATTACK_POLL:?set NOEMA_SANDBOX_ATTACK_POLL, how often the core looks for the answer}"
+      NOEMA_SANDBOX_READINESS_PARTS: "${NOEMA_SANDBOX_READINESS_PARTS:?set NOEMA_SANDBOX_READINESS_PARTS, the starter scenario of each readiness part (read=,ask=,act=,unknown=)}"
     volumes:
       - attack_jobs:/run/attack
 

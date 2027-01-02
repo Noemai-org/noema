@@ -44,11 +44,11 @@ class Overlay(unittest.TestCase):
         for var in re.findall(r"\$\{(NOEMA_SANDBOX_[A-Z_]+)[^}]*\}", text):
             self.assertRegex(text, rf"\$\{{{var}:\?")
 
-    def test_the_core_gets_the_folder_and_the_six_settings_and_nothing_else(self) -> None:
+    def test_the_core_gets_the_folder_and_the_seven_settings_and_nothing_else(self) -> None:
         core = self.config["services"]["core"]
         self.assertEqual(set(core), {"environment", "volumes", "depends_on"})
         self.assertEqual(core["volumes"], ["attack_jobs:/run/attack"])
-        self.assertEqual(sorted(core["environment"]), sorted(["NOEMA_SANDBOX_OPEN_SIGNUP", "NOEMA_SANDBOX_READINESS_TTL", "NOEMA_SANDBOX_MAX_BODY_BYTES", "NOEMA_SANDBOX_ATTACK_DIR", "NOEMA_SANDBOX_ATTACK_TIMEOUT", "NOEMA_SANDBOX_ATTACK_POLL"]))
+        self.assertEqual(sorted(core["environment"]), sorted(["NOEMA_SANDBOX_OPEN_SIGNUP", "NOEMA_SANDBOX_READINESS_TTL", "NOEMA_SANDBOX_MAX_BODY_BYTES", "NOEMA_SANDBOX_ATTACK_DIR", "NOEMA_SANDBOX_ATTACK_TIMEOUT", "NOEMA_SANDBOX_ATTACK_POLL", "NOEMA_SANDBOX_READINESS_PARTS"]))
         self.assertEqual(core["depends_on"], {"attack-jobs-init": {"condition": "service_completed_successfully"}})
 
     def test_the_init_step_sets_the_mode_before_it_gives_the_folder_away(self) -> None:

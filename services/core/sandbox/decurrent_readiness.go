@@ -2,7 +2,9 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -51,4 +53,36 @@ func starter(id string) (Scenario, bool) {
 		}
 	}
 	return Scenario{}, false
+}
+
+// ParseReadinessParts reads "read=<id>,ask=<id>,act=<id>,unknown=<id>": exactly those four keys, once each, each naming a starter scenario. It has no default (OD-P-406).
+func ParseReadinessParts(s string) (ReadinessParts, error) {
+	var p ReadinessParts
+	seen := map[string]bool{}
+	for _, kv := range strings.Split(s, ",") {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || seen[k] {
+			return ReadinessParts{}, errors.New("sandbox: the readiness parts are read=, ask=, act= and unknown=, once each")
+		}
+		seen[k] = true
+		if _, known := starter(v); !known {
+			return ReadinessParts{}, fmt.Errorf("sandbox: the readiness part %q names no starter scenario", k)
+		}
+		switch k {
+		case "read":
+			p.Read = v
+		case "ask":
+			p.Ask = v
+		case "act":
+			p.Act = v
+		case "unknown":
+			p.Unknown = v
+		default:
+			return ReadinessParts{}, errors.New("sandbox: the readiness parts are read=, ask=, act= and unknown=, once each")
+		}
+	}
+	if len(seen) != 4 {
+		return ReadinessParts{}, errors.New("sandbox: the readiness parts are read=, ask=, act= and unknown=, once each")
+	}
+	return p, nil
 }

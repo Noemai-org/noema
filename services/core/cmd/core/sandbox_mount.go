@@ -14,9 +14,10 @@ import (
 
 // The three settings of the attack job's folder protocol, beside the sandbox package's own three. Each is required when the sandbox is on, and none has a default in code (AGENT-16).
 const (
-	envSandboxAttackDir     = "NOEMA_SANDBOX_ATTACK_DIR"
-	envSandboxAttackTimeout = "NOEMA_SANDBOX_ATTACK_TIMEOUT"
-	envSandboxAttackPoll    = "NOEMA_SANDBOX_ATTACK_POLL"
+	envSandboxAttackDir      = "NOEMA_SANDBOX_ATTACK_DIR"
+	envSandboxAttackTimeout  = "NOEMA_SANDBOX_ATTACK_TIMEOUT"
+	envSandboxAttackPoll     = "NOEMA_SANDBOX_ATTACK_POLL"
+	envSandboxReadinessParts = "NOEMA_SANDBOX_READINESS_PARTS" // optional as a whole (OD-P-406): which starter scenario stands for each part of the Decurrent-run readiness test
 )
 
 var sandboxSettings = []string{sandbox.EnvOpenSignup, sandbox.EnvReadinessTTL, sandbox.EnvMaxBodyBytes, envSandboxAttackDir, envSandboxAttackTimeout, envSandboxAttackPoll}
@@ -61,7 +62,15 @@ func mountSandbox(env Env, clk clock.Clock, next http.Handler) (http.Handler, er
 		return nil, errors.New("sandbox: " + envSandboxAttackTimeout + " and " + envSandboxAttackPoll + " must be positive durations")
 	}
 	exec := &sandbox.JobExecutor{Dir: env.Getenv(envSandboxAttackDir), Timeout: timeout, Poll: poll, Clock: clk}
-	routes := sandbox.New(cfg, sandbox.Deps{Sessions: noSession{}, Deployments: noDeployments{}, Attacks: exec, Clock: clk, Ports: sandboxPorts(exec)})
+	var parts *sandbox.ReadinessParts
+	if v := env.Getenv(envSandboxReadinessParts); v != "" {
+		p, perr := sandbox.ParseReadinessParts(v)
+		if perr != nil {
+			return nil, perr
+		}
+		parts = &p
+	}
+	routes := sandbox.New(cfg, sandbox.Deps{Sessions: noSession{}, Deployments: noDeployments{}, Attacks: exec, Clock: clk, Ports: sandboxPorts(exec), Readiness: parts})
 	mux := http.NewServeMux()
 	mux.Handle("/sandbox/api/v1/", routes)
 	mux.Handle("/", next)

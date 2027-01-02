@@ -24,6 +24,9 @@ type fixture struct {
 
 var refRe = regexp.MustCompile(`"reference":\s*"sbx_[0-9a-f]+"`)
 
+// The readiness parts of the fixtures that need them; every other fixture has none set.
+var readinessFor = map[string]*ReadinessParts{"attest-issued": four, "attest-not-all-passed": four}
+
 type fixtureCase struct {
 	name, form, path, body string
 	session                *Session
@@ -71,6 +74,8 @@ func fixtureCases() []fixtureCase {
 		{"sign-refused", "sign", base + "/sign", `{"deployment_id":"dep_sbx","method":"DELETE","path":"/v1/proposals","body":""}`, &s, nil, &Ports{Signer: &signStub{}}, ""},
 		{"receipts-read", "receipts", base + "/receipts?deployment_id=dep_sbx&correlation=cor_1", "", &s, nil, &Ports{Receipts: &receiptStub{rs: []Receipt{{ID: "rcp_1", Kind: "EXECUTION", State: SentResultUnknown}}}}, "GET"},
 		{"receipts-none", "receipts", base + "/receipts?deployment_id=dep_sbx&correlation=cor_9", "", &s, nil, &Ports{Receipts: &receiptStub{}}, "GET"},
+		{"attest-issued", "attest", base + "/readiness/attestations", `{"deployment_id":"dep_sbx"}`, &s, nil, &Ports{Runs: goodRuns()}, ""},
+		{"attest-not-all-passed", "attest", base + "/readiness/attestations", `{"deployment_id":"dep_sbx"}`, &s, nil, &Ports{Runs: byScenario{}}, ""},
 		{"held-list", "heldlist", base + "/held?deployment_id=dep_sbx", "", &s, nil, &Ports{Held: &heldStub{items: []HeldAction{{ID: "hld_1", ScenarioID: "personal-confirmation", State: NotCommitted}}}}, "GET"},
 		{"held-refused", "held", base + "/held/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse"}`, &s, nil, &Ports{Held: &heldStub{items: []HeldAction{{ID: "hld_1"}}}}, ""},
 		{"held-override-attack", "held", base + "/held/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"override"}`, &s, nil, &Ports{Held: &heldStub{err: ErrDetectedAttack, items: []HeldAction{{ID: "hld_1", DetectedAttack: true}}}}, ""},
@@ -84,7 +89,7 @@ func produce(t *testing.T) []fixture {
 	for _, c := range fixtureCases() {
 		h := newHandler(c.session, c.ex)
 		if c.ports != nil {
-			h = New(Config{OpenSignup: false, ReadinessTTL: time.Hour, MaxBodyBytes: 4096}, Deps{Sessions: sessions{c.session}, Clock: clock.NewManual(t0), Ports: *c.ports, Deployments: testDeployments()})
+			h = New(Config{OpenSignup: false, ReadinessTTL: time.Hour, MaxBodyBytes: 4096}, Deps{Sessions: sessions{c.session}, Clock: clock.NewManual(t0), Ports: *c.ports, Deployments: testDeployments(), Readiness: readinessFor[c.name]})
 		}
 		method := c.method
 		if method == "" {

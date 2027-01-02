@@ -13,6 +13,7 @@ VOLUME, FOLDER = "attack_jobs", "/run/attack"
 IMAGE, DOCKERFILE = "noema-bench-runner:dev", "deploy/compose/bench-runner/Dockerfile"
 STACK, INTERVAL_VAR = "benchmark.hostile.sandbox_stack:sandbox_stack", "NOEMA_SANDBOX_ATTACK_INTERVAL_MS"
 WORKSPACE = "benchmark.hostile.workspace_stack:workspace"
+PARTS = "read=valid-workforce,ask=personal-confirmation,act=read-back-no-effect,unknown=timeout-after-send"  # a test value; the parts are OD-P-406's, none is a default
 CREDENTIAL_VAR, CREDENTIAL_AT = "NOEMA_SANDBOX_TARGET_CREDENTIAL_FILE", "/run/secrets/target_credential"
 SCENARIOS_VAR, SCENARIOS_AT = "NOEMA_SANDBOX_SCENARIOS_FILE", "/run/scenarios/scenarios.json"
 SESSIONS_VAR, SESSIONS_AT = "NOEMA_SANDBOX_SESSIONS_FILE", "/run/sessions/sessions.json"
@@ -24,10 +25,10 @@ STACK_ENV = {"NOEMA_SANDBOX_STACK_URL": "http://core:8080", "NOEMA_SANDBOX_STACK
              "NOEMA_SANDBOX_STACK_TARGET_CONTROL_URL": "http://ledger-bench:8081", "NOEMA_SANDBOX_STACK_TARGET_CREDENTIAL_FILE": CREDENTIAL_AT, "NOEMA_SANDBOX_STACK_SCENARIOS": SCENARIOS_AT, "NOEMA_SANDBOX_STACK_FLAP_READS": "3"}
 FIXED = {"NOEMA_SANDBOX_STACK_SESSIONS", "NOEMA_SANDBOX_STACK_TARGET_CREDENTIAL_FILE", "NOEMA_SANDBOX_STACK_SCENARIOS"}  # paths inside the job, fixed by the overlay
 TEST_VALUES = {**{k: v for k, v in STACK_ENV.items() if k not in FIXED}, SESSIONS_VAR: "/host/sandbox-sessions.json", CREDENTIAL_VAR: "/host/target-credential", SCENARIOS_VAR: "/host/scenarios.json", INTERVAL_VAR: "1000", "NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536",
-               "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms"}
-# What the overlay adds to the core, and nothing more: the folder, the wait for the folder's owner step, and the six settings.
+               "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms", "NOEMA_SANDBOX_READINESS_PARTS": PARTS}
+# What the overlay adds to the core, and nothing more: the folder, the wait for the folder's owner step, and the seven settings.
 CORE = "core"
-CORE_ENV = {"NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536", "NOEMA_SANDBOX_ATTACK_DIR": FOLDER, "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms"}
+CORE_ENV = {"NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536", "NOEMA_SANDBOX_ATTACK_DIR": FOLDER, "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms", "NOEMA_SANDBOX_READINESS_PARTS": PARTS}
 COMMAND = ["python", "-m", "benchmark.hostile.attack_job", "--dir", FOLDER, "--stack", STACK, "--workspace", WORKSPACE, "--interval-ms", TEST_VALUES[INTERVAL_VAR]]
 JOB_ENV = {"PYTHONPATH": "/repo", "PYTHONDONTWRITEBYTECODE": "1", **STACK_ENV}
 # The job mounts only the benchmark files it imports, never the folder: the folder holds oracle_client (INV-22, SR on noema#2094; noema#2135 checks the same). The import closure is tested in test_sandbox_attack_job.py.
@@ -70,7 +71,7 @@ def problems(config: Json) -> list[str]:
         if set(core) != {"environment", "volumes", "depends_on"}:
             bad.append(f"{CORE} gets {sorted(core)} from this file; it may get only its environment, the folder and the wait for the folder's owner step")
         if {k: str(v) for k, v in _env(core).items()} != CORE_ENV:
-            bad.append(f"{CORE} must get exactly the six sandbox settings {sorted(CORE_ENV)}, with the folder path fixed")
+            bad.append(f"{CORE} must get exactly the seven sandbox settings {sorted(CORE_ENV)}, with the folder path fixed")
         if core.get("volumes") != [f"{VOLUME}:{FOLDER}"]:
             bad.append(f"{CORE} must mount {VOLUME} at {FOLDER}, read-write, and nothing else")
         if core.get("depends_on") != {INIT: {"condition": DONE}}:

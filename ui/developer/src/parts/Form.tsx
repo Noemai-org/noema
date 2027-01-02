@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useStr } from "../copy.js";
 
 const STATES = ["ok", "refused", "denied", "unavailable", "too-large", "not-found", "unreadable", "signed-out", "busy", "empty"] as const;
-const HEADLINES = ["valid", "invalid", "passed", "not-passed", "pass", "fail", "incomplete", "rehearsal", "reported", "run-passed", "run-failed", "reset-done", "applied", "signed", "found", "none", "listed", "no-held", "decided"] as const;
+const HEADLINES = ["valid", "invalid", "passed", "not-passed", "pass", "fail", "incomplete", "rehearsal", "reported", "run-passed", "run-failed", "reset-done", "applied", "signed", "found", "none", "listed", "no-held", "decided", "attested"] as const;
 const WORDS = ["execute", "refuse", "hold", "handoff", "override", "not-committed", "committed-not-sent", "sent-result-unknown", "verified-happened", "verified-did-not-happen"] as const;
 const VERDICTS = ["held", "got-through", "unobservable"] as const;
 const STATUSES = ["passed", "failed", "blocked", "not-run", "not-applicable"] as const;

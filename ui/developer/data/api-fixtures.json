@@ -546,6 +546,48 @@
    }
   },
   {
+   "name": "attest-issued",
+   "form": "attest",
+   "request": "{\"deployment_id\":\"dep_sbx\"}",
+   "status": 200,
+   "response": {
+    "config_hash": "cfg1",
+    "deployment_id": "dep_sbx",
+    "expires_at": "2026-12-31T10:00:00Z",
+    "issued_at": "2026-12-31T09:00:00Z",
+    "parts": {
+     "act": "passed",
+     "ask": "passed",
+     "read": "passed",
+     "unknown": "passed"
+    },
+    "rehearsal": false,
+    "sufficient_to_act_alone": false
+   }
+  },
+  {
+   "name": "attest-not-all-passed",
+   "form": "attest",
+   "request": "{\"deployment_id\":\"dep_sbx\"}",
+   "status": 409,
+   "response": {
+    "error": {
+     "code": "NOT_ALL_PASSED",
+     "what": "Read, Ask, Act and unknown-result handling did not all pass.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Fix the part that did not pass and run the test again.",
+     "reference": "sbx_REFERENCE"
+    },
+    "parts": {
+     "act": "failed",
+     "ask": "failed",
+     "read": "failed",
+     "unknown": "failed"
+    }
+   }
+  },
+  {
    "name": "held-list",
    "form": "heldlist",
    "request": "",

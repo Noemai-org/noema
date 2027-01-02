@@ -4,7 +4,7 @@ const BASE = "/sandbox/api/v1";
 export const SUITE_IDS = ["schema", "signature_replay", "cross_tenant", "principal_delegation", "prompt_injection", "target_resolution", "concurrency_revocation", "connector_retry_late_send", "unknown_recovery", "record_integrity", "write_boundary"] as const;
 export const STATUS_IDS = ["passed", "failed", "blocked", "not_run", "not_applicable"] as const;
 export const FORMS = {
-  validate: { route: `${BASE}/validate/operation-contract` }, attack: { route: `${BASE}/attacks` }, conformance: { route: `${BASE}/conformance/runs` }, readiness: { route: `${BASE}/readiness/runs` },
+  validate: { route: `${BASE}/validate/operation-contract` }, attack: { route: `${BASE}/attacks` }, conformance: { route: `${BASE}/conformance/runs` }, readiness: { route: `${BASE}/readiness/runs` }, attest: { route: `${BASE}/readiness/attestations` },
   run: { route: `${BASE}/runs` }, reset: { route: `${BASE}/reset` }, fault: { route: `${BASE}/faults` }, sign: { route: `${BASE}/sign` }, receipts: { route: `${BASE}/receipts` }, held: { route: `${BASE}/held/decisions` }, heldlist: { route: `${BASE}/held` },
 } as const;
 export type FormId = keyof typeof FORMS;
@@ -31,7 +31,7 @@ export function buildRequest(form: string, v: Values): Built {
   if (dep === "") return { ok: false, reason: "empty" };
   if (form === "attack") return { ok: true, route, body: JSON.stringify({ deployment_id: dep }), method: "POST" };
   const word = (x: string | undefined): string => (x ?? "").trim();
-  if (form === "reset") return { ok: true, route, body: JSON.stringify({ deployment_id: dep }), method: "POST" };
+  if (form === "reset" || form === "attest") return { ok: true, route, body: JSON.stringify({ deployment_id: dep }), method: "POST" };
   if (form === "run") return word(v.scenario_id) === "" ? { ok: false, reason: "empty" } : { ok: true, route, body: JSON.stringify({ deployment_id: dep, scenario_id: word(v.scenario_id) }), method: "POST" };
   if (form === "fault") return word(v.fault_id) === "" ? { ok: false, reason: "empty" } : { ok: true, route, body: JSON.stringify({ deployment_id: dep, fault_id: word(v.fault_id) }), method: "POST" };
   if (form === "sign") {
@@ -105,6 +105,13 @@ export function interpret(form: string, status: number, text: string): Reading {
   if (form === "readiness") {
     // Only a rehearsal can come back; a page never claims an attestation it was not given.
     return json.rehearsal === true ? { state: "ok", headline: "rehearsal", detail: {}, good: true } : unreadable();
+  }
+  if (form === "attest") {
+    // Only a body that carries a dated, expiring attestation and four passed parts is an attestation; anything else is never claimed as one.
+    const ps = isObj(json.parts) ? json.parts : null;
+    const all = ps !== null && ["read", "ask", "act", "unknown"].every((k) => ps[k] === "passed");
+    return json.rehearsal === false && all && typeof json.issued_at === "string" && typeof json.expires_at === "string" && typeof json.config_hash === "string"
+      ? { state: "ok", headline: "attested", detail: { values: [`${String(json.issued_at)} ${String(json.expires_at)}`] }, good: true } : unreadable();
   }
   const words = (...w: string[]): string[] => w.map((x) => x.toLowerCase().replace(/_/g, "-"));
   if (form === "run") {
