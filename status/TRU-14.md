@@ -303,7 +303,6 @@ The second kind named here before, a later step refused before the policy, is re
 ## Pre-work for the next agent
 - Next: the capability-status field for CAPABILITY_NOT_ENABLED (pack contract bump); then the enums version for SECURITY_SIGNAL.
 - Do not touch: merged contract versions.
-||||||| 59489fe47
 
 # Session 2027-01-01 · TRU-14 (build fix: the v5 signer takes a context)
 ## Session summary
