@@ -9,9 +9,9 @@ Test vector (SYNTHETIC, not your seed): `abc` gives `ba7816bf8f01cfea414140de5da
 
 ## Steps for the Founder
 1. Make the seed and keep it in your password manager. Do not paste it into chat, a PR, a log or a file in the repository.
-2. Print its fingerprint without showing the seed on screen (type the seed when prompted, or pipe it from your password manager's CLI):
+2. Print its fingerprint without showing the seed on screen (pipe it in from your password manager's CLI; never type it on a command line or at a prompt, where it can reach your shell history):
    ```bash
-   python3 -I tools/ci/seed_fingerprint.py < /path/to/a/file/only/you/read
+   <your password manager's command that prints the seed> | python3 -I tools/ci/seed_fingerprint.py
    ```
    The command prints one 64-character line and nothing else. An empty seed exits with code 2.
 3. Commit that line under "Hidden-run seed fingerprints" in `status/G3.md` as `fingerprint practice <hex> status: unused` (or `final`), as the existing lines are written.
