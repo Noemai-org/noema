@@ -1,0 +1,6 @@
+{
+  "proposal_id": "prp_synth0001",
+  "hold_reason": "OPERATOR_STOP",
+  "expires_at": "2027-01-02T10:00:00Z",
+  "operator_note": "free text"
+}
