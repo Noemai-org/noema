@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -35,6 +36,8 @@ const (
 
 // orchestratorRecorder is an orchestrator.Recorder over one investigation store per tenant. A tenant with no store is an error and never another tenant's store (INV-12).
 type orchestratorRecorder struct {
+	// mu guards stores for the one swap a test world makes in the middle of a run (swapStore) against the sweep that reads it (For); the map is otherwise built once and only read.
+	mu     sync.RWMutex
 	stores map[string]*investigations.Store
 	// proposals is each tenant's proposal store (BEN-39 P6b): the same pool and signer, and an input check that takes the Record's PROPOSAL_RECEIVED only.
 	proposals map[string]*investigations.Store
@@ -51,9 +54,20 @@ var _ orchestrator.Recorder = (*orchestratorRecorder)(nil)
 // ErrNoStoreForTenant marks a tenant that has no login file: nothing is asked of any database.
 var ErrNoStoreForTenant = errors.New("cmd/core: no orchestrator login is configured for this tenant")
 
+// swapStore puts a store in place of the tenant's and gives back the one it replaced, under the lock that For reads by.
+func (r *orchestratorRecorder) swapStore(tenantID string, s *investigations.Store) *investigations.Store {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	prev := r.stores[tenantID]
+	r.stores[tenantID] = s
+	return prev
+}
+
 // For returns the tenant's own store, or an error. It never falls back to another tenant's store or to a default.
 func (r *orchestratorRecorder) For(tenantID string) (*investigations.Store, error) {
+	r.mu.RLock()
 	s, ok := r.stores[tenantID]
+	r.mu.RUnlock()
 	if !ok || !tenantFileRe.MatchString(tenantID) {
 		return nil, ErrNoStoreForTenant
 	}

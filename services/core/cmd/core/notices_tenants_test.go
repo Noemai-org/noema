@@ -25,11 +25,11 @@ func (deadLogin) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) {
 
 // breaks puts a changed copy of the tenant's store in its place and gives back what mends it.
 func (w *wtWorld) breaks(tenant string, how func(*investigations.Store)) (mend func()) {
-	real := w.in.rec.stores[tenant]
+	real, _ := w.in.rec.For(tenant)
 	broken := *real
 	how(&broken)
-	w.in.rec.stores[tenant] = &broken
-	return func() { w.in.rec.stores[tenant] = real }
+	w.in.rec.swapStore(tenant, &broken)
+	return func() { w.in.rec.swapStore(tenant, real) }
 }
 
 func noLogin(s *investigations.Store)  { s.Pool = deadLogin{} }
