@@ -326,7 +326,7 @@ func TestModeTwoTakesItsAgentEdgeLimitsOrTheCoreDoesNotStart(t *testing.T) {
 	complete := write("limits-ok.json", `{"agent_requests":7,"agent_window_s":11,"target_denials":5,"denial_window_s":13,"security_events":3,"security_window_s":17}`)
 	zero := write("limits-zero.json", `{"agent_requests":0,"agent_window_s":11,"target_denials":5,"denial_window_s":13,"security_events":3,"security_window_s":17}`)
 	build := func(limits string) error {
-		e := envMap{EnvAgentIngressSettings: settings, EnvAgentKeyListDir: t.TempDir(), EnvInputRecordTimeout: "3s"}
+		e := envMap{EnvAgentIngressSettings: settings, EnvAgentKeyListDir: t.TempDir(), EnvInputRecordTimeout: "3s", EnvPublicAddress: "https://noema.synthetic.example"} // SYNTHETIC (A2214)
 		for k, v := range idp.env {
 			e[k] = v
 		}
