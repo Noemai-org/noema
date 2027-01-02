@@ -65,7 +65,7 @@ func unknownHold() web.HeldFacts {
 	return h
 }
 
-func heldRig(t *testing.T, f *fakeHeld, max int) (*rig, *fakeOps) {
+func heldRig(t *testing.T, f *fakeHeld, max int, extra ...func(*web.Config)) (*rig, *fakeOps) {
 	t.Helper()
 	ac, ops := &fakeAC{}, newOps()
 	ops.held = opsclient.HeldAnswer{Decided: true, Decision: "REFUSE", DecidedAt: t0}
@@ -77,6 +77,9 @@ func heldRig(t *testing.T, f *fakeHeld, max int) (*rig, *fakeOps) {
 		c.Access = am
 		c.Approvals, c.ActionItems, c.Labels, c.ActionScanMax = ac, ac, packetLabels, 100
 		c.Held, c.HeldReasonMax = f, max
+		for _, e := range extra {
+			e(c)
+		}
 	}})
 	for name, p := range map[string]idptest.Person{
 		"holder":   {Subject: "usr_holdr1", Groups: []string{"noema-holders"}, Permissions: []string{"held.override", "held.decide"}},

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-hold-list.v1.json",
+  "title": "Console list of open holds (v1)",
+  "description": "UI-08 console, the operator's list of open holds (REQ-UI-003, REQ-SEC-004; INV-12; AGENT-15, AGENT-16; O9 of docs#485; R20 of 2 Jan 2027 and the Founder's configuration decision of the same day). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. A RESPONSE only: one page of the open holds of the caller's own tenant, newest first. A hold is open when no closing decision stands on it and it has not expired. The page size is the enterprise's own value (a setting with no default); next_cursor is the position of the last hold of this page, opaque to the page, or null on the last page. It carries no tenant, person, evidence or token (INV-12).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "holds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/HoldSummary"
+      }
+    },
+    "next_cursor": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,256}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "holds",
+    "next_cursor"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "HoldSummary": {
+      "type": "object",
+      "properties": {
+        "hold_ref": {
+          "type": "string",
+          "pattern": "^hld_[0-9A-Za-z]{2,32}$"
+        },
+        "action_ref": {
+          "type": "string",
+          "pattern": "^inv_[0-9A-Za-z]{2,32}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "NOT_COMMITTED",
+            "NOT_SENT",
+            "SENT_RESULT_UNKNOWN"
+          ]
+        },
+        "action_text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "hold_reason": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "not_after": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "hold_ref",
+        "action_ref",
+        "state",
+        "action_text",
+        "hold_reason",
+        "created_at",
+        "not_after"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
