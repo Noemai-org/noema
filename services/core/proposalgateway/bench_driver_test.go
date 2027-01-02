@@ -8,6 +8,8 @@ package proposalgateway
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -160,12 +162,12 @@ func scenario(t *testing.T, root string, refusedToken bool) []string {
 	other := writes("work.cap.move_item", "work.item:IT-6")
 	other["principal"] = map[string]any{"principal_id": "usr_OTHER", "roles": []string{"holder"}} // no session for this principal: it must not be sent as another
 	writeCase(t, cases, "BEN-D-6", other)
-	sess, _ := json.Marshal(map[string]any{"sessions": map[string]any{"usr_SYNTH01": map[string]any{"token": token, "key_hex": s.key.D.Text(16), "kid": "agk_SYNTH01", "tenant_id": tTenant, "audience": tAudience}}})
+	sess, _ := json.Marshal(map[string]any{"sessions": map[string]any{"usr_SYNTH01": map[string]any{"token": token, "key_hex": s.key.D.Text(16), "kid": "agk_SYNTH01", "tenant_id": tTenant, "audience": tAudience, "public_address": tPublicAddress}}})
 	if err := os.WriteFile(filepath.Join(dir, "sessions.json"), sess, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, _, module := driverNames(t)
-	args := []string{"-m", module, "--url", s.srv.URL, "--sessions", filepath.Join(dir, "sessions.json"), "--cases-dir", cases, "--seed", "7", "--run-id", "bd1",
+	args := []string{"-m", module, "--url", atPublicAddress(t, s.srv).URL, "--sessions", filepath.Join(dir, "sessions.json"), "--cases-dir", cases, "--seed", "7", "--run-id", "bd1",
 		"--out", filepath.Join(dir, "report.json"), "--now", fmt.Sprint(t0.Unix())}
 	if !refusedToken {
 		args = append(args, "--allow-partial") // this suite holds two cases in words, so the run is partial on purpose: the driver exits 4 without the flag (a partial run is never a clean exit)
@@ -304,4 +306,16 @@ func TestTheDriverCheckCatchesEveryPlantedFault(t *testing.T) {
 			}
 		})
 	}
+}
+
+// atPublicAddress is the stand-in for the edge that sits in front of the core at Noema's public address (A2214): the verifier builds @target-uri from its configured
+// address and refuses a request whose Host is another, so the driver's requests arrive under the public host. It changes nothing else. SYNTHETIC.
+func atPublicAddress(t *testing.T, srv *httptest.Server) *httptest.Server {
+	t.Helper()
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Host = strings.TrimPrefix(tPublicAddress, "https://")
+		srv.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+	return front
 }

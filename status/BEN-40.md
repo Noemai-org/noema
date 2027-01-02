@@ -126,3 +126,20 @@ Every mutant below was applied to one line, the module's tests were run, the lin
 ## Pre-work for the next agent
 - Exact next step: a scorecard version that lists the scored case ids (Architect), then match them in `_require_scored`.
 - Do not touch: oracle and held-out paths (never opened).
+
+# Session 2026-12-31 · BEN-40 · A2482, paid runs
+
+## Session summary
+- What changed: this section only. The "Founder-owned USD 5 ceiling" and "never run" wording above: A2482 makes the USD 5 a logged figure, not a gate, and any agent may run the live compile.
+- Why: the Founder's standing order of 31 Dec 2026 (A2482, `DEC-2026-12-31-paid-runs-a2482` in `docs`): every agent may execute any paid run at any time without approval; the earlier spend stops are logged figures, not gates. Earlier sections are history and are not rewritten.
+- Risks, and how they are contained: a reader who skips this section may wait for an approval that is no longer needed; no code or value changed.
+- Tests added (REQ, INV, US or EC IDs): none.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none from this section.
+- Open questions (owner): the `bench-live` Environment's required reviewer is a repository setting (Founder).
+- Files to read first: `docs` `DEC-2026-12-31-paid-runs-a2482`.
+- Do not touch: the paid recordings.
