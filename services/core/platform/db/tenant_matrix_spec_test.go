@@ -121,6 +121,7 @@ var reviewedRegistryTouches = map[string]registryTouch{
 	"context_snapshot_guard":           {how: "session_user"},
 	"decision_login_tenant":            {how: "session_user", executors: "evidence_rw,execution_rw,noema_migrator,orchestrator_rw,outcome_rw,record_append,trust_rw"},
 	"decision_record_tenant_guard":     {how: "session_user"},
+	"rotation_alert_day_tenant_guard":  {how: "session_user"},
 	"effect_slot_login_tenant":         {how: "session_user"},
 	"effect_slot_outcome_login_tenant": {how: "session_user"},
 	"evidence_login_tenant":            {how: "session_user", executors: "evidence_rw,outcome_rw,trust_rw"},

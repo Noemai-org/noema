@@ -3,6 +3,7 @@
 # pool class: login = a pool handed in by the composition root, one per tenant, from that tenant's own DSN file; verify = an all-tenant READ-ONLY verification login; result-writer = the verification-result writer's own login (INSERT on record_verification_result only, A2240);
 # test-support = a non-test file that only tests import. A new file, table or unfiltered statement fails the test until a person reviews it and edits this file.
 cmd/core/compose_approval_packet.go|approval_packet|0|login
+cmd/core/compose_custody.go|rotation_alert_day|0|login
 cmd/core/compose_governed_outcome_build.go|decision_grant,decision_plan_inputs|0|login
 cmd/core/compose_intentsource.go|admitted_intent,decision_record|0|login
 cmd/core/compose_packroute_decisions.go|admitted_intent|0|login
