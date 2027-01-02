@@ -6,6 +6,7 @@ package db_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -139,4 +140,18 @@ func executableFunctions(t *testing.T, pool *pgxpool.Pool, role string) []string
 		out = append(out, s)
 	}
 	return out
+}
+
+// R60 (REQ-SEC-004, INV-12): the power list of tenant_login is main's plus memory_writer. A migration that rewrites the list must keep every power an earlier migration added, or a login of that power cannot be mapped.
+func TestThePowerListKeepsEveryEarlierPowerAndAddsTheMemoryWriter(t *testing.T) {
+	admin, _ := migratedDSN(t)
+	var def string
+	if err := admin.QueryRow(ctx(t), `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'tenant_login_power_check'`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"trust", "execution", "outcome", "evidence", "orchestrator", "record_read", "record_emitter", "console_read", "memory_writer"} {
+		if !strings.Contains(def, "'"+p+"'") {
+			t.Errorf("the power list lacks %q: %s", p, def)
+		}
+	}
 }

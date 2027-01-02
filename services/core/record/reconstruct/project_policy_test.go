@@ -121,10 +121,7 @@ func TestTheAuditPayloadsDoNotGainThePolicyEvent(t *testing.T) {
 	rows := memChain(t, "ten_synth01", "corr_policy", []memEvent{{"core-trust", "POLICY_EVALUATED", policyDecision, policyPayload("3.1", "test.pol.default.permit_case_writes")}})
 	raw := served(t, rows, "ten_synth01", "corr_policy", Options{Payloads: true}).Body
 	payloads := len(decodeBody(t, raw).Payloads)
-	want := 0
-	if len(payloadTable["POLICY_EVALUATED"]) > 0 {
-		want = 1
-	}
+	want := 0 // reconstruction.v5 names no POLICY_EVALUATED payload entry whatever the table holds (REQ-UI-001, the ruling of 27 Dec 2026, option (b))
 	if payloads != want {
 		t.Errorf("%d payloads served, want %d", payloads, want)
 	}

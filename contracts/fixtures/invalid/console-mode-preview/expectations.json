@@ -1,0 +1,8 @@
+{
+  "capped_by_unknown.json": "enum",
+  "capped_by_duplicate.json": "uniqueItems",
+  "refusal_code_waiver.json": "enum",
+  "change_unknown.json": "enum",
+  "negative_pending.json": "minimum",
+  "no_fresh_login_member.json": "required"
+}

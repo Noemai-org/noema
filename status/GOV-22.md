@@ -32,3 +32,37 @@ See `status/OPS-07.md`.
 - Files to read first: `tools/contracts/drift.py`, `tools/contracts/test_drift.py`.
 - Do not touch: `contracts/schemas/enums.v*.json`.
 
+
+# Session 2026-12-31 09:50 WAT · GOV-22
+
+## Session summary
+- What changed (PR links): re-points the vendored `AGENTS.md` and `CLAUDE.md` to docs `6f2132e` (docs#468's three lessons). The state-registry copy is left as it is: it already carries `EVALUATION_FAILED`, which the docs original lacked; [docs#495](https://github.com/Noemai-org/docs/pull/495) adds it there.
+- Why: main's `drift` job was red (`contracts/state-registry.md: differs from docs`), and `AGENTS.md` had also fallen behind the docs original.
+- Risks, and how they are contained: Tier 1 paths (AGENTS.md, CLAUDE.md). The diff is the header commit plus the docs original's three added lessons, nothing else. `repoint_docs.py --check --ignore-commit` reports all five copies match the docs original once docs#495 is in (checked against that branch); the 29 tests in `tools/vendor` pass.
+- Tests added (REQ, INV, US or EC IDs): none; the drift guard is the check.
+- Regression cases added: none (a copy edited in noema without its docs original is exactly what the guard catches).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge docs#495 first, then this PR; the `drift` job stays red until docs#495 merges.
+- Open questions (owner): none.
+- Files to read first: `tools/vendor/repoint_docs.py`.
+- Do not touch: the vendored copies by hand; change the docs original and re-point.
+
+# Session 2027-01-01 19:00 WAT · GOV-22
+
+## Session summary
+- What changed (PR links): re-points the vendored `contracts/state-registry.md` to docs `5b2537f`, the head of [docs#506](https://github.com/Noemai-org/docs/pull/506). That pull request adds `CAPABILITY_NOT_ENABLED` (A2410) and `SECURITY_SIGNAL` (A2411) to the docs original. TRU-14 (`dac86ee2f`) had added both to this copy only, which is what `drift` reported. Only this one file changes: the header's commit and the reason-codes row. The other four copies already match.
+- Why: `drift` is red on `main` for `contracts/state-registry.md: differs from docs`.
+- Risks, and how they are contained: the copy now matches a docs commit that has not merged. `drift` compares the content with docs `main`, so it stays red until docs#506 merges and then turns green with no further change (the header commit is ignored). If docs#506's wording changes before it merges, re-run `python3 tools/vendor/repoint_docs.py --docs <docs checkout at origin/main>` and push that. Do not merge this before docs#506.
+- Tests added (REQ, INV, US or EC IDs): none; the drift guard is the check. `python3 -m unittest tools.contracts.test_con10_governed_lists tools.contracts.test_a2315_enums_v6 tools.contracts.test_a2285_enums_v5` passes (43 tests).
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after docs#506 merges, read `drift` at this pull request's head; re-point again only if docs `main`'s file differs.
+- Open questions (owner): none.
+- Files to read first: `tools/vendor/repoint_docs.py`.
+- Do not touch: the vendored copy by hand.

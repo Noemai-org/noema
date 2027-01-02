@@ -47,7 +47,7 @@ func AppendUnguarded(t testing.TB, a *chain.Appender, tx pgx.Tx, ev chain.Event)
 	if err != nil {
 		t.Fatalf("recordsig: canonical body: %v", err)
 	}
-	keyID, sig, signed, err := s.SignRecordEvent(body)
+	keyID, sig, signed, err := s.SignRecordEvent(ctx, body)
 	if err != nil {
 		t.Fatalf("recordsig: sign: %v", err)
 	}

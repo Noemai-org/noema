@@ -496,3 +496,15 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (owner): none.
 - Files to read first: `orchestrator/portadapters/modegate/tenantmode.go`, `cmd/core/compose_modes.go`.
 - Do not touch: nothing in particular.
+
+# Session 2026-12-29 · EXE-18 · A2226: `operator.VerifyOpen` and `OpenActionHash` are in use (HO)
+
+## Session summary
+- A2226 ([DEC-2026-12-25-rulings-a2207-a2208](docs/decisions/DEC-2026-12-25-rulings-a2207-a2208.md)): "If they are unused, HO removes them in its own refactor PR, with no behaviour change." They are not unused, on `main` or on the head of [noema#1685](https://github.com/Noemai-org/noema/pull/1685) (`docs/UI-08-handoff-view-shape`, checked with `git grep` on both):
+  - `services/core/cmd/ops/handoffs.go:36` calls `Verifier.VerifyOpen`: it is the ops process's opener, the route that opens a handoff.
+  - `services/core/cmd/synthetic-operator-idp/main.go:111` calls `OpenActionHash`: it signs the token the bench runner (`benchmark/runner/handoffs.py`) sends to that route.
+- HO's decision (A2226 says HO decides): keep both. Removing them would change the open route and the runner's token, which is a behaviour change and not a refactor. UI-08's earlier plan to drop them (its question 1) ended when the console was re-fitted onto `main`'s verifier on 28 Dec: the open route is now the one `main` has.
+- No code changed. If the console later opens a handoff by a different token form and nothing calls these two, the removal is a refactor PR then: `git grep "VerifyOpen(\|OpenActionHash("` outside `trust/operator` and tests must be empty first.
+
+## Pre-work for the next agent
+- Exact next step: none now. Do not touch `trust/operator/verify.go`.

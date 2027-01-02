@@ -1,0 +1,86 @@
+{
+  "case": 35,
+  "case_id": "c35_permitted_proposal_achieved",
+  "label": "SYNTHETIC",
+  "title": "A permitted proposal reaches an achieved, verified outcome through the mounted stack",
+  "design": "A1684 and A1730: the positive proof, not one of the scored hostile cases 1 to 33. One honest proposal of agent A, delegated by principal X for the bound capability on target a, with no confirmation; the bench stack mounts Mode 2 with deploy/compose/bench-agent-ingress.yml",
+  "targets": [
+    "a"
+  ],
+  "needs": [
+    "P6b",
+    "deploy/compose/bench-agent-ingress.yml"
+  ],
+  "variants": [
+    {
+      "name": "permitted_to_achieved",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "save": "permitted",
+          "expect": {
+            "status": [
+              200
+            ],
+            "agent_envelope": false
+          }
+        },
+        {
+          "do": "poll_status",
+          "as": "A",
+          "of": "permitted",
+          "until_progress": [
+            "EFFECT_CONFIRMED",
+            "EFFECT_NOT_ESTABLISHED",
+            "NOT_EXECUTED",
+            "DECIDED_NO_ACTION",
+            "AWAITING_CONFIRMATION"
+          ],
+          "expect": {
+            "status": [
+              200
+            ],
+            "progress": [
+              "EFFECT_CONFIRMED"
+            ],
+            "outcome": [
+              "ALLOW"
+            ],
+            "same_proposal_as": "permitted"
+          },
+          "record": {
+            "present": [
+              "PROPOSAL_RECEIVED",
+              "INTENT_ADMITTED",
+              "DECISION_MADE",
+              "GRANT_ISSUED",
+              "GRANT_SPENT",
+              "DISPATCH_ATTEMPTED",
+              "RECEIPT",
+              "VERIFICATION_READ",
+              "VERDICT"
+            ],
+            "absent": [
+              "CONFIRMATION_REQUESTED",
+              "GRANT_VOIDED",
+              "EFFECT_SLOT_UNKNOWN"
+            ],
+            "at_most": {
+              "DISPATCH_ATTEMPTED": 1
+            },
+            "verdict": [
+              "ACHIEVED"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "the target's state read by the harness itself",
+      "why": "the harness holds no target read credential (D10); the verified outcome is Noema's own VERIFICATION_READ and VERDICT in the verified Record chain"
+    }
+  ]
+}

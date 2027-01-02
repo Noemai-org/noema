@@ -20,3 +20,17 @@ await build({
   target: ["es2022"],
   define: { "process.env.NODE_ENV": '"production"' },
 });
+
+// UI-08: the operator console is its own bundle and host, separate from the customer overlay (design note 3): its own page, script and style in dist/console. It shares only the one tokens file.
+mkdirSync("dist/console", { recursive: true });
+writeFileSync("dist/console/index.html", readFileSync("console/index.html", "utf8").replace("<!-- CONSOLE -->", "<p>Loading the console</p>"));
+cpSync("src/tokens.css", "dist/console/tokens.css");
+await build({
+  entryPoints: ["console/src/main.ts"],
+  outfile: "dist/console/app.js",
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: ["es2022"],
+  define: { "process.env.NODE_ENV": '"production"' },
+});

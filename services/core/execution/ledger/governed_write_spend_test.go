@@ -16,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/slotkey"
 )
 
 // slotGrant issues a decision-grant.v2 grant for a governed write on the slot `key`: its own target, so every grant has its own dispatch key (the key's budget never answers in place of the slot).
@@ -381,6 +382,40 @@ func TestAnOrdinarySpendOrAHeldSlotRecordsNoEffectSlotDispatched(t *testing.T) {
 	}
 }
 
+// ING-10, A1923 (the design's test 9; INV-37, INV-31): a governed write is not usable only once per resource. A first occurrence on a resource is applied; a genuine second occurrence of
+// the same resource (another request of the enterprise, another logical action) reserves its own slot and is spent; the first occurrence, asked again by a new grant, is still refused by its slot.
+// The slot keys are the production derivation's (platform/slotkey.ForOccurrence). SYNTHETIC.
+func TestASecondOccurrenceOfOneResourceIsANewEffect(t *testing.T) {
+	w := newWorld(t)
+	key := func(occ string) string {
+		k, err := slotkey.ForOccurrence("synth.slot.record_channel", "synth.record:R1", occ)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	first := slotGrant(w, t, 1, key("synth.request:Q1"))
+	if res, err := w.led.Spend(ctx(t), governedSpend(first, "UPDATE_RECORD_CHANNEL_Q1")); err != nil || !res.Spent {
+		t.Fatalf("the first occurrence: %+v, %v", res, err)
+	}
+	if _, err := w.admin.Exec(ctx(t), `UPDATE effect_slot SET state = 'APPLIED', updated_at = now() WHERE tenant_id = $1 AND slot_key = $2`, tenant, key("synth.request:Q1")); err != nil {
+		t.Fatal(err) // the Outcome found the first effect (a verified APPLIED)
+	}
+	second := slotGrant(w, t, 2, key("synth.request:Q2"))
+	res, err := w.led.Spend(ctx(t), governedSpend(second, "UPDATE_RECORD_CHANNEL_Q2"))
+	if err != nil || !res.Spent || res.SlotAnswer != "" {
+		t.Fatalf("a second occurrence of the resource: %+v, %v; want it spent on its own slot (the resource is not usable only once)", res, err)
+	}
+	if got := w.slot(t, key("synth.request:Q2")); got.State != "DISPATCHED" || got.LastGrant != second.GrantID {
+		t.Fatalf("the second occurrence's slot: %+v", got)
+	}
+	repeat := slotGrant(w, t, 3, key("synth.request:Q1"))
+	if res, err := w.led.Spend(ctx(t), governedSpend(repeat, "UPDATE_RECORD_CHANNEL_Q1")); err != nil || res.Spent || res.SlotAnswer == "" {
+		t.Fatalf("the first occurrence asked again: %+v, %v; want a slot answer and nothing spent", res, err)
+	}
+	w.wroteNothingFor(t, repeat)
+}
+
 // SR condition (3) on noema#1584 (BEN-39 P4; A1832's companion; INV-03): an agent's grant is checked against the key list before its slot is reserved, so a revoked
 // agent whose slot another grant holds is answered as revoked (the Controller voids the grant), never as REMEDY_SLOT_TAKEN (which leaves it ISSUED for another try).
 // The key list is still the last read too, so the window before the commit is no wider. Nothing of the refused grant is written either way.
@@ -403,5 +438,42 @@ func TestARevokedAgentIsVoidedEvenWhenItsSlotIsHeld(t *testing.T) {
 	w.wroteNothingFor(t, second)
 	if got := w.slot(t, "orig:TX1"); got.LastGrant != first.GrantID {
 		t.Fatalf("the slot moved: %+v", got)
+	}
+}
+
+// EL finding 2 on noema#1588 (A2283; BEN-39 P4, S4, INV-03): the spend reads the agent key list once, whatever the grant: a governed agent write that commits reads it
+// once, as the last read before the commit, and one whose slot is held reads it once and is answered as revoked when it is (TestARevokedAgentIsVoidedEvenWhenItsSlotIsHeld).
+func TestTheSpendReadsTheKeyListOnce(t *testing.T) {
+	for name, tc := range map[string]struct {
+		authorized, held bool
+		spent, revoked   bool
+	}{
+		"a governed agent write that commits": {authorized: true, spent: true},
+		"a revoked agent, its slot free":      {revoked: true},
+		"a revoked agent, its slot held":      {held: true, revoked: true},
+		"an authorised agent, its slot held":  {authorized: true, held: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			if tc.held {
+				first := slotGrant(w, t, 1, "orig:TX1") // a human grant holds the slot: it never reads the list
+				if res, err := w.led.Spend(ctx(t), governedSpend(first, "REVERSE_FAILED_DEBIT")); err != nil || !res.Spent {
+					t.Fatalf("the first holder: %+v, %v", res, err)
+				}
+			}
+			keys := &agentKeys{listValid: true, authorized: tc.authorized}
+			w.led.AgentKeys = keys
+			g := w.issue(t, 2, func(g *controller.Grant) {
+				g.SchemaVersion, g.SlotKey, g.SlotEpoch, g.TargetRef = "2.0", "orig:TX1", 1, "TX2"
+				agentGrant(g)
+			})
+			res, err := w.led.Spend(ctx(t), governedSpend(g, "SYNTH_AGENT_ACTION"))
+			if err != nil || res.Spent != tc.spent || res.AgentCredentialRevoked != tc.revoked || (tc.held && !tc.revoked && res.SlotAnswer == "") {
+				t.Fatalf("result %+v, %v", res, err)
+			}
+			if len(keys.calls) != 1 {
+				t.Fatalf("the spend read the key list %d times (%v), want once", len(keys.calls), keys.calls)
+			}
+		})
 	}
 }

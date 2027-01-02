@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-held-action.v1.json",
+  "title": "Console held action (v1)",
+  "description": "UI-08 console, the control on a held action (REQ-UI-003, REQ-TRU-017, REQ-TRU-007; SoT v1.18 §39, INV-03, INV-07, INV-12, INV-17; AGENTS section 7; the Steward's record of the rulings O1 to O9, docs#485, ruling O9; A2381). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. A RESPONSE only: what the backend says about one held action, and the controls it offers on it. The page decides nothing: it draws `execution_state` in its own plain words, the action, the target, the hold reason and the evidence exactly as sent, and exactly the controls listed, each enabled or disabled as the backend says, with the backend's reason when disabled. `execution_state` is one of the five states of O9: not committed, not sent, sent with the result unknown, verified happened, verified did not happen. A hold whose result is unknown (the write may have reached the target) never lists an override or a refusal: it lists only a re-check (a read-only re-verification request) and a recorded outcome (the operator's own statement, which is evidence and never a verdict, INV-04). Every other hold lists an override and a refusal. Whether an override is allowed is computed by the core and the console (the permission of the session, a prohibition, contradictory authoritative evidence, a changed state, an expired hold) and is never computed by the page.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "action_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
+    },
+    "hold_version": {
+      "description": "An opaque version of the hold as the core holds it now (a digest of the action, the hold reason, the evidence and the policy version). It is bound into the decision: the core accepts a decision only for the version the operator was shown, so a hold that changed or expired in between is void (O4, O9).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+    },
+    "execution_state": {
+      "description": "The five states of the action's execution (O1, O9). The page has its own plain words for each and never shows the code.",
+      "type": "string",
+      "enum": [
+        "NOT_COMMITTED",
+        "NOT_SENT",
+        "SENT_RESULT_UNKNOWN",
+        "VERIFIED_HAPPENED",
+        "VERIFIED_DID_NOT_HAPPEN"
+      ]
+    },
+    "action_text": {
+      "description": "The exact action, in plain words, as Trust held it.",
+      "allOf": [
+        {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        }
+      ]
+    },
+    "target_masked": {
+      "oneOf": [
+        {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/MaskedReference"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hold_reason": {
+      "description": "Why the action is held, in the backend's plain words; null when the action is not held.",
+      "oneOf": [
+        {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "advice": {
+      "description": "What to do next, in the backend's plain words; for a hold whose result is unknown it says the action must not be sent again until the result is known. Null when there is none.",
+      "oneOf": [
+        {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Fact"
+      }
+    },
+    "controls": {
+      "description": "Exactly the controls the page draws, in this order, and no other.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "OVERRIDE",
+              "REFUSE",
+              "RECHECK",
+              "RECORD_OUTCOME"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "disabled_reason": {
+            "description": "The backend's plain reason when `enabled` is false; null when enabled.",
+            "oneOf": [
+              {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "enabled",
+          "disabled_reason"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "enabled": {
+              "const": true
+            }
+          },
+          "required": [
+            "enabled"
+          ]
+        },
+        "then": {
+          "properties": {
+            "disabled_reason": {
+              "type": "null"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "disabled_reason": {
+              "not": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "as_of",
+    "action_ref",
+    "hold_version",
+    "execution_state",
+    "action_text",
+    "target_masked",
+    "hold_reason",
+    "advice",
+    "evidence",
+    "controls"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "execution_state": {
+        "const": "SENT_RESULT_UNKNOWN"
+      }
+    },
+    "required": [
+      "execution_state"
+    ]
+  },
+  "then": {
+    "properties": {
+      "controls": {
+        "items": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "RECHECK",
+                "RECORD_OUTCOME"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "controls": {
+        "items": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "OVERRIDE",
+                "REFUSE"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

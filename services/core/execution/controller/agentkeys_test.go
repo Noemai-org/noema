@@ -51,8 +51,10 @@ func TestARevokedKeyOrDelegationVoidsTheGrantWithASecurityEvent(t *testing.T) {
 	w.AgentSpend = &controller.SpendResult{AgentCredentialRevoked: true}
 	events := securityEvents(w)
 	out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
-	if err != nil || out.Void != controller.VoidWritesDisabled || out.Receipt != nil {
-		t.Fatalf("outcome %+v err %v, want the grant void", out, err)
+	// EL finding 1 on noema#1588 (A2283): the void names the revocation, never the kill switch: STATE_CHANGED (the authority the grant was issued on changed), with the
+	// refusal reason UNAUTHENTICATED on GRANT_VOIDED itself, so the Record names the cause even if the SECURITY_EVENT after it cannot be appended.
+	if err != nil || out.Void != controller.VoidStateChanged || out.Receipt != nil {
+		t.Fatalf("outcome %+v err %v, want the grant void as STATE_CHANGED", out, err)
 	}
 	if s := w.Snapshot(); len(s.Dispatches) != 0 || len(s.Effects) != 0 {
 		t.Fatalf("a revoked credential dispatched: %+v", s)

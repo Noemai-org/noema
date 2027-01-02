@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 )
 
-func unboundedReader(t *testing.T, s adapters.Transactions, unbounded bool) candidates_api.Reader {
+func unboundedReader(t *testing.T, s finread.Transactions, unbounded bool) candidates_api.Reader {
 	t.Helper()
-	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: &tokenMatcher{}, ReadTimeout: 2 * time.Second, ResourceKind: tKind, Fields: fieldstest.Table(), Unbounded: unbounded})
+	r, err := candidates_api.New(candidates_api.Config{Source: via(s), SourceID: tSource, Matcher: &tokenMatcher{}, ReadTimeout: 2 * time.Second, ResourceKind: tKind, Fields: fieldstest.Table(), Unbounded: unbounded})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -26,8 +26,8 @@ func unboundedRequest() contracts.CandidatesRequestV3 {
 	return contracts.CandidatesRequestV3{SchemaVersion: "3.0", TenantId: tTenant, CorrelationId: tCorr, PrincipalRef: tPrincipal, ResourceKind: tKind, Filters: map[string]contracts.CandidatesRequestV3Filter{}}
 }
 
-func rows(n int) []adapters.Candidate {
-	out := []adapters.Candidate{}
+func rows(n int) []finread.Candidate {
+	out := []finread.Candidate{}
 	for i := 0; i < n; i++ {
 		out = append(out, row(fmt.Sprintf("txn_synth%04d", i), "2020-01-01T00:00:00Z", 500000))
 	}
@@ -41,7 +41,7 @@ func TestTheWindowlessReadIsScopedToTheRequestsTenantAndPrincipal(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.scope) != 1 || s.scope[0] != (adapters.Scope{TenantID: tTenant, PrincipalID: tPrincipal}) {
+	if len(s.scope) != 1 || s.scope[0] != (finread.Scope{TenantID: tTenant, PrincipalID: tPrincipal}) {
 		t.Fatalf("scope %+v", s.scope)
 	}
 	if q := s.got[0]; q.From != "" || q.To != "" || q.Limit != candidates_api.MaxCandidates+1 {
@@ -54,7 +54,7 @@ func TestTheWindowlessReadIsScopedToTheRequestsTenantAndPrincipal(t *testing.T) 
 
 // A1187(3): a result that reaches the cap, or that the source does not mark complete, is incomplete and refused whole.
 func TestAWindowlessResultThatReachesTheCapIsIncomplete(t *testing.T) {
-	for name, page := range map[string]adapters.CandidatePage{
+	for name, page := range map[string]finread.CandidatePage{
 		"at the cap":          {Items: rows(candidates_api.MaxCandidates), Complete: true},
 		"one row, incomplete": {Items: rows(1)},
 		"one row, more pages": {Items: rows(1), Complete: true, NextCursor: "next"},
@@ -67,7 +67,7 @@ func TestAWindowlessResultThatReachesTheCapIsIncomplete(t *testing.T) {
 		}
 	}
 	s := world()
-	s.page = &adapters.CandidatePage{Items: rows(candidates_api.MaxCandidates - 1), Complete: true}
+	s.page = &finread.CandidatePage{Items: rows(candidates_api.MaxCandidates - 1), Complete: true}
 	if resp, err := unboundedReader(t, s, true).ReadUnbounded(context.Background(), unboundedRequest()); err != nil || len(resp.Candidates) != candidates_api.MaxCandidates-1 {
 		t.Errorf("below the cap: %d candidates, %v", len(resp.Candidates), err)
 	}

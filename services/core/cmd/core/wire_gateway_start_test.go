@@ -37,6 +37,7 @@ type fakeStarter struct {
 	mu      sync.Mutex
 	created bool
 	version int64
+	state   orchestrator.State // the stored state Start reports; empty is RECEIVED
 	err     error
 	calls   int
 	hadDL   bool
@@ -54,7 +55,11 @@ func (f *fakeStarter) Start(ctx context.Context, s orchestrator.Session, r inves
 	if f.err != nil {
 		return orchestrator.Investigation{}, false, f.err
 	}
-	return orchestrator.Investigation{ID: r.InvestigationID, State: "RECEIVED", Version: f.version}, f.created, nil
+	state := f.state
+	if state == "" {
+		state = "RECEIVED"
+	}
+	return orchestrator.Investigation{ID: r.InvestigationID, State: state, Version: f.version}, f.created, nil
 }
 
 type fakeStores struct{ by map[string]*fakeStarter }

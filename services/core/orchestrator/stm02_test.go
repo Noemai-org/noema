@@ -124,9 +124,43 @@ func drawScript(t *rapid.T) script {
 // UNKNOWN goes back to Trust (A1432), with nothing dispatched afterwards in either. A pending state is never the cause of a close.
 func TestNoRandomOrderOfReceiptsAndVerdictsCollapsesAPendingOrUnknownStateIntoAClosedOne(t *testing.T) {
 	outer := t
-	reached := map[string]int{} // vacuity guard: what the random runs actually covered
+	reached := map[string]int{} // vacuity guard: what the scripted and the random runs actually covered
+	// The scripted runs come first and always: a seed that draws no PENDING_EXTERNAL, say, must not turn the guard red (STM-02: the guard failed on main at 54bb63a8e with -rapid.seed=35).
+	for _, sc := range coverageScripts() {
+		checkScript(outer, outer, sc, reached)
+	}
 	rapid.Check(t, func(t *rapid.T) {
-		sc := drawScript(t)
+		checkScript(outer, t, drawScript(t), reached)
+	})
+	for _, k := range []string{"verdict ACHIEVED", "verdict NOT_ACHIEVED", "verdict PARTIALLY_ACHIEVED", "verdict PENDING_EXTERNAL", "verdict UNKNOWN", "verdict COMPENSATED",
+		"final COMPLETED", "final AWAITING_EXTERNAL_OUTCOME", "final RECOVERING"} {
+		if reached[k] == 0 {
+			t.Errorf("the runs never reached %q: the property would pass without testing it (%v)", k, reached)
+		}
+	}
+}
+
+// coverageScripts is one scripted run for each verdict: a write is allowed, the receipt is applied and the verdict is the one named. They run through the same assertions as the random runs.
+func coverageScripts() []script {
+	var out []script
+	for _, v := range allVerdicts {
+		out = append(out, script{
+			decisions: []orchestrator.Decision{writeDecision("grt_SAA1")},
+			receipts:  []orchestrator.ReceiptClass{orchestrator.ReceiptApplied},
+			verdicts:  []contracts.EnumsV1Verdict{v},
+		})
+	}
+	return out
+}
+
+// formatFataler is the part of *testing.T and *rapid.T that checkScript uses.
+type formatFataler interface {
+	Fatalf(format string, args ...any)
+}
+
+// checkScript runs the write runner on one script and asserts the REQ-STM-002 properties. outer builds the runner; t reports a failure.
+func checkScript(outer *testing.T, t formatFataler, sc script, reached map[string]int) {
+	{
 		w := newWfakes()
 		w.expl = orchestrator.Explanation{Text: "Done.", Blocked: sc.blocked}
 		w.decisions = sc.decisions
@@ -193,12 +227,6 @@ func TestNoRandomOrderOfReceiptsAndVerdictsCollapsesAPendingOrUnknownStateIntoAC
 		}
 		if (final == "RECOVERING" || final == "AWAITING_EXTERNAL_OUTCOME") && count(w.calls, "execute") > w.nVerify+countVoided(w) {
 			t.Fatalf("a write was dispatched again after it was left pending: calls %v", w.calls)
-		}
-	})
-	for _, k := range []string{"verdict ACHIEVED", "verdict NOT_ACHIEVED", "verdict PARTIALLY_ACHIEVED", "verdict PENDING_EXTERNAL", "verdict UNKNOWN", "verdict COMPENSATED",
-		"final COMPLETED", "final AWAITING_EXTERNAL_OUTCOME", "final RECOVERING"} {
-		if reached[k] == 0 {
-			t.Errorf("the random runs never reached %q: the property would pass without testing it (%v)", k, reached)
 		}
 	}
 }

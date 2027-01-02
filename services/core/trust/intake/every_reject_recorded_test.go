@@ -340,7 +340,8 @@ func TestA2161AKillSwitchDecisionThatIsNotOnTheRecordSaysSo(t *testing.T) { // E
 	}
 }
 
-// Every place of this package that builds a REJECT outside the gate table is one of the cases above: a new place fails here until it has its own case.
+// Every place of this package that builds a REJECT outside the gate table is one of the cases above, or has its own test named here: t13AgentIneligible is
+// TestT13AnAgentsIntentUnderSelfOrARoleIsARecordedRefusal and TestT13AnAgentsRefusalTheRecordCannotTakeIsUnknown (t13_agent_test.go; it needs the confirmation fixtures of the package): a new place fails here until it has its own case.
 func TestEveryPlaceThatBuildsARejectHasACase(t *testing.T) {
 	pkgs, err := parser.ParseDir(token.NewFileSet(), ".", func(f fs.FileInfo) bool { return !strings.HasSuffix(f.Name(), "_test.go") }, 0)
 	if err != nil {
@@ -363,7 +364,7 @@ func TestEveryPlaceThatBuildsARejectHasACase(t *testing.T) {
 			})
 		}
 	}
-	if want := map[string]int{"t8": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "modeGate": 1, "t13Declined": 1, "t13Refused": 1}; !reflect.DeepEqual(places, want) {
+	if want := map[string]int{"t8": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "modeGate": 1, "t13Declined": 1, "t13Refused": 1, "t13AgentIneligible": 1}; !reflect.DeepEqual(places, want) {
 		t.Errorf("a REJECT is built in %v, want %v: give the new place its own case", places, want)
 	}
 }

@@ -85,7 +85,8 @@ type settings struct {
 	switchTimeout, header, read, idle, write time.Duration
 	maxCertValidity                          time.Duration
 	maxHeaderBytes                           int
-	modes                                    *modeSettings // nil: no mode route (TRU-22)
+	modes                                    *modeSettings       // nil: no mode route (TRU-22)
+	corrections                              *correctionSettings // nil: no anchor correction route (REC-07)
 }
 
 func millis(env Env, name string) (time.Duration, error) {
@@ -144,6 +145,9 @@ func loadSettings(env Env) (settings, error) {
 	s.qualMaxActive, _ = strconv.Atoi(env.Getenv(EnvQualificationKeyMaxActive))
 	s.cert, s.key, s.ca = env.Getenv(opslistener.EnvServerCertFile), env.Getenv(opslistener.EnvServerKeyFile), env.Getenv(opslistener.EnvClientCAFile)
 	if s.modes, err = loadModeSettings(env); err != nil {
+		return settings{}, err
+	}
+	if s.corrections, err = loadCorrectionSettings(env, s.modes); err != nil {
 		return settings{}, err
 	}
 	return s, nil
@@ -240,13 +244,22 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		closePools()
 		return nil, nil, err
 	}
+	correctionRoute, err := anchorCorrectionRouteOf(env, clk, s, ps, app, func() (string, error) { return gen.ID("corr") })
+	if err != nil {
+		closePools()
+		return nil, nil, err
+	}
+	var views opslistener.ModeViews // UI-08: the read-only preview and facts, served only when the mode route is
+	if mc, ok := modeRoute.(*modeChanger); ok {
+		views = mc
+	}
 	l, err := opslistener.New(opslistener.Config{
 		ServerCertFile: s.cert, ServerKeyFile: s.key, ClientCAFile: s.ca,
 		ReadFile: os.ReadFile, ReadSecret: func(p string) ([]byte, error) { return keyfiles.ReadFile(p, secretFileMaxBytes) },
 		Clock: clk, Switch: sw, Brakes: sw, Freezes: freezeResolver{Logins: ps, Appender: app, Timeout: s.switchTimeout},
 		Qualifications: &qualificationProvisioner{Logins: ps, Signer: qualSigner, Clock: clk, Timeout: s.switchTimeout}, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
 		HeaderTimeout: s.header, ReadTimeout: s.read, WriteTimeout: s.write, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes, MaxCertValidity: s.maxCertValidity,
-		Modes: modeRoute, Handoffs: handoffRoute, BrakeClears: brakeClears,
+		Modes: modeRoute, Handoffs: handoffRoute, BrakeClears: brakeClears, AnchorCorrections: correctionRoute, Views: views,
 	})
 	if err != nil {
 		closePools()

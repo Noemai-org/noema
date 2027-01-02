@@ -1,0 +1,10 @@
+{
+  "metric_id": "ana.how_ended",
+  "name": "How requests ended",
+  "status": "NO_DATA",
+  "unit": "requests",
+  "total": null,
+  "rows": [],
+  "text": "No data",
+  "why": null
+}

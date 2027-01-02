@@ -1,0 +1,20 @@
+{
+  "carries_csrf.json": "additionalProperties",
+  "carries_token.json": "additionalProperties",
+  "carries_password.json": "additionalProperties",
+  "carries_synthetic_flag.json": "additionalProperties",
+  "role_customer.json": "enum",
+  "roles_empty.json": "minItems",
+  "roles_duplicate.json": "uniqueItems",
+  "roles_missing.json": "required",
+  "origin_person.json": "enum",
+  "origin_missing.json": "required",
+  "auth_time_missing.json": "required",
+  "auth_time_not_utc.json": "pattern",
+  "second_factor_word.json": "type",
+  "second_factor_missing.json": "required",
+  "workspace_not_a_tenant_id.json": "pattern",
+  "account_id_not_an_account.json": "pattern",
+  "no_expiry.json": "required",
+  "session_id_missing.json": "required"
+}

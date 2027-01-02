@@ -18,7 +18,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 )
 
 // Source is one record service.
@@ -31,7 +31,7 @@ type Source struct {
 
 // Owner says whether a transaction reference is the principal's own (INV-12).
 type Owner interface {
-	Owns(ctx context.Context, scope adapters.Scope, transactionRef string) (bool, error)
+	Owns(ctx context.Context, scope finread.Scope, transactionRef string) (bool, error)
 }
 
 // Config configures NewRail.
@@ -45,7 +45,7 @@ type Config struct {
 	HTTP        *http.Client
 }
 
-// Rail answers adapters.Switch and adapters.Destination.
+// Rail answers finread.Switch and finread.Destination.
 type Rail struct {
 	tenant, kind string
 	prefix       string // the pack's reference prefix, from data
@@ -56,8 +56,8 @@ type Rail struct {
 }
 
 var (
-	_ adapters.Switch      = (*Rail)(nil)
-	_ adapters.Destination = (*Rail)(nil)
+	_ finread.Switch      = (*Rail)(nil)
+	_ finread.Destination = (*Rail)(nil)
 )
 
 type service struct {
@@ -111,63 +111,63 @@ func NewRail(cfg Config) (*Rail, error) {
 type answer struct {
 	facts      map[string]json.RawMessage
 	asOf       string
-	provenance adapters.Provenance
+	provenance finread.Provenance
 }
 
-func fail(f adapters.ReadFailure, code, hash string) error {
-	return &adapters.ReadError{Failure: f, RawCode: code, RawHash: hash}
+func fail(f finread.ReadFailure, code, hash string) error {
+	return &finread.ReadError{Failure: f, RawCode: code, RawHash: hash}
 }
 
 // read checks the scope and the ownership, then sends the one GET.
-func (r *Rail) read(ctx context.Context, from service, scope adapters.Scope, ref string) (answer, error) {
+func (r *Rail) read(ctx context.Context, from service, scope finread.Scope, ref string) (answer, error) {
 	if _, ok := ctx.Deadline(); !ok {
-		return answer{}, fail(adapters.ReadInvalid, "ADAPTER:NO_DEADLINE", "")
+		return answer{}, fail(finread.ReadInvalid, "ADAPTER:NO_DEADLINE", "")
 	}
 	if err := scope.Validate(); err != nil {
 		return answer{}, err
 	}
 	if scope.TenantID != r.tenant {
-		return answer{}, fail(adapters.ReadUnauthorized, "ADAPTER:TENANT", "")
+		return answer{}, fail(finread.ReadUnauthorized, "ADAPTER:TENANT", "")
 	}
 	id, prefixed := strings.CutPrefix(ref, r.prefix)
 	if !prefixed || !refRe.MatchString(id) {
-		return answer{}, fail(adapters.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
+		return answer{}, fail(finread.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
 	}
 	owns, err := r.owner.Owns(ctx, scope, ref)
 	if err != nil {
-		return answer{}, fail(adapters.ReadUnavailable, "ADAPTER:OWNERSHIP_UNREADABLE", "")
+		return answer{}, fail(finread.ReadUnavailable, "ADAPTER:OWNERSHIP_UNREADABLE", "")
 	}
 	if !owns {
-		return answer{}, fail(adapters.ReadNotFound, "ADAPTER:NOT_IN_SCOPE", "")
+		return answer{}, fail(finread.ReadNotFound, "ADAPTER:NOT_IN_SCOPE", "")
 	}
 	target := from.BaseURL + "/v1/records/" + r.kind + ":" + id + "?" + url.Values{"tenant_id": {r.tenant}}.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return answer{}, fail(adapters.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
+		return answer{}, fail(finread.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
 	}
 	req.Header.Set("Authorization", "Bearer "+from.token)
 	req.Header.Set("Accept", "application/json")
 	res, err := r.http.Do(req)
 	if err != nil {
-		return answer{}, fail(adapters.ReadUnavailable, "ADAPTER:TRANSPORT", "")
+		return answer{}, fail(finread.ReadUnavailable, "ADAPTER:TRANSPORT", "")
 	}
 	defer func() { _ = res.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	if err != nil {
-		return answer{}, fail(adapters.ReadUnavailable, "ADAPTER:TRANSPORT", "")
+		return answer{}, fail(finread.ReadUnavailable, "ADAPTER:TRANSPORT", "")
 	}
 	sum := sha256.Sum256(raw)
 	hash, code := "sha256:"+hex.EncodeToString(sum[:]), strconv.Itoa(res.StatusCode)
 	switch res.StatusCode {
 	case http.StatusOK:
 	case http.StatusNotFound:
-		return answer{}, fail(adapters.ReadNotFound, code, hash)
+		return answer{}, fail(finread.ReadNotFound, code, hash)
 	case http.StatusBadRequest:
-		return answer{}, fail(adapters.ReadInvalid, code, hash)
+		return answer{}, fail(finread.ReadInvalid, code, hash)
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return answer{}, fail(adapters.ReadUnauthorized, code, hash)
+		return answer{}, fail(finread.ReadUnauthorized, code, hash)
 	default: // 408, 429, 5xx and anything unforeseen
-		return answer{}, fail(adapters.ReadUnavailable, code, hash)
+		return answer{}, fail(finread.ReadUnavailable, code, hash)
 	}
 	var got struct {
 		Operation string                     `json:"operation"`
@@ -176,9 +176,9 @@ func (r *Rail) read(ctx context.Context, from service, scope adapters.Scope, ref
 		AsOf      string                     `json:"as_of"`
 	}
 	if len(raw) > maxAnswer || res.Header.Get(from.SyntheticHeader) != "true" || json.Unmarshal(raw, &got) != nil || got.Operation != "read_state" || got.Kind != "response" || got.AsOf == "" {
-		return answer{}, fail(adapters.ReadMalformed, code, hash)
+		return answer{}, fail(finread.ReadMalformed, code, hash)
 	}
-	return answer{facts: got.State, asOf: got.AsOf, provenance: adapters.Provenance{RawHash: hash, DataSource: from.DataSource, Synthetic: true}}, nil
+	return answer{facts: got.State, asOf: got.AsOf, provenance: finread.Provenance{RawHash: hash, DataSource: from.DataSource, Synthetic: true}}, nil
 }
 
 // fact reads one required scalar; a missing or null one is not a zero value.
@@ -191,39 +191,39 @@ func fact[T string | bool](facts map[string]json.RawMessage, name string, into *
 	return true
 }
 
-var switchStatuses = map[string]adapters.SwitchSemanticStatus{
-	"SETTLED": adapters.SwitchAccepted, "FAILED": adapters.SwitchRejected, "TIMED_OUT": adapters.SwitchTimedOut, "PENDING": adapters.SwitchPending,
+var switchStatuses = map[string]finread.SwitchSemanticStatus{
+	"SETTLED": finread.SwitchAccepted, "FAILED": finread.SwitchRejected, "TIMED_OUT": finread.SwitchTimedOut, "PENDING": finread.SwitchPending,
 }
 
-// SwitchStatus implements adapters.Switch. The final flag is the source's own.
-func (r *Rail) SwitchStatus(ctx context.Context, scope adapters.Scope, transactionRef string) (adapters.SwitchRead, error) {
+// SwitchStatus implements finread.Switch. The final flag is the source's own.
+func (r *Rail) SwitchStatus(ctx context.Context, scope finread.Scope, transactionRef string) (finread.SwitchRead, error) {
 	a, err := r.read(ctx, r.switches, scope, transactionRef)
 	if err != nil {
-		return adapters.SwitchRead{}, err
+		return finread.SwitchRead{}, err
 	}
-	rec := adapters.SwitchRecord{TransactionRef: transactionRef, RawPayloadHash: a.provenance.RawHash}
+	rec := finread.SwitchRecord{TransactionRef: transactionRef, RawPayloadHash: a.provenance.RawHash}
 	var status string
 	ok := fact(a.facts, "status", &status) && fact(a.facts, "final", &rec.IsTerminal) && fact(a.facts, "switch_ref", &rec.SwitchRef) && fact(a.facts, "raw_code", &rec.RawCode) &&
 		fact(a.facts, "raw_code_label", &rec.RawCodeLabel) && fact(a.facts, "destination_ack", &rec.DestinationAck) && fact(a.facts, "received_at", &rec.ReceivedAt)
 	rec.SemanticStatus = switchStatuses[status]
 	if !ok || rec.Validate() != nil {
-		return adapters.SwitchRead{}, fail(adapters.ReadMalformed, "200", a.provenance.RawHash)
+		return finread.SwitchRead{}, fail(finread.ReadMalformed, "200", a.provenance.RawHash)
 	}
-	return adapters.SwitchRead{Record: rec, Provenance: a.provenance}, nil
+	return finread.SwitchRead{Record: rec, Provenance: a.provenance}, nil
 }
 
-// DestinationStatus implements adapters.Destination. The observed time is the source's own as_of.
-func (r *Rail) DestinationStatus(ctx context.Context, scope adapters.Scope, transactionRef string) (adapters.DestinationRead, error) {
+// DestinationStatus implements finread.Destination. The observed time is the source's own as_of.
+func (r *Rail) DestinationStatus(ctx context.Context, scope finread.Scope, transactionRef string) (finread.DestinationRead, error) {
 	a, err := r.read(ctx, r.destinations, scope, transactionRef)
 	if err != nil {
-		return adapters.DestinationRead{}, err
+		return finread.DestinationRead{}, err
 	}
 	var credit, settlement string
-	status := adapters.DestinationStatus{TransactionRef: transactionRef, ObservedAt: a.asOf}
+	status := finread.DestinationStatus{TransactionRef: transactionRef, ObservedAt: a.asOf}
 	ok := fact(a.facts, "credit_state", &credit) && fact(a.facts, "settlement_state", &settlement) && fact(a.facts, "effective_at", &status.EffectiveAt)
-	status.CreditState, status.SettlementState = adapters.CreditState(credit), adapters.SettlementState(settlement)
+	status.CreditState, status.SettlementState = finread.CreditState(credit), finread.SettlementState(settlement)
 	if !ok || status.Validate() != nil {
-		return adapters.DestinationRead{}, fail(adapters.ReadMalformed, "200", a.provenance.RawHash)
+		return finread.DestinationRead{}, fail(finread.ReadMalformed, "200", a.provenance.RawHash)
 	}
-	return adapters.DestinationRead{Status: status, Provenance: a.provenance}, nil
+	return finread.DestinationRead{Status: status, Provenance: a.provenance}, nil
 }

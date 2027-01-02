@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "kind": "brake.engage",
+  "result": "APPLIED",
+  "text": "Account 12345678 is stopped.",
+  "refused": null
+}

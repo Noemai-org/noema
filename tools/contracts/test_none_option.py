@@ -84,7 +84,7 @@ class NoneOptionSchema(unittest.TestCase):
                     yield from members(value)
 
         for name, schema in SCHEMAS.items():
-            if name not in ("clarification.v1.json", "overlay-card.v1.json"):
+            if name not in ("clarification.v1.json", "clarification.v2.json", "overlay-card.v1.json"):
                 self.assertNotIn("none_option_id", set(members(schema)), name)
 
 

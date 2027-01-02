@@ -1,0 +1,7 @@
+{
+  "metric_id": "dash.requests",
+  "name": "Requests",
+  "section": "x",
+  "definition": "Requests.",
+  "computability": "MAYBE"
+}

@@ -1,0 +1,21 @@
+{
+  "metric_id": "ana.requests_per_day",
+  "name": "Requests",
+  "status": "VALUE",
+  "unit": "requests",
+  "points": [
+    {
+      "start": "2026-12-26T00:00:00Z",
+      "count": 1
+    }
+  ],
+  "markers": [
+    {
+      "at": "2026-12-26T00:00:00Z",
+      "kind": "SAVING",
+      "text": "x"
+    }
+  ],
+  "text": "1 requests",
+  "why": null
+}

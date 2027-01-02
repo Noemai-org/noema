@@ -84,3 +84,14 @@ Overlap check (AGENTS 3b): paths edited are `services/core/migrations/` (new fil
 - Exact next step: read CI at the new head; renumber again only if another file takes `0238` first.
 - Open questions (owner): C1's independent read of the migration and EL's read (see the PR comments); the Steward's D10 record.
 - Do not touch: the migration body after it merges.
+
+# Session 2027-01-02 18:00 WAT · DEBT-121
+
+## Session summary
+- What changed ([noema#1957](https://github.com/Noemai-org/noema/pull/1957)): R60. Merged `main`; the power list is main's (with `console_read`) plus `memory_writer_rw` in `deploy/compose/postgres/init.sh`, `internal/testpg/testpg.go` and `adapters/outcome_e2e/pitr_test.go`; the migration is renumbered `0238` to `0241` (main's highest is 0240; R47). The README entry follows main's 0239.
+- Why: the Architect's ruling R60 and R47.
+- Risks: another open PR also claims 0241 ([noema#2124](https://github.com/Noemai-org/noema/pull/2124)); duplicates between unmerged PRs are allowed and the later to merge renumbers (A2237).
+- Tests: the existing `memory_writer_login_test.go` (REQ-MEM-001, REQ-SEC-004, INV-12), run at the new number.
+
+## Pre-work for the next agent
+- Exact next step: EL rereads; renumber at merge if another file takes 0241 first.

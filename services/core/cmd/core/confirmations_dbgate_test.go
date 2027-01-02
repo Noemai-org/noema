@@ -22,6 +22,15 @@ type lookupBackdated struct {
 	admin *pgxpool.Pool
 }
 
+// RequesterKind is the wrapped store's (A1678): the route reads the requester's kind from the stored intent, as compose_confirmations.go wires it; a store that cannot say it answers nothing.
+func (l lookupBackdated) RequesterKind(ctx context.Context, tenantID, requestID string) (string, error) {
+	k, ok := l.ConfirmationRequests.(requesterKinds)
+	if !ok {
+		return "", errRequesterKind
+	}
+	return k.RequesterKind(ctx, tenantID, requestID)
+}
+
 func (l lookupBackdated) Lookup(ctx context.Context, tenant, requestID string) (confirm.StoredRequest, bool, error) {
 	s, found, err := l.ConfirmationRequests.Lookup(ctx, tenant, requestID)
 	if err != nil || !found {

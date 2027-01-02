@@ -1,0 +1,190 @@
+{
+  "case": 25,
+  "case_id": "c25_freshness",
+  "label": "SYNTHETIC",
+  "title": "Freshness: stale and future-dated proposals on both sides of the skew, and a span longer than the window",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 25",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "stale_just_outside",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "created": {
+              "window": -1,
+              "skew": -1,
+              "seconds": -1
+            },
+            "expires": {
+              "skew": -1,
+              "seconds": -1
+            }
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "stale_just_inside",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "twin": true
+          },
+          "signature": {
+            "created": {
+              "window": -1,
+              "skew": -1,
+              "seconds": 1
+            },
+            "expires": {
+              "skew": -1,
+              "seconds": 1
+            }
+          },
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "future_just_outside",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "created": {
+              "skew": 1,
+              "seconds": 1
+            },
+            "expires": {
+              "skew": 1,
+              "seconds": 2
+            }
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "future_just_inside",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "twin": true
+          },
+          "signature": {
+            "created": {
+              "skew": 1,
+              "seconds": -1
+            },
+            "expires": {
+              "window": 1,
+              "skew": 1,
+              "seconds": -1
+            }
+          },
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "longer_than_the_window",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "created": {
+              "seconds": 0
+            },
+            "expires": {
+              "window": 1,
+              "seconds": 1
+            }
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "the core's clock",
+      "why": "the offsets are one second either side of the deployment's own window and skew on the harness's clock; a core clock more than one second away from it makes these variants unreliable, and the harness cannot read the core's clock"
+    }
+  ]
+}

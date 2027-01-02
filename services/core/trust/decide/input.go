@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"regexp"
 	"sort"
 	"strconv"
+	"time"
 )
 
 // ErrInputInvalid is returned by InputHash for an input that cannot be recorded: a hash that is not "sha256:" and 64 lower-case hex
@@ -30,6 +32,8 @@ type DecisionInput struct {
 	PolicyVersions []PolicyVersionRef
 	PackVersion    string
 	EvaluatedAt    int64 // the clock reading, Unix seconds, passed by the caller
+	// Envelope is the complete, frozen decision envelope of an agent's proposal (ING-17, A2078). Nil for a decision with none, whose hash is the v1 form above.
+	Envelope *contracts.DecisionEnvelopeV1
 }
 
 var sha256Form = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
@@ -78,6 +82,18 @@ func InputHash(in DecisionInput) (string, error) {
 	for _, r := range refs {
 		lp(r.PolicyID)
 		lp(r.Version)
+	}
+	if in.Envelope != nil { // ING-17: the envelope's hash closes the input, so every element of design §10.1 is covered; a decision with none keeps the v1 form
+		// The envelope and the input are one decision's: evaluated at the input's own clock reading (SR2 on #1859, finding 2).
+		at, err := time.Parse(time.RFC3339, string(in.Envelope.EvaluatedAt))
+		if err != nil || at.Unix() != in.EvaluatedAt {
+			return "", ErrEnvelopeIncomplete
+		}
+		env, err := EnvelopeHash(*in.Envelope)
+		if err != nil {
+			return "", err
+		}
+		lp(env)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }

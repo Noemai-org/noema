@@ -391,3 +391,31 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0221_tenant_kill_switch_epoch.sql`, `services/core/platform/db/kill_switch_tenant_epoch_nonsuper_test.go`.
 - Do not touch: `0224_one_question_per_round.sql` (its SQL is not edited, A685).
+
+# Session 2026-12-28 · EXE-12 · the Record of a clear names the person (A2268; audit question)
+
+## Audit (AGENTS §3a, §3b)
+| Question | What `main` already asserts | Missing |
+|---|---|---|
+| Clear writes events naming the person (tenant) | `switch_test.go` `TestAdminClearsTheSwitchWithTwoEvents`: actor `operator:<person>` | the payload role, the object, the spent-token row |
+| Same for a scope, with the scope | `disengage_test.go` `TestAnOperatorClearsAScope...`: actor, `scope_kind`, `scope_key` | the payload role (proof the person check passed) |
+| No person / no `brake.clear` / stale sign-in: nothing changes, refusal on the Record | `person_clear_test.go` `TestOnlyAPersonWho...` | who the refusal names (person vs certificate) |
+| Replayed sign-in writes nothing | `TestAPersonsTokenClearsOneStopOnce` | the spent row's `spent_by` |
+| Malformed person, person on the verify role | nothing | added |
+| A refusal or a failed append leaves the token unspent | nothing | added |
+
+Overlaps (§3b): open PRs list checked; none touches `services/core/execution/controlplane` (the PRs that touch `cmd/ops` are the corrections ones, not the brake clear). Cut from `origin/main`. Non-test code is not edited.
+
+## Session summary
+- What changed: four tests added to `services/core/execution/controlplane/person_clear_test.go` (the file was already on main with three; none edited).
+- Tests added: `TestAClearOnTheRecordNamesThePersonTheScopeAndThatTheCheckPassed`, `TestARefusedClearOnTheRecordNamesWhoAsked`, `TestAMalformedPersonClearsNothingAndWritesNothing`, `TestARefusedOrUnrecordedClearLeavesTheTokenUnspent` (REQ-AUD-001, REQ-EXE-008; INV-03, INV-12, INV-17; EC-E16; A2268). Real PostgreSQL, no fakes.
+- Result: they passed at once (no defect in non-test code, so there is no red commit). Hand mutants, each caught: (a) actor `admin:` instead of `operator:` (new test and four old ones); (b) `scope_key` dropped from the event (new test and three old); (c) a Record event written before the person check (five tests); (d) a spent sign-in accepted twice (three tests, one new); (e) `brake.clear` check dropped (`TestOnlyAPersonWho...`); (f) fresh sign-in check dropped (two tests); (g) role `OPERATOR` replaced by `ADMIN` (only the two new tests catch it).
+- Observation, not a defect: the tenant's own clear carries no `scope_kind`; the scope is the tenant and is named by the event's object reference (the tenant). The test pins that. Adding `scope_kind: TENANT` would change a payload; not done (not in the allowlist, a decision for EL).
+- The control plane has no certificate field: the principal is the person's token name, set in `cmd/ops/brakes.go`; the certificate's subject is never passed in, so "principal, not subject" is proved by the actor and role of the event, and by the composed test in `cmd/ops`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads (Tier 1 path, test only).
+- Open questions (EL): whether a TENANT scope word belongs in the clear's payload.
+- Files to read first: `services/core/execution/controlplane/person.go`.
+- Do not touch: the certificate's right to stop.

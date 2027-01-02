@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "kind": "handoff.open",
+  "result": "REFUSED",
+  "text": "Not opened.",
+  "refused": {
+    "code": "IN_SHADOW",
+    "text": "No."
+  }
+}

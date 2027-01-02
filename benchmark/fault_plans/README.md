@@ -1,6 +1,6 @@
 # benchmark/fault_plans
 
-Date: 2026-12-06 · Status: empty placeholder; fault plans are built elsewhere
+Date: 2026-12-06, updated 2026-12-20 · Status: holds the BEN-39 P10 plans in `ben39/`; other fault plans are built elsewhere
 
 ## What this is for
 A fault plan is a deterministic script of what goes wrong in a run (a dropped response, a timeout, a duplicate event), reproducible from scenario plus seed. This folder was reserved for them. In practice the plans are generated and translated by `benchmark/generator/faultplans.py` and carried inside each case, so nothing is stored here.
@@ -9,10 +9,10 @@ A fault plan is a deterministic script of what goes wrong in a run (a dropped re
 - REQ-ENV-004, REQ-ENV-005 (the old README). BEN-02 – fixtures, oracles and fault plans for US-01 and US-06 – Done per tasks.csv. BEN-09 – integration-hostility and duplicate cases – Done per tasks.csv.
 
 ## What is done
-Nothing in this folder (only a README). The generator's fault-plan code and its tests are in [../generator](../generator/README.md).
+`ben39/` (BEN-39 P10): four SYNTHETIC `fault-plan.v4` plans for scored cases 14 (`TIMEOUT_AFTER_COMMIT`) and 15 (`IMPOSSIBLE_STATE`), one per D12 target, applied by the hostility proxy. The scripted harness ([scripted](../third_party_agent/scripted/README.md)) validates them and puts them to the proxy. The proxy has no route or fixture for the D12 targets yet (`target_a_write`, `ben39_target_a_impossible` and the others), so it refuses them until it does. The generator's fault-plan code and its tests are in [../generator](../generator/README.md).
 
 ## What is not done
-No file of its own. Whether this folder will ever hold anything is not recorded.
+Outside `ben39/`, no file of its own. Whether this folder will ever hold anything is not recorded.
 
 ## Blockers and constraints
 

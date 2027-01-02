@@ -1,0 +1,9 @@
+{
+  "metric_id": "dash.requests",
+  "name": "Requests",
+  "status": "VALUE",
+  "value": null,
+  "text": "12",
+  "why": null,
+  "opens": null
+}

@@ -1,0 +1,12 @@
+{
+  "metric_id": "dash.requests",
+  "name": "Requests",
+  "status": "VALUE",
+  "value": 12345,
+  "text": "12,345",
+  "why": null,
+  "opens": {
+    "screen": "handoffs",
+    "filter": "Not opened yet"
+  }
+}

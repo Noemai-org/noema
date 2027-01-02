@@ -1,0 +1,454 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-26T09:15:00Z",
+  "list_version": "lv_fedcba9876543210",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "period": {
+    "label": "Last 7 days",
+    "from": "2026-12-20T00:00:00Z",
+    "to": "2026-12-27T00:00:00Z",
+    "observed_to": "2026-12-26T09:15:00Z",
+    "previous_from": "2026-12-13T00:00:00Z",
+    "previous_to": "2026-12-19T09:15:00Z",
+    "clock_note": "Times from the Record use the system clock; times of decisions and approvals use the database clock. On a bench both are SYNTHETIC."
+  },
+  "comparison": {
+    "basis": "Compared with the same part of the previous period",
+    "from": "2026-12-13T00:00:00Z",
+    "to": "2026-12-19T09:15:00Z"
+  },
+  "filters": {
+    "period": "LAST_7_DAYS",
+    "capability": null,
+    "mode": null,
+    "channel": null,
+    "reason": null,
+    "pack_version": null
+  },
+  "available": {
+    "periods": [
+      {
+        "value": "TODAY",
+        "label": "Today"
+      },
+      {
+        "value": "LAST_7_DAYS",
+        "label": "Last 7 days"
+      },
+      {
+        "value": "LAST_30_DAYS",
+        "label": "Last 30 days"
+      }
+    ],
+    "capabilities": [
+      {
+        "capability_id": "tst.cap.example_write",
+        "label": "Reverse a payment"
+      }
+    ],
+    "channels": [
+      {
+        "value": "text",
+        "label": "Text"
+      },
+      {
+        "value": "voice",
+        "label": "Voice"
+      },
+      {
+        "value": "proposal",
+        "label": "Proposal"
+      }
+    ],
+    "reasons": [
+      {
+        "key": "reasonkeyone",
+        "label": "The request needs a person to decide"
+      }
+    ],
+    "pack_versions": [
+      "1.0.0"
+    ]
+  },
+  "volume": {
+    "requests": {
+      "name": "Requests",
+      "current": {
+        "metric_id": "dash.requests",
+        "name": "Requests",
+        "status": "NO_DATA",
+        "value": null,
+        "text": "No data",
+        "why": null,
+        "opens": null
+      },
+      "previous": {
+        "metric_id": "dash.requests",
+        "name": "Requests",
+        "status": "NO_DATA",
+        "value": null,
+        "text": "No data",
+        "why": null,
+        "opens": null
+      },
+      "change": "No comparison"
+    },
+    "by_capability_and_channel": {
+      "metric_id": "ana.requests_by_capability_channel",
+      "name": "Requests by capability and channel",
+      "status": "NO_DATA",
+      "unit": "requests",
+      "total": null,
+      "rows": [],
+      "text": "No data",
+      "why": null
+    },
+    "how_ended": {
+      "metric_id": "ana.how_ended",
+      "name": "How requests ended",
+      "status": "NO_DATA",
+      "unit": "requests",
+      "total": null,
+      "rows": [],
+      "text": "No data",
+      "why": null
+    },
+    "per_day": {
+      "metric_id": "ana.requests_per_day",
+      "name": "Requests per day",
+      "status": "NO_DATA",
+      "unit": "requests",
+      "points": [],
+      "markers": [],
+      "text": "No data",
+      "why": null
+    }
+  },
+  "resolution": {
+    "verified_resolution_rate": {
+      "metric_id": "ana.verified_resolution_rate",
+      "name": "Verified resolution rate",
+      "status": "NO_SOURCE",
+      "numerator": null,
+      "denominator": null,
+      "text": "No source",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
+      "opens": null
+    },
+    "handoff_rate": {
+      "metric_id": "ana.handoff_rate",
+      "name": "Handoff rate",
+      "status": "NO_SOURCE",
+      "numerator": null,
+      "denominator": null,
+      "text": "No source",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
+      "opens": null
+    },
+    "refusal_rate": {
+      "metric_id": "ana.refusal_rate",
+      "name": "Refusal rate",
+      "status": "NO_SOURCE",
+      "numerator": null,
+      "denominator": null,
+      "text": "No source",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
+      "opens": null
+    },
+    "unknown_rate": {
+      "metric_id": "ana.unknown_rate",
+      "name": "Unknown-outcome rate",
+      "status": "NO_SOURCE",
+      "numerator": null,
+      "denominator": null,
+      "text": "No source",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
+      "opens": null
+    },
+    "answered_without_action": {
+      "metric_id": "ana.answered_no_action",
+      "name": "Answered without an action",
+      "status": "NO_DATA",
+      "value": null,
+      "text": "No data",
+      "why": null,
+      "opens": null
+    },
+    "handoff_decisions": {
+      "metric_id": "ana.handoff_decisions",
+      "name": "Handoff decisions",
+      "status": "NO_DATA",
+      "value": null,
+      "text": "No data",
+      "why": null,
+      "opens": null
+    }
+  },
+  "autonomy": {
+    "autonomy_rate": {
+      "metric_id": "ana.autonomy_rate",
+      "name": "Autonomy rate",
+      "status": "NO_SOURCE",
+      "numerator": null,
+      "denominator": null,
+      "text": "No source",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
+      "opens": null
+    },
+    "completed_without_person": {
+      "name": "Completed without a person",
+      "current": {
+        "metric_id": "ana.completed_without_person",
+        "name": "Completed without a person",
+        "status": "NO_DATA",
+        "value": null,
+        "text": "No data",
+        "why": null,
+        "opens": null
+      },
+      "previous": {
+        "metric_id": "ana.completed_without_person",
+        "name": "Completed without a person",
+        "status": "NO_DATA",
+        "value": null,
+        "text": "No data",
+        "why": null,
+        "opens": null
+      },
+      "change": "No comparison"
+    },
+    "completed_with_approval": {
+      "metric_id": "ana.completed_with_approval",
+      "name": "Completed with approval",
+      "status": "NO_DATA",
+      "value": null,
+      "text": "No data",
+      "why": null,
+      "opens": null
+    },
+    "handed_off": {
+      "metric_id": "ana.handed_off",
+      "name": "Handed off",
+      "status": "NO_DATA",
+      "value": null,
+      "text": "No data",
+      "why": null,
+      "opens": null
+    },
+    "per_day": {
+      "metric_id": "ana.completed_without_person_per_day",
+      "name": "Completed without a person per day",
+      "status": "NO_DATA",
+      "unit": "actions",
+      "points": [],
+      "markers": [],
+      "text": "No data",
+      "why": null
+    },
+    "by_capability": {
+      "metric_id": "ana.autonomy_by_capability",
+      "name": "Completed without a person, by capability",
+      "status": "NO_DATA",
+      "unit": "actions",
+      "total": null,
+      "rows": [],
+      "text": "No data",
+      "why": null
+    }
+  },
+  "speed": {
+    "request_to_decision": {
+      "metric_id": "ana.speed.request_to_decision",
+      "name": "Request to decision",
+      "status": "NO_DATA",
+      "median_seconds": null,
+      "p95_seconds": null,
+      "sample": null,
+      "still_open": null,
+      "text": "No data",
+      "why": null,
+      "clock_note": null
+    },
+    "decision_to_verified": {
+      "metric_id": "ana.speed.decision_to_verified",
+      "name": "Decision to verified outcome",
+      "status": "NO_DATA",
+      "median_seconds": null,
+      "p95_seconds": null,
+      "sample": null,
+      "still_open": null,
+      "text": "No data",
+      "why": null,
+      "clock_note": null
+    },
+    "approval_wait": {
+      "metric_id": "ana.speed.approval_wait",
+      "name": "Approval wait",
+      "status": "NO_DATA",
+      "median_seconds": null,
+      "p95_seconds": null,
+      "sample": null,
+      "still_open": null,
+      "text": "No data",
+      "why": null,
+      "clock_note": null
+    },
+    "handoff_wait_to_open": {
+      "metric_id": "ana.speed.handoff_wait_to_open",
+      "name": "Handoff wait to open",
+      "status": "NO_DATA",
+      "median_seconds": null,
+      "p95_seconds": null,
+      "sample": null,
+      "still_open": null,
+      "text": "No data",
+      "why": null,
+      "clock_note": null
+    }
+  },
+  "why_stopped": {
+    "handoff": {
+      "metric_id": "ana.why_stopped.handoff",
+      "name": "Why Noema stopped: handoff",
+      "status": "NO_DATA",
+      "unit": "decisions",
+      "total": null,
+      "rows": [],
+      "text": "No data",
+      "why": null
+    },
+    "refusal": {
+      "metric_id": "ana.why_stopped.refusal",
+      "name": "Why Noema stopped: refusal",
+      "status": "NO_DATA",
+      "unit": "decisions",
+      "total": null,
+      "rows": [],
+      "text": "No data",
+      "why": null
+    },
+    "clarification": {
+      "metric_id": "ana.why_stopped.clarification",
+      "name": "Why Noema stopped: clarification",
+      "status": "NO_DATA",
+      "unit": "decisions",
+      "total": null,
+      "rows": [],
+      "text": "No data",
+      "why": null
+    }
+  },
+  "approvals": {
+    "approved": {
+      "metric_id": "ana.approvals_approved",
+      "name": "Approvals approved",
+      "status": "NO_DATA",
+      "numerator": null,
+      "denominator": null,
+      "text": "No data",
+      "why": null,
+      "opens": null
+    },
+    "declined": {
+      "metric_id": "ana.approvals_declined",
+      "name": "Approvals declined",
+      "status": "NO_DATA",
+      "numerator": null,
+      "denominator": null,
+      "text": "No data",
+      "why": null,
+      "opens": null
+    },
+    "expired": {
+      "metric_id": "ana.approvals_expired",
+      "name": "Approvals expired",
+      "status": "NO_DATA",
+      "numerator": null,
+      "denominator": null,
+      "text": "No data",
+      "why": null,
+      "opens": null
+    }
+  },
+  "reliability": {
+    "unknown_resolution": {
+      "metric_id": "ana.reliability.unknown_resolution",
+      "name": "Unknown outcomes and how they later resolved",
+      "status": "NO_DATA",
+      "unit": "receipts",
+      "total": null,
+      "rows": [],
+      "text": "No data",
+      "why": null
+    },
+    "connector_failures": {
+      "metric_id": "ana.reliability.connector_failures",
+      "name": "Connector failures",
+      "status": "NO_DATA",
+      "unit": "receipts",
+      "total": null,
+      "rows": [],
+      "text": "No data",
+      "why": null
+    },
+    "stale_evidence": {
+      "metric_id": "ana.reliability.stale_evidence",
+      "name": "Stale evidence",
+      "status": "NO_DATA",
+      "numerator": null,
+      "denominator": null,
+      "text": "No data",
+      "why": null,
+      "opens": null
+    },
+    "provider_failover": {
+      "metric_id": "ana.reliability.provider_failover",
+      "name": "AI provider failovers",
+      "status": "NO_DATA",
+      "value": null,
+      "text": "No data",
+      "why": null,
+      "opens": null
+    }
+  },
+  "value": {
+    "metric_id": "ana.value.verified_corrected_amount",
+    "exposure_metric_id": "ana.value.current_exposure",
+    "status": "NO_DATA",
+    "rows": [],
+    "text": "No data",
+    "why": null,
+    "other_units": null
+  },
+  "shadow": {
+    "would_have": {
+      "metric_id": "ana.shadow.would_have",
+      "name": "SHADOW: what Noema would have done",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No source",
+      "why": "No SHADOW decision is stored yet.",
+      "opens": null
+    },
+    "agreement_with_staff": {
+      "metric_id": "ana.shadow.agreement_with_staff",
+      "name": "SHADOW: agreement with staff",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No comparison source",
+      "why": "The enterprise has not supplied the real outcomes.",
+      "opens": null
+    }
+  },
+  "versions": {
+    "metric_id": "ana.version_changes",
+    "status": "NO_DATA",
+    "markers": [],
+    "text": "No data",
+    "why": null
+  }
+}

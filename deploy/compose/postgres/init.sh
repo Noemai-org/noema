@@ -9,22 +9,29 @@ temporal_pw="$(cat "$secrets/temporal_password")"
 migrator_pw="$(cat "$secrets/noema_migrator_password")"
 verify_pw="$(cat "$secrets/noema_verify_password")"
 evidence_verify_pw="$(cat "$secrets/evidence_verify_password")"
+# SEC-15 (DEBT-13, ruling A112): the shared tenant-login password is retired. Nothing reads it as a secret any more; a stale copy in an old secrets folder is only a value no login may equal.
+retired_pw="$(cat "$secrets/noema_tenant_login_password" 2>/dev/null || true)"
 verify_result_pw="$(cat "$secrets/noema_verify_result_password")"
-tenant_pw="$(cat "$secrets/noema_tenant_login_password")"
 # The evidence recompute's secret is its own: a login that shares another login's secret is that login (Security Reviewer, noema#268).
-for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$tenant_pw"; do
+for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw"; do
+  [ -n "$other" ] || continue
   [ "$evidence_verify_pw" != "$other" ] || { echo "init: evidence_verify_password equals another login's secret; give it its own" >&2; exit 1; }
 done
 # The verification-result writer's secret is its own too (A2240): a writer that shares the verifier's secret is the verifier, and the separate login would separate nothing.
-for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$tenant_pw" "$evidence_verify_pw"; do
+for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw" "$evidence_verify_pw"; do
+  [ -n "$other" ] || continue
   [ "$verify_result_pw" != "$other" ] || { echo "init: noema_verify_result_password equals another login's secret; give it its own" >&2; exit 1; }
 done
 
+# A2323 (SR2 finding 4; SEC-15 done_when: no two logins share a secret): the service logins' secrets are pairwise different as well, so the core's password never opens the migration, verify, evidence or Temporal login.
+dup="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$evidence_verify_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)" | grep -v '^$' | sort | uniq -d | wc -l)"
+[ "$dup" = "0" ] || { echo "init: two service logins share one secret; give each its own" >&2; exit 1; }
+
 # A4 (Architect ruling, 6 Nov 2026): each emitter login has its own file-mounted secret, $secrets/emitter_logins/<tenant>__<emitter>. Checked
 # before anything is created: every file must exist, be non-empty and differ from every other secret, including the other emitter logins'.
-# The shared tenant-login password never opens an emitter login. A refusal names the file, never a value. DEBT-13 extends this to the
-# tenant and power logins before G3 evidence.
-seen="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$tenant_pw" "$evidence_verify_pw" "$verify_result_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)")"
+# A refusal names the file, never a value. SEC-15 (DEBT-13) extends it to the tenant and power logins below: power_logins/<group>__<tenant>, one file for each of the six groups and each tenant,
+# present, non-empty and different from every other secret, the retired shared tenant-login password and the emitter logins' secrets included.
+seen="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw" "$evidence_verify_pw" "$verify_result_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)")"
 for tenant in ${NOEMA_TENANTS:-}; do
   case "$tenant" in
     ten_[0-9A-Za-z][0-9A-Za-z]*) ;;
@@ -45,6 +52,20 @@ for tenant in ${NOEMA_TENANTS:-}; do
   done
 done
 
+for tenant in ${NOEMA_TENANTS:-}; do
+  for group in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do
+    f="$secrets/power_logins/${group}__${tenant}"
+    [ -f "$f" ] && [ -s "$f" ] || { echo "init: the login ${group}__${tenant} has no secret file of its own ($f)" >&2; exit 1; }
+    pw="$(cat "$f")"
+    # A2323: the same pattern the DSN step enforces (trust-dsn/init.py PASSWORD), so a bare newline, a short word or a value a DSN would have to quote stops here, before any role has a password it cannot use.
+    # grep matches per line: a valid first line hid anything after a line break (SR2 on noema#1922), so a secret with a line break is refused whole first.
+    [ "$(wc -l < "$f")" -le 1 ] && [ "$(printf '%s' "$pw" | wc -l)" = "0" ] || { echo "init: the secret of the login ${group}__${tenant} holds a line break ($f)" >&2; exit 1; }
+    printf '%s' "$pw" | grep -Eq '^[A-Za-z0-9._~-]{16,}$' || { echo "init: the secret of the login ${group}__${tenant} is not 16 or more of A-Za-z0-9._~- ($f)" >&2; exit 1; }
+    if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the login ${group}__${tenant} equals another secret ($f)" >&2; exit 1; fi
+    seen="$(printf '%s\n%s\n' "$seen" "$pw")"
+  done
+done
+
 # A799 (bench only): with NOEMA_POLICY_PUBLISHER set, each tenant also gets the policy publisher's OWN login, policy_publisher__<tenant>, with its own secret file
 # $secrets/policy_publisher_logins/<tenant>, checked like the emitter secrets: present, non-empty, different from every other secret. The helper holds this login and no other; the core's
 # Trust login (trust_rw__<tenant>) is not in its mount. The login is a member of record_emitter and is bound to the emitter `admin` after migration: the operations path alone publishes a policy
@@ -55,6 +76,18 @@ if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
     [ -f "$f" ] && [ -s "$f" ] || { echo "init: the policy publisher login for ${tenant} has no secret file of its own ($f)" >&2; exit 1; }
     pw="$(cat "$f")"
     if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the policy publisher login for ${tenant} equals another secret ($f)" >&2; exit 1; fi
+    seen="$(printf '%s\n%s\n' "$seen" "$pw")"
+  done
+fi
+# UI-08 (A2028): with NOEMA_CONSOLE_LOGINS set, each tenant gets the console's OWN login, console_read__<tenant>, with its own secret file $secrets/console_logins/<tenant>, checked like the publisher's:
+# present, non-empty, different from every other secret. The console's process holds this login and no other; it is a member of console_read and of nothing else, so it is NOT a member of any power
+# group and the shared tenant-login password never opens it (a console that knew that password could log in as a power).
+if [ -n "${NOEMA_CONSOLE_LOGINS:-}" ]; then
+  for tenant in ${NOEMA_TENANTS:-}; do
+    f="$secrets/console_logins/${tenant}"
+    [ -f "$f" ] && [ -s "$f" ] || { echo "init: the console login for ${tenant} has no secret file of its own ($f)" >&2; exit 1; }
+    pw="$(cat "$f")"
+    if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the console login for ${tenant} equals another secret ($f)" >&2; exit 1; fi
     seen="$(printf '%s\n%s\n' "$seen" "$pw")"
   done
 fi
@@ -76,7 +109,7 @@ CREATE ROLE outcome_rw NOLOGIN;
 CREATE ROLE record_append NOLOGIN;
 CREATE ROLE evidence_rw NOLOGIN;
 CREATE ROLE orchestrator_rw NOLOGIN;
--- The benchmark memory writer's group (DEBT-121, migration 0238): it holds CONNECT and EXECUTE on memory_observation_record and nothing else. No login joins it unless the bench stack makes one.
+-- The benchmark memory writer's group (DEBT-121, migration 0241): it holds CONNECT and EXECUTE on memory_observation_record and nothing else. No login joins it unless the bench stack makes one.
 CREATE ROLE memory_writer_rw NOLOGIN;
 GRANT record_append TO noema_migrator WITH ADMIN OPTION;
 -- The read and verification group roles (REC-03, REC-05; DEBT-04 option A). Migrations 0003 and 0006 grant to them and never create them.
@@ -84,6 +117,8 @@ CREATE ROLE record_read NOLOGIN;
 CREATE ROLE record_verify NOLOGIN;
 -- The Record-only role of a login bound to an emitter that is not a power (DEBT-07): migration 0004 grants it the append functions and nothing else.
 CREATE ROLE record_emitter NOLOGIN;
+-- The operator console's read-only group (UI-08, migration 0230): it holds no table privilege and executes two functions. NOLOGIN; one login per tenant is a member of it (below, with its own secret).
+CREATE ROLE console_read NOLOGIN;
 -- The verification job logs in as this; migration 0006 grants record_verify its privileges.
 CREATE ROLE noema_verify LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'verify_pw' IN ROLE record_verify;
 -- The verification result is written by a login of its own (REC-07, A2240): migration 0228 grants record_verify_result INSERT on record_verification_result and nothing else. noema_verify READS and is
@@ -100,7 +135,7 @@ REVOKE ALL ON DATABASE noema FROM PUBLIC;
 REVOKE ALL ON DATABASE temporal FROM PUBLIC;
 REVOKE ALL ON DATABASE temporal_visibility FROM PUBLIC;
 -- The core may connect and nothing more: no CREATE, no TEMPORARY. Rights on tables come from the per-power roles (migrations).
-GRANT CONNECT ON DATABASE noema TO noema_core, trust_rw, execution_rw, outcome_rw, evidence_rw, orchestrator_rw, memory_writer_rw, record_read, record_verify, record_verify_result, record_emitter, evidence_verify;
+GRANT CONNECT ON DATABASE noema TO noema_core, trust_rw, execution_rw, outcome_rw, evidence_rw, orchestrator_rw, memory_writer_rw, record_read, record_verify, record_verify_result, record_emitter, evidence_verify, console_read;
 \connect noema
 -- DEC-2026-11-01 D10, D10a (EXE-08 slice B, ruling A2): pgsodium verifies Ed25519 signatures in the database; the private keys never are in it. The extension
 -- is created without shared_preload_libraries (no server key management). Its event trigger reads a setting that exists only when the library is preloaded,
@@ -127,16 +162,17 @@ GRANT CREATE ON SCHEMA public TO record_append;
 SQL
 
 # One login per tenant and power (DEBT-04 option A, migration 0004): <group>__<tenant>, a member of the group. The mapping rows
-# (tenant_login) are added after migration by deploy/compose/postgres/provision-tenants.sh, run as the migration login. One shared
-# password file serves all of them in the POC; the core holds every login in one process, so the boundary is the database's
-# mapping, not the secret.
+# (tenant_login) are added after migration by deploy/compose/postgres/provision-tenants.sh, run as the migration login. Each login has its
+# own secret, power_logins/<group>__<tenant> (SEC-15, DEBT-13), checked above: a leaked secret opens one login and no other. The database's
+# mapping still binds the login to its tenant; the secret no longer lets one login act as several identities.
 for tenant in ${NOEMA_TENANTS:-}; do
   case "$tenant" in
     ten_[0-9A-Za-z][0-9A-Za-z]*) ;;
     *) echo "init: '$tenant' is not a tenant ID" >&2; exit 1 ;;
   esac
   for group in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do
-    psql -v ON_ERROR_STOP=1 -v role="${group}__${tenant}" -v grp="$group" -v pw="$tenant_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+    login_pw="$(cat "$secrets/power_logins/${group}__${tenant}")"
+    psql -v ON_ERROR_STOP=1 -v role="${group}__${tenant}" -v grp="$group" -v pw="$login_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
 CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE :"grp";
 SQL
   done
@@ -168,6 +204,17 @@ if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
     publisher_pw="$(cat "$secrets/policy_publisher_logins/${tenant}")"
     psql -v ON_ERROR_STOP=1 -v role="policy_publisher__${tenant}" -v pw="$publisher_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
 CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE record_emitter;
+SQL
+  done
+fi
+
+# The console's login per tenant (UI-08, A2028; see the check above): console_read__<tenant>, a member of console_read only, with its own password. The mapping row is added after migration by
+# provision-tenants.sh (power console_read).
+if [ -n "${NOEMA_CONSOLE_LOGINS:-}" ]; then
+  for tenant in ${NOEMA_TENANTS:-}; do
+    console_pw="$(cat "$secrets/console_logins/${tenant}")"
+    psql -v ON_ERROR_STOP=1 -v role="console_read__${tenant}" -v pw="$console_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE console_read;
 SQL
   done
 fi
