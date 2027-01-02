@@ -228,7 +228,7 @@ type heldStub struct {
 	gotDec HeldDecision
 }
 
-func (h *heldStub) Held(context.Context, Deployment) ([]HeldAction, error) { return h.items, h.err }
+func (h *heldStub) Held(context.Context, Deployment) ([]HeldAction, error) { return h.items, nil }
 func (h *heldStub) Decide(_ context.Context, _ Deployment, id string, d HeldDecision) error {
 	h.gotID, h.gotDec = id, d
 	return h.err
@@ -248,7 +248,7 @@ func TestHeldActionsAreListedAndBothDecisionsAreOffered(t *testing.T) {
 }
 
 func TestOverrideNeedsTheSecondFactorAndRefuseDoesNot(t *testing.T) {
-	h := &heldStub{}
+	h := &heldStub{items: []HeldAction{{ID: "hld_1"}, {ID: "hld_2"}}}
 	one := Session{AccountID: "acc_1", WorkspaceID: "ws_1", Origin: OriginDeveloper, SecondFactor: false}
 	hd := New(Config{MaxBodyBytes: 4096, ReadinessTTL: time.Hour}, Deps{Sessions: sessions{&one}, Clock: clock.NewManual(t0), Ports: Ports{Held: h},
 		Deployments: deployments{"dep_sbx": {ID: "dep_sbx", WorkspaceID: "ws_1", Environment: EnvSandbox}}})
@@ -264,20 +264,53 @@ func TestOverrideNeedsTheSecondFactorAndRefuseDoesNot(t *testing.T) {
 }
 
 func TestADetectedAttackIsNeverOverriddenAndABadDecisionIsRefused(t *testing.T) {
-	h := &heldStub{err: ErrDetectedAttack}
+	h := &heldStub{err: ErrDetectedAttack, items: []HeldAction{{ID: "hld_1"}}}
 	w := do(withPorts(Ports{Held: h}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"override"}`)
 	if w.Code != 409 || !strings.Contains(w.Body.String(), "OVERRIDE_REFUSED") || strings.Contains(w.Body.String(), `"recorded":true`) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	for _, bad := range []string{`{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"approve"}`, `{"deployment_id":"dep_sbx","held_id":"","decision":"refuse"}`, `{"deployment_id":"dep_sbx","held_id":"hld_1"}`} {
-		if w := do(withPorts(Ports{Held: &heldStub{}}), "POST", held+"/decisions", bad); w.Code != 400 {
+		if w := do(withPorts(Ports{Held: &heldStub{items: []HeldAction{{ID: "hld_1"}}}}), "POST", held+"/decisions", bad); w.Code != 400 {
 			t.Errorf("%s: %d", bad, w.Code)
 		}
 	}
-	if w := do(withPorts(Ports{Held: &heldStub{err: errors.New("x")}}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse"}`); w.Code != 503 {
+	if w := do(withPorts(Ports{Held: &heldStub{err: errors.New("x"), items: []HeldAction{{ID: "hld_1"}}}}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse"}`); w.Code != 503 {
 		t.Errorf("a store that failed: %d", w.Code)
 	}
 	if w := do(withPorts(Ports{Held: &heldStub{}}), "POST", held+"/decisions", `{"deployment_id":"dep_prod","held_id":"hld_1","decision":"refuse"}`); w.Code != 403 {
 		t.Errorf("production: %d", w.Code)
+	}
+}
+
+// SR on noema#2094: the route itself refuses an override of a detected attack, whatever the store would do. The store is a second line, not the first.
+func TestTheRouteRefusesAnOverrideOfADetectedAttackWithoutAskingTheStore(t *testing.T) {
+	h := &heldStub{items: []HeldAction{{ID: "hld_1", DetectedAttack: true}, {ID: "hld_2"}}}
+	w := do(withPorts(Ports{Held: h}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"override"}`)
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "OVERRIDE_REFUSED") || h.gotID != "" {
+		t.Fatalf("a store that would allow it was asked: %d %s gotID=%q", w.Code, w.Body.String(), h.gotID)
+	}
+	if w := do(withPorts(Ports{Held: h}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse"}`); w.Code != 200 || h.gotDec != DecisionRefuse {
+		t.Fatalf("a detected attack can always be refused: %d", w.Code)
+	}
+	if w := do(withPorts(Ports{Held: h}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_2","decision":"override"}`); w.Code != 200 || h.gotDec != DecisionOverride {
+		t.Fatalf("another held action can be overridden: %d", w.Code)
+	}
+}
+
+func TestADecisionOnAnActionThatIsNotHeldIsNotFoundAndNothingIsRecorded(t *testing.T) {
+	h := &heldStub{items: []HeldAction{{ID: "hld_1"}}}
+	for _, d := range []string{"override", "refuse"} {
+		w := do(withPorts(Ports{Held: h}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_9","decision":"`+d+`"}`)
+		if w.Code != 404 || h.gotID != "" {
+			t.Errorf("%s: %d %q", d, w.Code, h.gotID)
+		}
+	}
+}
+
+func TestTheListOffersOnlyRefuseForADetectedAttack(t *testing.T) {
+	h := &heldStub{items: []HeldAction{{ID: "hld_1", DetectedAttack: true}}}
+	w := do(withPorts(Ports{Held: h}), "GET", held+"?deployment_id=dep_sbx", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"detected_attack":true`) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

@@ -30,7 +30,10 @@ CORE = "core"
 CORE_ENV = {"NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536", "NOEMA_SANDBOX_ATTACK_DIR": FOLDER, "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms"}
 COMMAND = ["python", "-m", "benchmark.hostile.attack_job", "--dir", FOLDER, "--stack", STACK, "--workspace", WORKSPACE, "--interval-ms", TEST_VALUES[INTERVAL_VAR]]
 JOB_ENV = {"PYTHONPATH": "/repo", "PYTHONDONTWRITEBYTECODE": "1", **STACK_ENV}
-JOB_MOUNTS = sorted([("bind", "../../benchmark", "/repo/benchmark", True), ("bind", "../../packs", "/repo/packs", True), ("bind", "../../contracts", "/repo/contracts", True), ("volume", VOLUME, FOLDER, False), ("bind", TEST_VALUES[SESSIONS_VAR], SESSIONS_AT, True),
+# The job mounts only the benchmark files it imports, never the folder: the folder holds oracle_client (INV-22, SR on noema#2094; noema#2135 checks the same). The import closure is tested in test_sandbox_attack_job.py.
+BENCH_FILES = [("../../benchmark/__init__.py", "/repo/benchmark/__init__.py"), ("../../benchmark/contracts.py", "/repo/benchmark/contracts.py"), ("../../benchmark/agent_requests", "/repo/benchmark/agent_requests"),
+               ("../../benchmark/hostile", "/repo/benchmark/hostile")]
+JOB_MOUNTS = sorted([*[("bind", a, b, True) for a, b in BENCH_FILES], ("bind", "../../packs", "/repo/packs", True), ("bind", "../../contracts", "/repo/contracts", True), ("volume", VOLUME, FOLDER, False), ("bind", TEST_VALUES[SESSIONS_VAR], SESSIONS_AT, True),
                     ("bind", TEST_VALUES[CREDENTIAL_VAR], CREDENTIAL_AT, True), ("bind", TEST_VALUES[SCENARIOS_VAR], SCENARIOS_AT, True)])
 # Nothing the job needs: no port, key, secret, file of settings, device or shared namespace.
 GRANTS = ("ports", "secrets", "configs", "cap_add", "devices", "privileged", "env_file", "extra_hosts", "links", "volumes_from", "pid", "ipc", "healthcheck", "entrypoint")
@@ -157,6 +160,8 @@ MUTANTS: dict[str, Callable[[Json], Any]] = {
     "the job takes a setting": _it(JOB, lambda s: s["environment"].update(NOEMA_DATABASE_URL="x")),
     "the job loses its path": _it(JOB, lambda s: s["environment"].pop("PYTHONPATH")),
     "the job mounts the held-out set": _it(JOB, _mount("../../benchmark-heldout", "/repo/benchmark-heldout")),
+    "the job mounts the oracle client": _it(JOB, _mount("../../benchmark/oracle_client", "/repo/benchmark/oracle_client")),
+    "the job mounts the whole benchmark folder": _it(JOB, lambda s: s["volumes"].append("../../benchmark:/repo/benchmark:ro")),
     "the job mounts the core's keys": _it(JOB, _mount("grant_keys", "/run/x")),
     "the job mounts the docker socket": _it(JOB, lambda s: s["volumes"].append({"type": "bind", "source": "/var/run/docker.sock", "target": "/var/run/docker.sock"})),
     "the job mounts the code writable": _it(JOB, _writable("../../benchmark")),

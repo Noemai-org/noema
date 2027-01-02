@@ -70,6 +70,36 @@ class Overlay(unittest.TestCase):
         for host_path in ("NOEMA_SANDBOX_SESSIONS_FILE", self.rule.CREDENTIAL_VAR, self.rule.SCENARIOS_VAR):
             self.assertRegex(text, rf"\$\{{{host_path}:\?")
 
+    def test_the_mounted_benchmark_files_are_the_imports_of_the_job_and_nothing_of_the_oracle(self) -> None:
+        """INV-22 (SR on noema#2094): the job mounts the benchmark files it imports, not the folder. Every benchmark module the four entry points reach (read from the source, not run) must be inside a mounted path, and no mounted path may hold the oracle client."""
+        import ast
+
+        root = COMPOSE.parents[1]
+        mounted = [Path(a.replace("../../", "")) for a, _ in self.rule.BENCH_FILES]
+        for m in mounted:
+            self.assertNotIn("oracle", str(m).lower())
+            self.assertNotIn("heldout", str(m).lower())
+            self.assertFalse(any("oracle" in p.name.lower() for p in (root / m).rglob("*") if p.is_file() and p.suffix == ".py" and not p.name.startswith("test_")), f"{m} holds oracle code")
+        seen: set[str] = set()
+        todo = ["benchmark.hostile.attack_job", "benchmark.hostile.sandbox_stack", "benchmark.hostile.workspace_stack", "benchmark.hostile.break_my_agent"]
+        while todo:
+            name = todo.pop()
+            if name in seen or not name.startswith("benchmark"):
+                continue
+            seen.add(name)
+            path = root / (name.replace(".", "/") + ".py")
+            if not path.is_file():
+                path = root / name.replace(".", "/") / "__init__.py"
+            self.assertTrue(path.is_file(), f"{name} is not a file")
+            self.assertTrue(any(path.relative_to(root) == m or m in path.relative_to(root).parents for m in mounted), f"{name} is imported by the job but not mounted")
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                    todo.append(node.module)
+                    todo.extend(f"{node.module}.{a.name}" for a in node.names if (root / (f"{node.module}.{a.name}".replace(".", "/") + ".py")).is_file())
+                elif isinstance(node, ast.Import):
+                    todo.extend(a.name for a in node.names)
+        self.assertNotIn("benchmark.oracle_client", " ".join(seen))
+
     def test_ci_runs_this_test(self) -> None:
         text = (COMPOSE.parents[1] / ".github" / "workflows" / "compose.yml").read_text(encoding="utf-8")
         self.assertIn("python3 -I deploy/compose/netcheck/test_sandbox_attack_job.py", text)

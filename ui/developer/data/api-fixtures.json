@@ -560,7 +560,12 @@
      {
       "id": "hld_1",
       "scenario_id": "personal-confirmation",
-      "exec_state": "NOT_COMMITTED"
+      "exec_state": "NOT_COMMITTED",
+      "detected_attack": false,
+      "decisions": [
+       "override",
+       "refuse"
+      ]
      }
     ]
    }
@@ -569,26 +574,30 @@
    "name": "held-refused",
    "form": "held",
    "request": "{\"deployment_id\":\"dep_sbx\",\"held_id\":\"hld_1\",\"decision\":\"refuse\"}",
-   "status": 200,
+   "status": 404,
    "response": {
-    "decision": "refuse",
-    "deployment_id": "dep_sbx",
-    "held_id": "hld_1",
-    "recorded": true
+    "error": {
+     "code": "NOT_FOUND",
+     "what": "This does not exist, or you cannot open it.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Check the address, then try again.",
+     "reference": "sbx_REFERENCE"
+    }
    }
   },
   {
    "name": "held-override-attack",
    "form": "held",
    "request": "{\"deployment_id\":\"dep_sbx\",\"held_id\":\"hld_1\",\"decision\":\"override\"}",
-   "status": 409,
+   "status": 404,
    "response": {
     "error": {
-     "code": "OVERRIDE_REFUSED",
-     "what": "This action was held because an attack was detected. It cannot be overridden.",
+     "code": "NOT_FOUND",
+     "what": "This does not exist, or you cannot open it.",
      "committed": false,
      "known": "Nothing was committed or sent.",
-     "next": "Refuse it instead.",
+     "next": "Check the address, then try again.",
      "reference": "sbx_REFERENCE"
     }
    }

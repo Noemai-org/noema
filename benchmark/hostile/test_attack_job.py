@@ -222,3 +222,20 @@ class Serve(unittest.TestCase):
 
             attack_job.serve(root, fixture_stack, 0.01, stop, waiter)
             self.assertEqual(len(calls), 3)
+
+
+class GoldenForTheCore(unittest.TestCase):
+    """The core's Go tests (services/core/sandbox) replay the job's answer from a committed file, because the core's CI has no Python dependencies. This test is what keeps that file honest: the real job, run on the fixture stack, must give exactly it."""
+
+    def test_the_committed_answer_is_what_the_real_job_gives(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        golden = json.loads((root / "services/core/sandbox/testdata/attack_job_answer.golden.json").read_text())
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "requests").mkdir()
+            (d / "results").mkdir()
+            (d / "requests" / f"{RID}.json").write_text(json.dumps({"request_id": RID, "deployment_id": "dep_sbx", "environment": "sandbox"}))
+            attack_job.process_once(d, fixture_stack)
+            got = json.loads((d / "results" / f"{RID}.json").read_text())
+        got["request_id"] = "{id}"
+        self.assertEqual(got, golden)

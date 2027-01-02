@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,21 +16,6 @@ import (
 
 // SBX-04 (REQ-SBX-004; INV-29, E23, E29): the core leaves a request in a shared directory and the attack job answers it; the core never runs Python. The tests run the real job (benchmark/hostile/attack_job.py) with the real judge;
 // only the stack is a fixture (benchmark/hostile/test_fixture_stack.py), like the hostile suite's own tests.
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	d, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(d, "benchmark/hostile/attack_job.py")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Fatal("the executor test needs python3")
-	}
-	return d
-}
-
 func jobDir(t *testing.T) string {
 	d := t.TempDir()
 	for _, s := range []string{"requests", "results"} {
@@ -45,14 +30,19 @@ func newJob(dir string, timeout time.Duration) *JobExecutor {
 	return &JobExecutor{Dir: dir, Timeout: timeout, Poll: 10 * time.Millisecond, Clock: clock.System{}}
 }
 
-// runJob answers whatever request appears, with the real job, as the sandbox profile's job would.
-func runJob(t *testing.T, dir, stack string) {
+// answerGolden answers the request that appears with the job's own answer, committed in testdata and kept honest by benchmark/hostile (its test runs the real job and compares): the core's CI has no Python dependencies.
+func answerGolden(t *testing.T, dir string) {
 	t.Helper()
-	cmd := exec.Command("python3", "-m", "benchmark.hostile.attack_job", "--dir", dir, "--stack", stack)
-	cmd.Dir = repoRoot(t)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("job: %v %s", err, out)
+	golden, err := os.ReadFile("testdata/attack_job_answer.golden.json")
+	if err != nil {
+		t.Fatal(err)
 	}
+	name := waitForRequest(t, dir)
+	id := name[:len(name)-5]
+	if err := os.WriteFile(filepath.Join(dir, "results", name), []byte(strings.ReplaceAll(string(golden), "{id}", id)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(filepath.Join(dir, "requests", name)) // as the job does once it has answered
 }
 
 func waitForRequest(t *testing.T, dir string) string {
@@ -69,8 +59,6 @@ func waitForRequest(t *testing.T, dir string) string {
 	t.Fatal("no request appeared")
 	return ""
 }
-
-const fixtureStack = "benchmark.hostile.test_fixture_stack:fixture_stack"
 
 func TestTheRealJobAnswersTheCoresRequest(t *testing.T) {
 	dir := jobDir(t)
@@ -89,7 +77,7 @@ func TestTheRealJobAnswersTheCoresRequest(t *testing.T) {
 	if json.Unmarshal(b, &req) != nil || len(req) != 3 || req["deployment_id"] != "dep_sbx" || req["environment"] != "sandbox" || req["request_id"]+".json" != name {
 		t.Fatalf("the request is exactly the three members the job accepts: %s", b)
 	}
-	runJob(t, dir, fixtureStack)
+	answerGolden(t, dir)
 	o := <-ch
 	if o.err != nil || len(o.res) != 8 {
 		t.Fatalf("%v %v", o.res, o.err)

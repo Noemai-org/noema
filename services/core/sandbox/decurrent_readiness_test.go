@@ -40,7 +40,7 @@ func TestADecurrentRunWherePartsPassIssuesADatedBoundAttestation(t *testing.T) {
 }
 
 func TestAPartThatFailedOrCouldNotRunIsNeverAPassAndIssuesNothing(t *testing.T) {
-	now := time.Now()
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	d := Deployment{ID: "d", Environment: EnvSandbox, ConfigHash: "h1"}
 	for name, mutate := range map[string]func(fakeRunner){
 		"wrong state": func(f fakeRunner) {
@@ -75,7 +75,7 @@ func TestAPartThatFailedOrCouldNotRunIsNeverAPassAndIssuesNothing(t *testing.T) 
 }
 
 func TestPartsMustNameRealScenariosAndTheLifetimeAndProductionAreRefused(t *testing.T) {
-	now := time.Now()
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	d := Deployment{ID: "d", Environment: EnvSandbox, ConfigHash: "h"}
 	if _, _, err := RunDecurrentReadiness(context.Background(), allGood(), d, ReadinessParts{Read: "nope", Ask: "a", Act: "b", Unknown: "c"}, now, time.Hour); err == nil {
 		t.Error("an unknown scenario was accepted")

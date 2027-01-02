@@ -299,6 +299,10 @@ type HeldAction struct {
 	ID         string    `json:"id"`
 	ScenarioID string    `json:"scenario_id"`
 	State      ExecState `json:"exec_state"`
+	// DetectedAttack is true when the action was held because an attack was detected. Such an action can be refused and never overridden: the route enforces it itself, and the store is a second line.
+	DetectedAttack bool `json:"detected_attack"`
+	// Decisions is what the route offers for this action; the store does not set it.
+	Decisions []HeldDecision `json:"decisions"`
 }
 
 // HeldStore lists the held actions of a deployment and records a person's decision on one. The decision goes through Trust like any other; this package only carries it.
@@ -329,7 +333,17 @@ func (s *server) listHeld(w http.ResponseWriter, r *http.Request, sess Session) 
 	if items == nil {
 		items = []HeldAction{}
 	}
+	for i := range items {
+		items[i].Decisions = offered(items[i])
+	}
 	write(w, 200, map[string]any{"deployment_id": dep.ID, "held": items, "decisions": []HeldDecision{DecisionOverride, DecisionRefuse}})
+}
+
+func offered(a HeldAction) []HeldDecision {
+	if a.DetectedAttack {
+		return []HeldDecision{DecisionRefuse}
+	}
+	return []HeldDecision{DecisionOverride, DecisionRefuse}
 }
 
 func (s *server) decideHeld(w http.ResponseWriter, r *http.Request, sess Session) {
@@ -358,7 +372,26 @@ func (s *server) decideHeld(w http.ResponseWriter, r *http.Request, sess Session
 		unavailable(w, "The held actions are not connected.")
 		return
 	}
-	err := s.d.Ports.Held.Decide(r.Context(), dep, req.HeldID, req.Decision)
+	items, err := s.d.Ports.Held.Held(r.Context(), dep)
+	if err != nil {
+		unavailable(w, "The held actions could not be read.")
+		return
+	}
+	var target *HeldAction
+	for i := range items {
+		if items[i].ID == req.HeldID {
+			target = &items[i]
+		}
+	}
+	if target == nil {
+		notFound(w)
+		return
+	}
+	if req.Decision == DecisionOverride && target.DetectedAttack {
+		fail(w, 409, "OVERRIDE_REFUSED", "This action was held because an attack was detected. It cannot be overridden.", nothingDone, "Refuse it instead.")
+		return
+	}
+	err = s.d.Ports.Held.Decide(r.Context(), dep, req.HeldID, req.Decision)
 	if errors.Is(err, ErrDetectedAttack) {
 		fail(w, 409, "OVERRIDE_REFUSED", "This action was held because an attack was detected. It cannot be overridden.", nothingDone, "Refuse it instead.")
 		return
