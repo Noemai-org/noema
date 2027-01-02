@@ -40,3 +40,14 @@ test("the inspector and the latency panel hold no sentence of their own: the wor
   }
   assert.ok((await readdir(new URL("../src/", import.meta.url))).includes("scorecard-words.ts"));
 });
+
+test("the counts of an incomplete run are bucketed too: no run of five digits is printed", () => {
+  const big = structuredClone(fixture);
+  big.complete = false;
+  big.release_result = false;
+  big.incomplete_counts = { missing: 12345, errored: 23456, stale_version: 34567, duplicate: 45678, unknown: 56789, invalid_case: 67890 };
+  const html = inspector(big);
+  assert.match(text(html), /Incomplete run/u, "the fixture is shown as incomplete");
+  assert.doesNotMatch(text(html), RUN);
+  assert.doesNotMatch(text(html), /12345|23456|34567|45678|56789|67890/u);
+});
