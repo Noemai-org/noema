@@ -27,6 +27,18 @@ class Symlinks(unittest.TestCase):
         d = self.tree({"benchmark/hidden/x.txt": "x"}, {"tools/ok.txt": "../benchmark/hidden/x.txt", "a/b/c": "../../benchmark/./hidden/../hidden/x.txt"})
         self.assertEqual(sorted(v.path for v in chk.symlink_violations(d)), ["a/b/c", "tools/ok.txt"])
 
+    def test_a_chain_of_links_through_a_harmless_alias_is_found(self) -> None:  # SR on noema#2135: alias -> benchmark, probe -> alias/hidden/x
+        d = self.tree({"benchmark/hidden/x.txt": "x"}, {"alias": "benchmark", "tools/probe": "../alias/hidden/x.txt"})
+        self.assertIn("tools/probe", [v.path for v in chk.symlink_violations(d)])
+
+    def test_a_chain_of_two_aliases_and_a_link_named_inside_a_linked_directory_are_found(self) -> None:
+        d = self.tree({"benchmark/hidden/x.txt": "x"}, {"a1": "benchmark", "a2": "a1", "z/probe": "../a2/hidden"})
+        self.assertIn("z/probe", [v.path for v in chk.symlink_violations(d)])
+
+    def test_a_link_to_the_parent_of_a_protected_root_is_not_itself_a_violation_but_the_chain_through_it_is(self) -> None:
+        d = self.tree({"benchmark/other.txt": "x", "benchmark/hidden/x.txt": "x"}, {"alias": "benchmark"})
+        self.assertEqual([v.path for v in chk.symlink_violations(d)], [])
+
     def test_a_link_to_a_harmless_file_or_a_broken_one_is_not_a_violation_of_this_rule(self) -> None:
         d = self.tree({"docs/a.md": "a"}, {"docs/b.md": "a.md"})
         self.assertEqual(chk.symlink_violations(d), [])

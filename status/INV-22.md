@@ -1,4 +1,7 @@
 
+# Session 2027-01-02 · INV-22 (BO1): SR NOT READY on noema#2135
+- Fixed: links are resolved through every chain (`os.path.realpath`) and compared with the realpath of each protected root; the chain `alias -> benchmark`, `probe -> alias/hidden/x` is a test (red commit first), with a two-alias chain and a harmless link to the parent. Ancestor binds: this PR says in its docstring that it reports none; noema#2148 flags them unless a tmpfs covers the hidden path (R40), because flagging them here would fail the repository test on main's own compose files.
+
 # Session 2027-01-02 · INV-22 (BO1): oracle mounts narrowed (R40; noema#2135 findings)
 - Guard (`tools/ci/check_oracle_unreachable.py`): with the tree, a bind of the repository root or of a directory above it is a violation for any service; a bind of a parent of a protected root (for example `benchmark`) needs a tmpfs at the protected root's place under the target; `WHOLE_OUT_ALLOWED` now names only `bench-runner`; a workflow `docker run` that mounts `$PWD:` needs `--tmpfs /repo/benchmark/hidden`. Tests first (two red commits), 19 tests.
 - `deploy/compose/bench-gw1-ops.yml`: `gw1-qualification-post` mounts the four files of the kit's import chain, `./secrets/tls` and `$NOEMA_BENCH_OUT/qualification` only; the records are now `benchmark/out/qualification/qualification.json` (three sites in `bench-gw1-stack.yml`, `Makefile`, `tools/ci/ledger_stack.sh`, two pins).
