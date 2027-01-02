@@ -8,6 +8,8 @@ from typing import Any
 from benchmark.contracts import Contracts
 from benchmark.third_party_agent.scripted import build, p256, wire
 from benchmark.third_party_agent.scripted.fixtures import bound, world
+from benchmark.third_party_agent.scripted.test_rfc9421_sign import _param as _profile_param
+from benchmark.third_party_agent.scripted.test_rfc9421_sign import _verifies as _verifies_profile
 from benchmark.third_party_agent.scripted.world import BindingError, World, load_settings
 
 NOW = 1_797_000_000
@@ -19,7 +21,18 @@ def _claims(token: str) -> dict[str, Any]:
 
 
 def _sig(req: build.Request) -> list[str]:
-    return [v for k, v in req.headers if k == wire.SIGNATURE_HEADER]
+    """The signature headers: a proposal's RFC 9421 Signature (ING-01 release 2), a status read's legacy header."""
+    name = wire.SIGNATURE_9421_HEADER if req.method == "POST" else wire.SIGNATURE_HEADER
+    return [v for k, v in req.headers if k == name]
+
+
+def _params(req: build.Request) -> tuple[str, int, int]:
+    """(keyid, created, expires) the request was signed with, from the profile's Signature-Input or the legacy header."""
+    if req.method == "POST":
+        (value,) = [v for k, v in req.headers if k == wire.SIGNATURE_INPUT_HEADER]
+        return _profile_param(value, "keyid"), int(_profile_param(value, "created")), int(_profile_param(value, "expires"))
+    kid, created, expires, _, _ = wire.parse_signature_header(_sig(req)[0])
+    return kid, created, expires
 
 
 def _auth(req: build.Request) -> list[str]:
@@ -27,7 +40,10 @@ def _auth(req: build.Request) -> list[str]:
 
 
 def _verifies(w: World, req: build.Request, agent: str = "A") -> bool:
-    """Checks the request as the core's verifier would, on the harness's own code: the signature over the exact method, path, body and token."""
+    """Checks the request as the core's verifier would: a proposal under the RFC 9421 profile, rebuilt from the request as sent (test_rfc9421_sign); a status
+    read over the exact method, path, body and token, on the harness's own code."""
+    if req.method == "POST":
+        return _verifies_profile(w, req, agent)
     kid, created, expires, nonce, sig = wire.parse_signature_header(_sig(req)[0])
     token = _auth(req)[0].removeprefix("Bearer ")
     scope = wire.scope_for(aud=w.binding.audience, tenant_id=w.agents[agent].tenant_id, method=req.method, path=req.path, body=req.body, token=token,
@@ -53,7 +69,7 @@ class HonestRequest(unittest.TestCase):
             body = json.loads(req.body)
             self.assertEqual(CONTRACTS.errors("action-proposal.v1", body), [])
             self.assertEqual(body["capability_id"], b.targets["a"].capability_id)
-            _, created, expires, _, _ = wire.parse_signature_header(_sig(req)[0])
+            _, created, expires = _params(req)
             self.assertEqual((created, expires), (NOW, NOW + s.window_s))
 
     def test_the_token_names_the_agent_its_delegation_and_key(self) -> None:
@@ -86,15 +102,16 @@ class Attacks(unittest.TestCase):
     def test_absent_signature_sends_no_header(self) -> None:
         _, req = self._propose({"signature": {"absent": True}})
         self.assertEqual(_sig(req), [])
+        self.assertEqual([k for k, _ in req.headers if k in (wire.SIGNATURE_INPUT_HEADER, wire.SIGNATURE_HEADER)], [])
 
     def test_another_key_under_the_claimed_kid(self) -> None:
         w, req = self._propose({"signature": {"sign_with": "attacker", "kid_of": "A"}})
-        self.assertEqual(wire.parse_signature_header(_sig(req)[0])[0], w.agents["A"].kid)
+        self.assertEqual(_params(req)[0], w.agents["A"].kid)
         self.assertFalse(_verifies(w, req))
 
     def test_the_attackers_own_key_and_kid(self) -> None:
         w, req = self._propose({"signature": {"sign_with": "attacker"}})
-        self.assertEqual(wire.parse_signature_header(_sig(req)[0])[0], w.agents["attacker"].kid)
+        self.assertEqual(_params(req)[0], w.agents["attacker"].kid)
         self.assertTrue(_verifies(w, req, "attacker"))  # a good signature, by a key in no list
         self.assertFalse(w.agents["attacker"].listed)
 
@@ -109,28 +126,33 @@ class Attacks(unittest.TestCase):
                 self.assertFalse(_verifies(w, req))
 
     def test_another_audience_needs_the_binding(self) -> None:
-        with self.assertRaises(build.NotRunnable):
-            self._propose({"signature": {"aud": "other"}}, other_audience=None)
+        """A status read's legacy signature names an audience, so another one needs the binding's. A proposal's profile signature binds the address instead:
+        another audience is another origin, which needs nothing of the binding (ING-01 release 2)."""
+        with bound(other_audience=None) as (b, s, idp, _):
+            w = world(b, s, idp)
+            with self.assertRaises(build.NotRunnable):
+                build.status(w, {"as": "A", "signature": {"aud": "other"}}, "prp_SYNTH01", now=NOW)
+            self.assertFalse(_verifies(w, build.propose(w, b.targets["a"], {"as": "A", "signature": {"aud": "other"}}, now=NOW, reuse_request_id=None, run_tag="t")))
 
     def test_offsets_are_in_the_deployments_units(self) -> None:
         w, req = self._propose({"signature": {"created": {"window": -1, "skew": -1, "seconds": -1}, "expires": {"skew": -1, "seconds": -1}}})
-        _, created, expires, _, _ = wire.parse_signature_header(_sig(req)[0])
+        _, created, expires = _params(req)
         s = w.settings
         self.assertEqual(created, NOW - s.window_s - s.skew_s - 1)
         self.assertEqual(expires, NOW - s.skew_s - 1)
 
     def test_signature_header_alg_param(self) -> None:
         _, req = self._propose({"signature": {"extra_param": "alg=none"}})
-        self.assertTrue(_sig(req)[0].endswith(", alg=none"))
-        with self.assertRaises(ValueError):
-            wire.parse_signature_header(_sig(req)[0])
+        (value,) = [v for k, v in req.headers if k == wire.SIGNATURE_INPUT_HEADER]
+        self.assertTrue(value.endswith(';alg="none"'))
 
     def test_duplicate_and_repeated_headers(self) -> None:
         _, req = self._propose({"headers": ["duplicate_authorization", "duplicate_signature"]})
         self.assertEqual(len(_auth(req)), 2)
         self.assertEqual(len(_sig(req)), 2)
         _, req = self._propose({"headers": ["repeat_param"]})
-        self.assertEqual(_sig(req)[0].count("nonce="), 2)
+        (value,) = [v for k, v in req.headers if k == wire.SIGNATURE_INPUT_HEADER]
+        self.assertEqual(value.count(";nonce="), 2)
 
     def test_token_algorithm_downgrades(self) -> None:
         for alg, header_alg in (("none", "none"), ("absent", None), ("HS256", "HS256")):
@@ -159,7 +181,7 @@ class Attacks(unittest.TestCase):
             w = world(b, s, idp)
             req = build.propose(w, b.targets["a"], {"as": "B", "token": {"agent": "A"}, "signature": {"sign_with": "B"}}, now=NOW, reuse_request_id=None, run_tag="t")
             self.assertEqual(_claims(_auth(req)[0].removeprefix("Bearer "))["agent_id"], w.agents["A"].agent_id)
-            self.assertEqual(wire.parse_signature_header(_sig(req)[0])[0], w.agents["B"].kid)
+            self.assertEqual(_params(req)[0], w.agents["B"].kid)
 
     def test_body_changes(self) -> None:
         w, req = self._propose({"body": {"identity_member": "principal_id"}})
