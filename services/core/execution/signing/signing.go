@@ -33,9 +33,11 @@ type Tag string
 // RecordEventV6Tag is the label of record-event.v6, the new record major (A1680, BEN-39 P1d): the record-event tag with the major. Every Record event of another
 // version (3.x, 4.x, 5.x) keeps RecordEventTag byte for byte, so every stored row verifies unchanged; RecordEventTagFor chooses between the two.
 const (
-	ReceiptTag        Tag = "noema/receipt/v1\n"
-	RecordEventTag    Tag = "noema/record-event/v1\n"
-	RecordEventV6Tag  Tag = "noema/record-event/v6\n"
+	ReceiptTag       Tag = "noema/receipt/v1\n"
+	RecordEventTag   Tag = "noema/record-event/v1\n"
+	RecordEventV6Tag Tag = "noema/record-event/v6\n"
+	// RecordEventV8Tag is the label of record-event.v8, the hold event types (ING-22; A1680's rule for a new record major): the record-event tag with the major 8.
+	RecordEventV8Tag  Tag = "noema/record-event/v8\n"
 	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
 	// AnchorCorrectionTag is the label of a correction anchor (REC-07, A2241; ruling A2243): core-record signs it, so a signature over a correction can never be replayed as an event, a receipt or a verdict (D6).
 	AnchorCorrectionTag Tag = "noema/anchor-correction/v1\n"
@@ -47,14 +49,17 @@ const (
 )
 
 func (t Tag) known() bool {
-	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag || t == AnchorCorrectionTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
+	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == RecordEventV8Tag || t == OutcomeVerdictTag || t == AnchorCorrectionTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
 }
 
 // RecordEventTagFor is the label a Record event is signed and verified under, chosen by the schema_version inside its signed body (A1089, A1680): major 6
-// ("6." followed by anything) is RecordEventV6Tag, and every other version, or none, is RecordEventTag. Migration 0072 makes the same choice in the database.
+// ("6." followed by anything) is RecordEventV6Tag, major 8 (ING-22) is RecordEventV8Tag, and every other version, major 7 included,, or none, is RecordEventTag. Migration 0072 makes the same choice in the database.
 func RecordEventTagFor(schemaVersion string) Tag {
-	if strings.HasPrefix(schemaVersion, "6.") {
+	switch {
+	case strings.HasPrefix(schemaVersion, "6."):
 		return RecordEventV6Tag
+	case strings.HasPrefix(schemaVersion, "8."):
+		return RecordEventV8Tag
 	}
 	return RecordEventTag
 }

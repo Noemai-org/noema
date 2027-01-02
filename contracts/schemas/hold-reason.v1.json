@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/hold-reason.v1.json",
+  "title": "Hold reasons (v1)",
+  "description": "TRU-14 (A2381; O3, O9; AGENT-15). The closed list of reasons a held action carries. HOLD is the product roll-up of the Trust outcomes CLARIFY, CONFIRM, WAIT and UNKNOWN; each hold carries exactly one of these words. A new word is a new major. None is a core reason code of enums.v6 (a refusal has its own list). Tests: tools/contracts/test_hold_reason_v1.py. SYNTHETIC examples only.",
+  "$defs": {
+    "HoldReason": {
+      "description": "Why an action is held: it waits for an external condition; it needs a clarification; it needs an authenticated confirmation; the state conflicts; the outcome of a sent action is unknown; a dependency is unavailable; the provenance of evidence is unresolved; it awaits an authority; it awaits a named human owner; an operator stop is in force (PERD 23.3: a refusal still outranks the stop).",
+      "type": "string",
+      "enum": [
+        "WAITING_FOR_EXTERNAL_CONDITION",
+        "AWAITING_CLARIFICATION",
+        "AWAITING_AUTHENTICATED_CONFIRMATION",
+        "STATE_CONFLICT",
+        "EXECUTION_OUTCOME_UNKNOWN",
+        "DEPENDENCY_UNAVAILABLE",
+        "EVIDENCE_PROVENANCE_UNRESOLVED",
+        "AWAITING_AUTHORITY",
+        "AWAITING_HUMAN_OWNERSHIP",
+        "OPERATOR_STOP"
+      ]
+    }
+  }
+}

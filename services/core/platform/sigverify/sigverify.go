@@ -49,7 +49,9 @@ const (
 	ReceiptV1          Kind = "noema/receipt/v1"
 	RecordEventV1      Kind = "noema/record-event/v1"
 	// RecordEventV6 is the Record event of major 6, which has its own label (A1680); every other major is signed under RecordEventV1's.
-	RecordEventV6    Kind = "noema/record-event/v6"
+	RecordEventV6 Kind = "noema/record-event/v6"
+	// RecordEventV8 is the Record event of major 8, which has its own label (ING-22).
+	RecordEventV8    Kind = "noema/record-event/v8"
 	OutcomeVerdictV1 Kind = "noema/outcome-verdict/v1"
 )
 
@@ -241,6 +243,7 @@ var rules = map[Kind]rule{
 	ReceiptV1:             {message: tagged("noema/receipt/v1\n"), algs: edOnly, edIdentity: "core-execution"},
 	RecordEventV1:         {message: tagged("noema/record-event/v1\n"), algs: edOnly},
 	RecordEventV6:         {message: tagged("noema/record-event/v6\n"), algs: edOnly},
+	RecordEventV8:         {message: tagged("noema/record-event/v8\n"), algs: edOnly},
 	OutcomeVerdictV1:      {message: tagged("noema/outcome-verdict/v1\n"), algs: edOnly, edIdentity: "core-outcome"},
 
 	GrantV1Digest:               {message: digestLabelled(crypto.GrantLabel), algs: edOnly, document: true, edIdentity: IdentityTrust},

@@ -1,0 +1,5 @@
+{
+  "ActionHeldPayload__a_reason_outside_the_list.json": "enum",
+  "ActionHeldPayload__operator_text.json": "additionalProperties",
+  "HoldExpiredPayload__no_held_event.json": "required"
+}

@@ -81,6 +81,8 @@ var (
 	// eventTypesV6 are the Record event types of contracts/schemas/record-event.v6.json (BEN-39 P1d): the v4 set (which v5 carries unchanged) and the three
 	// Mode 2 types. A test (v6_test.go) requires this set to equal the schema's enum.
 	eventTypesV6 = setOf(append(sorted(eventTypesV4), "PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED")...)
+	// eventTypesV8 are the Record event types of record-event.v8 (ING-22): the v6 set and the four hold types.
+	eventTypesV8 = setOf(append(sorted(eventTypesV6), "ACTION_HELD", "HOLD_RELEASED", "HOLD_REFUSED", "HOLD_EXPIRED")...)
 	// securityKindsV4 are the SecurityKinds of record-event.v4: the v3 set and TRIPWIRE_RULES_REFUSED (minor 4.14, A1960), which a "3.0" event never carries.
 	securityKindsV4 = setOf(append(sorted(securityKinds), "TRIPWIRE_RULES_REFUSED")...)
 	// securityKindsV6 are the SecurityKinds of record-event.v6: the v4 set and the three Mode 2 kinds, written only after a valid agent session (A1490).
@@ -200,6 +202,9 @@ func EventTypesV4() []string { return sorted(eventTypesV4) }
 
 // EventTypesV6 lists the Record event types of record-event.v6, sorted.
 func EventTypesV6() []string { return sorted(eventTypesV6) }
+
+// EventTypesV8 are the Record event types of contracts/schemas/record-event.v8.json (ING-22): the v6 set and the four hold types.
+func EventTypesV8() []string { return sorted(eventTypesV8) }
 
 // SecurityKindsV6 lists the SecurityKinds of record-event.v6, sorted.
 func SecurityKindsV6() []string { return sorted(securityKindsV6) }
