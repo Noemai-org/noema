@@ -36,8 +36,10 @@ type Deps struct {
 	Spent    SpentStore
 	Resets   ResetStore
 	// Invites is optional: without it no invitation can be made or accepted.
-	Invites   InviteStore
-	Hasher    PasswordHasher
+	Invites InviteStore
+	Hasher  PasswordHasher
+	// Breached is optional: a local list of breached passwords. With none, no breached check is made.
+	Breached  BreachList
 	Second    SecondFactor
 	Mailer    Mailer
 	Signer    signer.Signer
@@ -136,4 +138,12 @@ func (s *Service) authenticate(ctx context.Context, acc Account, found bool, pas
 		methods = append(methods, contracts.FreshSignInProofV1AuthMethodsItemSecondFactor)
 	}
 	return methods, true, nil
+}
+
+// SignUpOpen is whether a stranger may create a workspace without an invitation. It is the Founder's flag and closed when unset (OD-P-367).
+func (s *Service) SignUpOpen() bool { return s.d.Settings.OpenSignUp }
+
+// breached is true when a new password is on the local breached list.
+func (s *Service) breached(password string) bool {
+	return s.d.Breached != nil && s.d.Breached.Known(password)
 }

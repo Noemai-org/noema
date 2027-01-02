@@ -61,22 +61,26 @@ type limitJSON struct {
 }
 
 type accountsSettingsJSONDoc struct {
-	Origin             string    `json:"origin"`
-	AllowedOrigins     []string  `json:"allowed_origins"`
-	MaxBodyBytes       int64     `json:"max_body_bytes"`
-	TrustedProxyHeader string    `json:"trusted_proxy_header"`
-	SessionLifetimeMS  int64     `json:"session_lifetime_ms"`
-	ProofLifetimeMS    int64     `json:"proof_lifetime_ms"`
-	RecoveryLifetimeMS int64     `json:"recovery_lifetime_ms"`
-	LockoutDurationMS  int64     `json:"lockout_duration_ms"`
-	LockoutThreshold   int       `json:"lockout_threshold"`
-	MinPasswordLength  int       `json:"min_password_length"`
-	MaxPasswordLength  int       `json:"max_password_length"`
-	MaxEmailLength     int       `json:"max_email_length"`
-	InviteLifetimeMS   int64     `json:"invite_lifetime_ms"`
-	SignInLimit        limitJSON `json:"sign_in_limit"`
-	RecoveryLimit      limitJSON `json:"recovery_limit"`
-	Argon2             struct {
+	Origin             string   `json:"origin"`
+	AllowedOrigins     []string `json:"allowed_origins"`
+	MaxBodyBytes       int64    `json:"max_body_bytes"`
+	TrustedProxyHeader string   `json:"trusted_proxy_header"`
+	SessionLifetimeMS  int64    `json:"session_lifetime_ms"`
+	ProofLifetimeMS    int64    `json:"proof_lifetime_ms"`
+	RecoveryLifetimeMS int64    `json:"recovery_lifetime_ms"`
+	LockoutDurationMS  int64    `json:"lockout_duration_ms"`
+	LockoutThreshold   int      `json:"lockout_threshold"`
+	MinPasswordLength  int      `json:"min_password_length"`
+	MaxPasswordLength  int      `json:"max_password_length"`
+	MaxEmailLength     int      `json:"max_email_length"`
+	InviteLifetimeMS   int64    `json:"invite_lifetime_ms"`
+	// OpenSignUp is false when absent: an invitation is needed (OD-P-367). BreachListFile is a local file of lowercase hex SHA-256 lines; absent means no breached check, which
+	// the status file names as a gap. Neither reaches a network.
+	OpenSignUp     bool      `json:"open_sign_up"`
+	BreachListFile string    `json:"breach_list_file"`
+	SignInLimit    limitJSON `json:"sign_in_limit"`
+	RecoveryLimit  limitJSON `json:"recovery_limit"`
+	Argon2         struct {
 		MemoryKiB   uint32 `json:"memory_kib"`
 		Iterations  uint32 `json:"iterations"`
 		Parallelism uint8  `json:"parallelism"`
@@ -133,7 +137,7 @@ func buildAccounts(env Env, clk clock.Clock, seams AccountsSeams, open func(cont
 	settings := accounts.Settings{
 		SessionLifetime: ms(doc.SessionLifetimeMS), ProofLifetime: ms(doc.ProofLifetimeMS), RecoveryLifetime: ms(doc.RecoveryLifetimeMS),
 		LockoutDuration: ms(doc.LockoutDurationMS), LockoutThreshold: doc.LockoutThreshold, MinPasswordLength: doc.MinPasswordLength,
-		MaxPasswordLength: doc.MaxPasswordLength, MaxEmailLength: doc.MaxEmailLength, InviteLifetime: ms(doc.InviteLifetimeMS),
+		MaxPasswordLength: doc.MaxPasswordLength, MaxEmailLength: doc.MaxEmailLength, InviteLifetime: ms(doc.InviteLifetimeMS), OpenSignUp: doc.OpenSignUp,
 	}
 	if err := settings.Validate(); err != nil {
 		return none, err
@@ -161,6 +165,16 @@ func buildAccounts(env Env, clk clock.Clock, seams AccountsSeams, open func(cont
 	if len(gaps) > 0 {
 		return builtAccounts{Gaps: gaps, Close: func() {}}, nil
 	}
+	var breached accounts.BreachList
+	if doc.BreachListFile != "" {
+		list, err := env.ReadFile(doc.BreachListFile)
+		if err != nil {
+			return none, fmt.Errorf("accounts: breach_list_file cannot be read")
+		}
+		if breached, err = accounts.NewBreachList(bytes.NewReader(list)); err != nil {
+			return none, err
+		}
+	}
 	dsn, err := env.ReadFile(env.Getenv(EnvAccountsDSNFile))
 	if err != nil || len(bytes.TrimSpace(dsn)) == 0 {
 		return none, fmt.Errorf("accounts: %s cannot be read", EnvAccountsDSNFile)
@@ -177,7 +191,7 @@ func buildAccounts(env Env, clk clock.Clock, seams AccountsSeams, open func(cont
 	svc, err := accounts.New(accounts.Deps{
 		Settings: settings, Clock: clk, IDs: ids.New(clk, nil),
 		Accounts: store, Failures: store, Sessions: store, Spent: store, Resets: store, Invites: store,
-		Hasher: hasher, Second: noSecondFactor{}, Mailer: seams.Mailer, Signer: seams.Signer, ProofKeys: keys,
+		Hasher: hasher, Breached: breached, Second: noSecondFactor{}, Mailer: seams.Mailer, Signer: seams.Signer, ProofKeys: keys,
 		MailFailed: func(string) {}, // the outbox owner reports a failed delivery; here there is nothing to tell a caller (recovery.go)
 	})
 	if err != nil {

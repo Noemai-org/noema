@@ -65,6 +65,9 @@ func (s *Service) AcceptInvite(ctx context.Context, token, password string) erro
 	if n := utf8.RuneCountInString(password); n < s.d.Settings.MinPasswordLength || n > s.d.Settings.MaxPasswordLength {
 		return ErrPasswordLength
 	}
+	if s.breached(password) {
+		return ErrPasswordBreached
+	}
 	rec, found, err := s.d.Invites.TakeInvite(ctx, hashToken(token))
 	if err != nil {
 		return fmt.Errorf("accounts: invite: %w", err)

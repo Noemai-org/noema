@@ -177,3 +177,19 @@ func TestAccountsGapsShowInReadiness(t *testing.T) {
 		t.Fatal("no gap must leave readiness alone")
 	}
 }
+
+// Founder decision of 2 Jan 2027 (OD-P-367): open sign-up is closed and no breach list is read unless the settings file says so; a breach list that is not a list of SHA-256 lines, or
+// cannot be read, refuses the whole build rather than checking less than it claims.
+func TestAccountsBreachListFileIsReadLocallyAndRefusedWhenBad(t *testing.T) {
+	vars := map[string]string{EnvAccountsSettingsFile: "/s.json", EnvAccountsDSNFile: "/dsn", EnvAccountsPublicKeyDir: "/keys"}
+	for name, files := range map[string]map[string]string{
+		"not a hash": {"/b": "hello\n"},
+		"unreadable": {},
+	} {
+		doc := strings.Replace(accountsSettingsJSON, `"origin":"console",`, `"origin":"console","breach_list_file":"/b",`, 1)
+		files["/s.json"], files["/dsn"] = doc, "x"
+		if _, err := buildAccounts(accountsEnv(files, vars), clock.System{}, AccountsSeams{Signer: fakeAccountsSigner{"accounts.ed25519.1"}, Mailer: fakeMailer{}}, accountsOpen); err == nil {
+			t.Fatalf("%s: the build went on", name)
+		}
+	}
+}

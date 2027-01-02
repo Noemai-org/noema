@@ -91,6 +91,8 @@ var (
 	// ErrRefused is the one answer for sign-in, session and proof refusals. It never says which check failed, so it never says whether an address, an account or a
 	// session exists (design 6).
 	ErrRefused = errors.New("accounts: refused")
+	// ErrPasswordBreached is a new password that is on the local breached list. The link or invitation is not used up.
+	ErrPasswordBreached = errors.New("accounts: password is on the breached list")
 	// ErrPasswordLength is a new password shorter than MinPasswordLength or longer than MaxPasswordLength. The recovery link is not used up.
 	ErrPasswordLength = errors.New("accounts: password length is not allowed")
 )

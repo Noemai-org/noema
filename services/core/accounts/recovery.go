@@ -43,6 +43,9 @@ func (s *Service) CompleteRecovery(ctx context.Context, token, newPassword strin
 	if n := utf8.RuneCountInString(newPassword); n < s.d.Settings.MinPasswordLength || n > s.d.Settings.MaxPasswordLength {
 		return ErrPasswordLength
 	}
+	if s.breached(newPassword) {
+		return ErrPasswordBreached
+	}
 	rec, found, err := s.d.Resets.TakeReset(ctx, hashToken(token))
 	if err != nil {
 		return fmt.Errorf("accounts: reset: %w", err)

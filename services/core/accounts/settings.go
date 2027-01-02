@@ -26,6 +26,8 @@ type Settings struct {
 	MaxEmailLength int
 	// InviteLifetime is how long an invitation link works.
 	InviteLifetime time.Duration
+	// OpenSignUp lets a stranger create a workspace without an invitation (OD-P-367). The zero value is closed. No open sign-up path is built yet: the flag is read by SignUpOpen.
+	OpenSignUp bool
 }
 
 // Validate refuses a Settings with any field unset or not positive.
