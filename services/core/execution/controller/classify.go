@@ -30,3 +30,9 @@ func Classify(r TransportResult) ExecutionState {
 	}
 	return StateOutcomeUnknown
 }
+
+// unsentAfterDeadline is the result of a send that E9 did not make because the commitment's deadline had passed (A2080). Classify reads it as OUTCOME_UNKNOWN: this
+// file alone decides what an answer that never came means, and nothing is assumed about the target; Outcome settles it by the idempotency key.
+func unsentAfterDeadline() TransportResult {
+	return TransportResult{Class: TransportTimeout}
+}

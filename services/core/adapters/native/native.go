@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"crypto/tls"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
@@ -130,6 +131,8 @@ type Reading struct {
 type target struct {
 	base, read, write string
 	http              *http.Client
+	writeHTTP         *http.Client // the writes' client: a transport that keeps no connection, so there is none to resend a write on (A2282)
+	singleUse         bool         // writeHTTP's transport is one the connector made single-use; a caller's other RoundTripper is used as it is
 }
 
 // Connector serves one tenant.
@@ -145,6 +148,43 @@ const (
 )
 
 var errConfig = errors.New("native: the connector is not completely configured")
+
+// errNotSendableOnce is an empty-body write through a transport the connector cannot make single-use: refused before it is sent (A2282).
+var errNotSendableOnce = errors.New("native: an empty-body write cannot be sent once through this transport, so it was not sent")
+
+// noReuse is a copy of hc whose transport opens a connection for each request and keeps none, and whether it is one: Go's transport resends a replayable request on a lost
+// reused connection, and with no connection to reuse there is nothing to resend on (A2081, A2282; design v4.3 §11.3). A caller's RoundTripper that is not an
+// *http.Transport is the caller's and is used as it is.
+func noReuse(hc *http.Client) (*http.Client, bool) {
+	w := *hc
+	switch t := hc.Transport.(type) {
+	case nil:
+		base := http.DefaultTransport.(*http.Transport).Clone()
+		base.DisableKeepAlives = true
+		onlyHTTP1(base)
+		w.Transport = base
+	case *http.Transport:
+		c := t.Clone()
+		c.DisableKeepAlives = true
+		onlyHTTP1(c)
+		w.Transport = c
+	default:
+		return &w, false
+	}
+	return &w, true
+}
+
+// onlyHTTP1 makes the write transport speak HTTP/1.1 and nothing else. Go's HTTP/2 transport sends a request with no body again, on its own, when the target answers
+// RST_STREAM REFUSED_STREAM, whatever DisableKeepAlives says (A2320, SR2 on noema#1855), so over HTTP/2 "one send is one request" cannot be held below the adapter.
+func onlyHTTP1(t *http.Transport) {
+	t.ForceAttemptHTTP2 = false
+	t.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{} // a non-nil empty map turns the transport's HTTP/2 off
+	if t.TLSClientConfig != nil {
+		cfg := t.TLSClientConfig.Clone()
+		cfg.NextProtos = slices.DeleteFunc(slices.Clone(cfg.NextProtos), func(p string) bool { return p == "h2" })
+		t.TLSClientConfig = cfg
+	}
+}
 
 // New refuses a missing tenant, a kind with no target, a command or entity of an unbound kind, a target with no read credential, and a write credential that is the read credential.
 func New(tenant contracts.CommonV1TenantId, binding Binding, targets map[string]Target) (*Connector, error) {
@@ -173,6 +213,7 @@ func New(tenant contracts.CommonV1TenantId, binding Binding, targets map[string]
 		client := *in.HTTP
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse } // a credential never follows a redirect
 		out.http = &client
+		out.writeHTTP, out.singleUse = noReuse(&client)
 		c.targets[name] = out
 	}
 	for _, cmd := range binding.Commands {
@@ -227,11 +268,25 @@ func (c *Connector) call(ctx context.Context, t target, method, path, token stri
 	if err != nil {
 		return answer{}, errors.New("native: the request cannot be built")
 	}
+	// One apply is one request on the wire (A2081, AGENT-08; design v4.3 §11.3). Go's transport resends a replayable request by itself when a reused
+	// connection is lost: one with a GetBody that is idempotent by method or carries an Idempotency-Key or X-Idempotency-Key header (which a caller's
+	// transport may add), and over HTTP/2 after GOAWAY or REFUSED_STREAM whatever its headers. So no request is left replayable; a write whose answer is
+	// lost is an unknown outcome, found afterwards by its key. A read without a body stays replayable by method, which resends no effect.
+	req.GetBody = nil
 	req.Header.Set("Authorization", "Bearer "+token)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, err := t.http.Do(req)
+	client := t.http
+	if method != http.MethodGet {
+		// A request with an empty body is replayable whatever its GetBody (A2282), so every write goes through a transport that keeps no connection. Through a caller's
+		// RoundTripper the connector cannot make single-use, an empty-body write is refused before it is sent: not sent is never an effect.
+		if !t.singleUse && len(body) == 0 {
+			return answer{}, errNotSendableOnce
+		}
+		client = t.writeHTTP
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return answer{}, err
 	}
