@@ -81,3 +81,16 @@ The `init.sh` line-break case was seen failing locally (PostgreSQL 16: `init.sh 
 - The PR is marked Ready under the Founder's order of 28 Dec 2026, which overrides the "Draft until green" line of AGENTS section 11 for this wave. DEBT-13 stays open until EL has a run on the real Compose stack: the proof so far is a throwaway cluster.
 - Attack pass (this session): read the PR's file list against the allowlist (compose scripts, `init.sh`, `rotate_logins.sh`, their tests, `netcheck/profiles.py`, the compose-scripts workflow); the earlier session's mutants (9 of 9 caught) and the line-break and empty-tenant faults stand. Not run here: the PostgreSQL-backed shell tests (no PostgreSQL 17.11 as a non-root user); CI runs them.
 - Still open, with owners: SR's read (Tier 1: deploy and secrets); the independent migration read does not apply (no migration here); EL's real-stack run for DEBT-13; SR2's and SR's counting reads.
+
+# Session 2026-12-29 · SEC-15 (README fix, EL)
+
+## Session summary
+- What changed: `deploy/compose/README.md`, the paragraph on `rotate_logins.sh`. It now says `check` needs `PGHOST` set to the container's own address on `data_net` (the official image trusts the unix socket and `127.0.0.1`, so a probe over either accepts any password and `check` would answer REFUSED on a correct volume); `apply` is run with `PGHOST` unset; and `check` needs a `noema_tenant_login_password` file in `NOEMA_SECRETS_DIR` or it exits 4. It also records what the first run on the real `postgres` service showed (fresh volume exit 0; old layout exit 3 then exit 0 after `apply`; the old password refused on 12 of 12 logins), and what was not shown.
+- Why: the recipe as written gave a false REFUSED. Evidence: [docs#466](https://github.com/Noemai-org/docs/pull/466), session file `2026-12-28-1900-DEBT-13.md`.
+- Risks: a documents-only change; no script, no secret, no value changed. The README does not claim DEBT-13 is closed: it stays open until SEC-15 is on `main`.
+- Tests added: none (documents). The change describes behaviour the run observed; `test_rotate_logins.sh` is unchanged.
+- Debt entries: none new. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when SEC-15 is on `main`, re-run the check on the merged head and close DEBT-13 in the docs register.
+- Not shown on the 28 Dec run: the whole stack was not started, and the image was built from a temporary context with the sandbox CA added, not the repository's Dockerfile unmodified.
