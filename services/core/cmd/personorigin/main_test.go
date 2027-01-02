@@ -18,7 +18,7 @@ import (
 func full() map[string]any {
 	return map[string]any{"origin": "https://me.example.test", "tenant": "ten_aa", "database_url_file": "/run/secrets/x", "listen": "127.0.0.1:0",
 		"call_timeout_seconds": 5, "consent_lifetime_seconds": 600, "consent_freshness_seconds": 300, "mismatch_alert_count": 3, "request_lifetime_seconds": 120,
-		"code_lifetime_seconds": 60, "assertion_max_life_seconds": 300, "skew_seconds": 30, "dpop_window_seconds": 60, "policy_version": "pol_test_1"}
+		"code_lifetime_seconds": 60, "assertion_max_life_seconds": 300, "skew_seconds": 30, "dpop_window_seconds": 60, "replay_cache_entries": 1000, "policy_version": "pol_test_1"}
 }
 
 func write(t *testing.T, m map[string]any) string {

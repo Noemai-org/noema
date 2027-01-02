@@ -60,7 +60,7 @@ func Compose(cfg Config, p Ports, st *store.Store) (http.Handler, error) {
 	auth := &agentauth.Authority{
 		Server: agentauth.NewServer(agentauth.Config{RequestLifetime: Seconds(cfg.RequestLifetimeSeconds), CodeLifetime: Seconds(cfg.CodeLifetimeSeconds)}, agentauth.Vetting{Allow: allow}),
 		Issuer: p.Issuer, Domain: p.Domain, Name: p.Name, Ops: p.Ops, Channels: p.Channels,
-		Resolve: p.Resolve, Replay: agentauth.NewReplayCache(), Now: p.Now, Issue: p.Issue,
+		Resolve: p.Resolve, Replay: agentauth.NewReplayCache(cfg.ReplayCacheEntries), Now: p.Now, Issue: p.Issue,
 		Cfg: agentauth.HTTPConfig{AssertionMaxLife: Seconds(cfg.AssertionMaxLifeSecond), Skew: Seconds(cfg.SkewSeconds), DPoPWindow: Seconds(cfg.DPoPWindowSeconds)},
 	}
 	pagesH, err := server.New(server.Config{Origin: cfg.Origin, CallTimeout: Seconds(cfg.CallTimeoutSeconds),
