@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "result": "REFUSED",
+  "code": "TOKEN_NOT_FOR_REQUEST",
+  "text": "That sign-in is for another decision. Nothing was changed."
+}

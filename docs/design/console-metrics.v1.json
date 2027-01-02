@@ -944,7 +944,7 @@
     },
     {
       "id": "ana.verified_resolution_rate",
-      "name": "Verified resolution rate",
+      "name": "Verified completion rate",
       "group": "resolution",
       "screens": [
         "analytics"

@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "result": "REFUSED",
+  "code": "NOT_HELD",
+  "text": "Account 1234567890 is held."
+}

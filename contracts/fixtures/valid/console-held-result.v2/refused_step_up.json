@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "result": "REFUSED",
+  "code": "STEP_UP_REQUIRED",
+  "text": "Your sign-in was not strong enough for this decision. Nothing was changed. Sign in again and try again."
+}

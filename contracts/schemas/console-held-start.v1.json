@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-held-start.v1.json",
+  "title": "Console held-action decision start (v1)",
+  "description": "UI-08 console, the control on a held action (REQ-UI-003, REQ-TRU-017; SoT v1.18 \u00a739, INV-03, INV-12, INV-17; AGENT-15; O9 of docs#485; A2305, A2381). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. A RESPONSE only: the answer to the operator's one decision on a held action (console-held-decision.v1) before anything is decided. Either the address of the enterprise's identity provider to send the browser to (the sign-in is for THIS one exact decision: the hold, the version shown, the decision and a hash of the operator's own words; it asks for a fresh login for every decision but a re-check), or a refusal in plain words before any sign-in is asked for. It carries no token, tenant, person or one-time ID (INV-12), and it decides nothing: the decision is taken, once, when the browser returns from the provider and the page confirms it (console-held-result.v2).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "result": {
+      "type": "string",
+      "enum": [
+        "REDIRECT",
+        "REFUSED"
+      ]
+    },
+    "redirect_to": {
+      "description": "Where to send the browser: the identity provider's authorisation address for this decision. Null when refused.",
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^https?://[^\\s]{1,2000}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "fresh_login": {
+      "description": "True when the sign-in asked for is a fresh login (every decision but a re-check): the page says so before it leaves.",
+      "type": "boolean"
+    },
+    "refused": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "NOT_PERMITTED",
+                "NOT_HELD",
+                "STATE_CHANGED",
+                "HOLD_EXPIRED",
+                "NOT_ALLOWED",
+                "ALREADY_DECIDED",
+                "REASON_REFUSED",
+                "UNAVAILABLE"
+              ]
+            },
+            "text": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            }
+          },
+          "required": [
+            "code",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "result",
+    "redirect_to",
+    "fresh_login",
+    "refused"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "result": {
+        "const": "REDIRECT"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "then": {
+    "properties": {
+      "redirect_to": {
+        "not": {
+          "type": "null"
+        }
+      },
+      "refused": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "redirect_to": {
+        "type": "null"
+      },
+      "refused": {
+        "not": {
+          "type": "null"
+        }
+      }
+    }
+  }
+}

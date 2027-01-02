@@ -6,7 +6,7 @@ import (
 
 // the words of how an action ended or stands (console-analytics volume.how_ended). An action that has not ended is open and is never a failure (A1903); an unknown outcome is never a success (AGENT-21).
 const (
-	wVerified     = "Verified resolution"
+	wVerified     = "Verified completion"
 	wHandedOff    = "Handed off"
 	wRefused      = "Refused"
 	wExpired      = "Expired"

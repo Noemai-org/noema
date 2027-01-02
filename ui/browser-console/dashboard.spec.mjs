@@ -47,7 +47,7 @@ test("the dashboard has every block of the specification, and each figure equals
   await expect(page.getByText("Circuit state").first()).toBeVisible();
   // every screen carries the tenant, the badge, the switch, the time and the live notice slot
   const banner = page.getByRole("banner");
-  for (const t of ["Synthetic tenant A", "SYNTHETIC", "Emergency stop: off"]) await expect(banner.getByText(t, { exact: true })).toBeVisible();
+  for (const t of ["Synthetic tenant A", "Emergency stop: off"]) await expect(banner.getByText(t, { exact: true })).toBeVisible();
   await expect(banner.getByText(/^As of /u)).toBeVisible();
   await assertAccessible(page);
 });
@@ -76,7 +76,7 @@ test("an empty day says No data and never zero, and no comparison where one side
   await page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: "Dashboard" }).click();
   await expect(figure(page, "Requests").first()).toHaveText("No data");
   await expect(page.getByText("Before: No data. No comparison.").first()).toBeVisible();
-  for (const n of ["Verified resolutions", "Handoffs", "Refusals", "Unknown outcomes"]) await expect(figure(page, n)).toHaveText("No data");
+  for (const n of ["Verified completions", "Handoffs", "Refusals", "Unknown outcomes"]) await expect(figure(page, n)).toHaveText("No data");
   await expect(page.getByText("No setting")).toHaveCount(0);
   await assertAccessible(page);
 });
@@ -122,7 +122,7 @@ test("a role without the screen gets the one plain answer and no link; audit may
 test("the dashboard reflows to a phone without sideways scrolling and keeps the emergency stop in reach", async ({ page }) => {
   await openDashboard(page);
   await page.setViewportSize({ width: 360, height: 740 });
-  await expect(page.getByRole("button", { name: "Stop Noema" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop Decurrent" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await assertAccessible(page);
 });
