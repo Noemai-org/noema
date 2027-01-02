@@ -24,3 +24,25 @@ func AdmitEvent(l EventLimits, held int) Decision {
 	}
 	return Decision{Admitted: true}
 }
+
+// Terminal reports whether an event type closes a hold: HOLD_RELEASED, HOLD_REFUSED and HOLD_EXPIRED (R16). A terminal event is exempt from the cap (Founder configuration decision of
+// 2 Jan 2027), so a hold that has reached its cap can always be closed.
+func Terminal(eventType string) bool {
+	switch eventType {
+	case "HOLD_RELEASED", "HOLD_REFUSED", "HOLD_EXPIRED":
+		return true
+	}
+	return false
+}
+
+// AdmitEventOf is AdmitEvent with the terminal-event exemption: a terminal event is admitted whatever the cap and the count, except that a negative count is a fault and admits nothing; any
+// other event is refused at the cap, and for want of a cap.
+func AdmitEventOf(l EventLimits, held int, eventType string) Decision {
+	if held < 0 {
+		return Decision{Reason: ReasonEventCapFull}
+	}
+	if Terminal(eventType) {
+		return Decision{Admitted: true}
+	}
+	return AdmitEvent(l, held)
+}

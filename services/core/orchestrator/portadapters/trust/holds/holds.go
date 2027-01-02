@@ -65,6 +65,9 @@ type Config struct {
 	Clock    clock.Clock
 	Limits   hold.Limits
 	PageSize int
+	// Events is the cap on the events one hold carries (Founder configuration decision of 2 Jan 2027). It has no default: while it is unset CheckEvent refuses every event that does not
+	// close a hold.
+	Events hold.EventLimits
 }
 
 // Store is the holds of one tenant's Record.
@@ -345,4 +348,44 @@ func (s *Store) expire(ctx context.Context, o Open) (bool, error) {
 		return false, fmt.Errorf("holds: commit: %w", err)
 	}
 	return true, nil
+}
+
+// EventCapFullError is returned when a hold already carries the most events the deployment allows and the event does not close it: nothing is written.
+type EventCapFullError struct{ Reason string }
+
+func (e *EventCapFullError) Error() string {
+	return "holds: the hold is at its event cap (" + e.Reason + ")"
+}
+
+// CheckEvent says whether one more event of eventType may be written on the hold of proposalID. An event that closes the hold (HOLD_RELEASED, HOLD_REFUSED, HOLD_EXPIRED) is always admitted, so a
+// hold at its cap can be closed; any other event is refused at the cap with *EventCapFullError, and with ErrConfig while the cap is not set. The count is read from the Record: every event whose
+// object is the proposal.
+func (s *Store) CheckEvent(ctx context.Context, proposalID, eventType string) error {
+	if !proposalRe.MatchString(proposalID) {
+		return ErrRequest
+	}
+	if hold.Terminal(eventType) {
+		return nil
+	}
+	if s.c.Events.Validate() != nil {
+		return ErrConfig
+	}
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	rows, err := s.c.Reader.Query(ctx, `SELECT count(*) FROM record_read_chain_t() WHERE object_ref = $1`, proposalID)
+	if err != nil {
+		return fmt.Errorf("holds: count the events of the hold: %w", err)
+	}
+	defer rows.Close()
+	var n int64
+	if !rows.Next() {
+		return fmt.Errorf("holds: the count of events returned no row: %w", rows.Err())
+	}
+	if err := rows.Scan(&n); err != nil {
+		return fmt.Errorf("holds: count the events of the hold: %w", err)
+	}
+	if d := hold.AdmitEventOf(s.c.Events, int(n), eventType); !d.Admitted {
+		return &EventCapFullError{Reason: d.Reason}
+	}
+	return nil
 }

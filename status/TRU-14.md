@@ -408,3 +408,15 @@ The second kind named here before, a later step refused before the policy, is re
 
 ## Pre-work for the next agent
 - Exact next step: `enums.v8` with NO_AUTHORITY_ROUTE and OPERATOR_STOP, then decision-record.v6, then the O5 guard.
+
+# Session 2027-01-02 04:00 WAT · TRU-14 (held-event cap with terminal-event exemption, refuse at the cap; Founder configuration decision of 2 Jan 2027)
+
+## Session summary
+- Mapped my row ("held-event cap with terminal-event exemption and refuse-at-cap") onto `trust/hold` and `holds.Store`. No value is set or defaulted: `hold.EventLimits.MaxEventsPerHold` stays a config field (`holds.Config.Events`); the decision's table, which I was not given in full, names no number for it, so the field stays unset in code and tests inject a SYNTHETIC 3.
+- `hold.Terminal` (HOLD_RELEASED, HOLD_REFUSED, HOLD_EXPIRED) and `hold.AdmitEventOf`: a terminal event is admitted at and over the cap and with no cap set; any other event is refused at the cap (`hold_event_cap_full`), and for want of a cap. A negative count admits nothing.
+- `holds.Store.CheckEvent(ctx, proposalID, eventType)`: the count is read from the Record (every event whose object is the proposal, ACTION_HELD included); returns `*EventCapFullError` at the cap, `ErrConfig` while the cap is unset, nil for a terminal event. The expiry sweep needs no check, and a test shows a hold at its cap is still closed.
+- Tests (REQ-TRU-010, REQ-AUD-001; INV-21): `trust/hold/eventcap_test.go`, `holds/events_test.go`. Hand mutants run and caught: exemption removed, cap off by one, count forced to zero, config check removed.
+- Named gaps: (1) which events count toward the cap is my reading (every event on the proposal's object_ref); the Founder's table row should confirm it. (2) No route or writer calls `CheckEvent` yet: the only writers of non-terminal events on a hold are BO2's and IO's, and wiring it is their one-line call. (3) The cap's number is the Founder's.
+
+## Pre-work for the next agent
+- Exact next step: the writer of each non-terminal hold event calls `Store.CheckEvent` before its append.

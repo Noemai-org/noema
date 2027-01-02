@@ -41,6 +41,8 @@ type world struct {
 	reader   *pgxpool.Pool
 	trust    *pgxpool.Pool
 	appender *chain.Appender
+	events   hold.EventLimits // the event cap this world is built with; zero means none
+	cfg      holds.Config
 }
 
 func ctx(t *testing.T) context.Context {
@@ -69,7 +71,8 @@ func newWorld(t *testing.T, limits hold.Limits, page int) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &world{admin: admin, store: s, clk: clk, reader: reader, trust: trust, appender: app}
+	cfg := holds.Config{TenantID: tenant, Begin: trust, Reader: reader, Appender: app, Clock: clk, Limits: limits, PageSize: page}
+	return &world{admin: admin, store: s, clk: clk, reader: reader, trust: trust, appender: app, cfg: cfg}
 }
 
 var synth = hold.Limits{PerTenant: 5, PerPrincipal: 2, MaxAge: 60 * time.Minute} // SYNTHETIC: a test value, never a default
@@ -327,3 +330,31 @@ func (w *world) closeWith(t *testing.T, eventType string, h holds.Held) {
 
 // at moves the SYNTHETIC clock forward to x.
 func (w *world) at(x time.Time) { w.clk.Advance(x.Sub(w.clk.Now())) }
+
+// rebuild makes the store again with the event cap of w.events.
+func (w *world) rebuild(t *testing.T) {
+	t.Helper()
+	w.cfg.Events = w.events
+	s, err := holds.New(w.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.store = s
+}
+
+// addEvent writes one more event on the hold's proposal, as the operator's decision input would.
+func (w *world) addEvent(t *testing.T, h holds.Held, eventType string) {
+	t.Helper()
+	tx, err := w.trust.Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx(t)) }()
+	if _, err := w.appender.Append(ctx(t), tx, chain.Event{TenantID: tenant, CorrelationID: "corr_ABC123", WrittenBy: "core-trust", Actor: "core-trust", EventType: eventType, SchemaVersion: "8.0",
+		ObjectRef: h.ProposalID, Payload: map[string]any{"proposal_id": h.ProposalID}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+}
