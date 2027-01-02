@@ -58,7 +58,7 @@ class TheMinor(HandoffOpened):
 
     def test_it_is_a_new_type_and_the_last_of_v4(self):  # AGENT-15: additive; a v3 event of the type never existed
         self.assertNotIn(TYPE, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
-        self.assertEqual(defs("v4")["RecordEventType"]["enum"][75], TYPE)  # the last type of 4.13; a later minor adds its own after it (4.14, POLICY_NO_RULE_MATCHED)
+        self.assertEqual(defs("v4")["RecordEventType"]["enum"][75], TYPE)  # the last type of 4.13; later minors add their own after it (4.14 POLICY_NO_RULE_MATCHED, 4.18 SIGNING_OUTAGE_RECOVERED)
         self.assertEqual(drift.MINOR_EVENT_TYPES[2], TYPE)
 
     def test_an_operators_event_is_valid_and_carries_the_operator_and_the_time(self):  # A1891, INV-12

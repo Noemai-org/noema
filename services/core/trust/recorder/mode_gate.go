@@ -30,18 +30,58 @@ type ModeGate interface {
 	Bind(ctx context.Context, tx pgx.Tx, tenantID, grantID string, b modes.Binding) error
 }
 
-// authorizeSteps asks the gate for each step, in order, and returns the bindings in step order. A refusal wraps ErrModeRefused; any other error is a fault.
-func (w *Writer) authorizeSteps(ctx context.Context, tx pgx.Tx, r Request) ([]modes.Binding, error) {
-	out := make([]modes.Binding, 0, len(r.Steps))
+// ModeReader is the part of a gate that answers what mode a capability is in without asking for a grant. A gate that has it lets the Writer record the mode of a decision that has no step (a
+// CONFIRM) and keep a SHADOW capability from being asked to confirm anything (A2026: SHADOW prompts nobody). It runs on the caller's transaction. configured is false when the capability has no
+// setting, which is inactive and has no mode to record. A gate that does not have it records no mode for a decision with no step.
+type ModeReader interface {
+	Mode(ctx context.Context, tx pgx.Tx, tenantID, capabilityID string) (mode modes.Mode, configured bool, err error)
+}
+
+// stepModes is what the gate said about the steps of one decision: the bindings of the grants to issue, or that the decision is a SHADOW one and issues none, and the mode to record.
+type stepModes struct {
+	bindings []modes.Binding // one for each step, in step order; nil for a SHADOW decision
+	shadow   error           // the first refusal that named SHADOW; nil when no step is in SHADOW
+	lowest   modes.Mode      // the lowest mode of the steps: the least authority any step had
+	known    bool            // lowest is set
+}
+
+// authorizeSteps asks the gate for each step, in order, and returns what it said. A refusal wraps ErrModeRefused; any other error is a fault. A step in SHADOW (modes.IsShadow) is not a failure: the
+// decision is recorded as the one Trust would have made and issues no grant (A2026), but only when every other step is allowed or in SHADOW too: a step that is refused for any other reason refuses the
+// whole decision, whichever step comes first, so a decision is never part shadow and part issued.
+func (w *Writer) authorizeSteps(ctx context.Context, tx pgx.Tx, r Request) (stepModes, error) {
+	out := stepModes{bindings: make([]modes.Binding, 0, len(r.Steps)), lowest: modes.Governed}
 	for i, s := range r.Steps {
 		b, err := w.Modes.Authorize(ctx, tx, ModeStep{TenantID: r.TenantID, CapabilityID: s.CapabilityID, ConfirmationEventID: r.ConfirmationEventID})
 		switch {
+		case modes.IsShadow(err):
+			if out.shadow == nil {
+				out.shadow = fmt.Errorf("%w: %w", ErrModeRefused, err)
+			}
+			out.lowest, out.known = modes.Shadow, true
+			continue
 		case errors.Is(err, modes.ErrRefused):
-			return nil, fmt.Errorf("%w: %w", ErrModeRefused, err)
+			return stepModes{}, fmt.Errorf("%w: %w", ErrModeRefused, err)
 		case err != nil:
-			return nil, fmt.Errorf("%smode gate, step %d: %w", errPrefix, i, err)
+			return stepModes{}, fmt.Errorf("%smode gate, step %d: %w", errPrefix, i, err)
 		}
-		out = append(out, b)
+		out.bindings = append(out.bindings, b)
+		out.lowest, out.known = min(out.lowest, b.Effective), true
+	}
+	if out.shadow != nil {
+		out.bindings = nil
 	}
 	return out, nil
+}
+
+// writeModeName is the mode as record-event.v4 DecisionMadePayload names it (mode-config.v1 WriteMode): OFF and READ are both a write mode of OFF.
+func writeModeName(m modes.Mode) string {
+	switch m {
+	case modes.Shadow:
+		return "SHADOW"
+	case modes.Assisted:
+		return "ASSISTED"
+	case modes.Governed:
+		return "GOVERNED"
+	}
+	return "OFF"
 }

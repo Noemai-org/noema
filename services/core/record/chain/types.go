@@ -74,15 +74,16 @@ var (
 	eventTypesV4 = setOf(append(sorted(eventTypes), "EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN", "EFFECT_SLOT_RELEASED",
 		"APPROVAL_PACKET_ISSUED", "APPROVAL_GRANTED", "APPROVAL_EXPIRED", "EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "POST_REMEDY_WATCH_OPENED", "POST_REMEDY_WATCH_CLOSED",
 		"INCIDENT_OPENED", "CONNECTOR_QUALIFIED", "EXPOSURE_RECORDED", "WORK_ORDER_ISSUED",
-		"TRIPWIRE_FIRED",             // minor 4.9 (A1768): a tripwire firing, written by Execution
-		"TRUST_REFUSED",              // minor 4.11 (A205), its payload last changed at 4.14 (A2285): a Trust refusal, written by Trust beside DECISION_MADE
-		"HANDOFF_OPENED",             // minor 4.13 (A1891): an operator opened a console-only handoff
-		"POLICY_NO_RULE_MATCHED")...) // minor 4.14 (A2303): a policy version was evaluated and no rule of it matched
+		"TRIPWIRE_FIRED",               // minor 4.9 (A1768): a tripwire firing, written by Execution
+		"TRUST_REFUSED",                // minor 4.11 (A205), its payload last changed at 4.14 (A2285): a Trust refusal, written by Trust beside DECISION_MADE
+		"HANDOFF_OPENED",               // minor 4.13 (A1891): an operator opened a console-only handoff
+		"POLICY_NO_RULE_MATCHED",       // minor 4.14 (A2303): a policy version was evaluated and no rule of it matched
+		"SIGNING_OUTAGE_RECOVERED")...) // minor 4.18 (A2133): the one summary after a signing outage
 	// eventTypesV6 are the Record event types of contracts/schemas/record-event.v6.json (BEN-39 P1d): the v4 set (which v5 carries unchanged) and the three
 	// Mode 2 types. A test (v6_test.go) requires this set to equal the schema's enum.
 	eventTypesV6 = setOf(append(sorted(eventTypesV4), "PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED")...)
-	// securityKindsV4 are the SecurityKinds of record-event.v4: the v3 set and TRIPWIRE_RULES_REFUSED (minor 4.14, A1960), which a "3.0" event never carries.
-	securityKindsV4 = setOf(append(sorted(securityKinds), "TRIPWIRE_RULES_REFUSED")...)
+	// securityKindsV4 are the SecurityKinds of record-event.v4: the v3 set, TRIPWIRE_RULES_REFUSED (minor 4.14, A1960) and PRINCIPAL_REFUSED (minor 4.17, A2135), which a "3.0" event never carries.
+	securityKindsV4 = setOf(append(sorted(securityKinds), "TRIPWIRE_RULES_REFUSED", "PRINCIPAL_REFUSED")...)
 	// securityKindsV6 are the SecurityKinds of record-event.v6: the v4 set and the three Mode 2 kinds, written only after a valid agent session (A1490).
 	securityKindsV6 = setOf(append(sorted(securityKindsV4), "DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED")...)
 	// grantVoidReasons are the nine reasons PERD 27.1 and REQ-EXE-003 name for a void grant, kept distinct.

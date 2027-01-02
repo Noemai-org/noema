@@ -119,7 +119,7 @@ type agentClaims struct {
 
 // VerifyAgent returns the agent principal of a valid agent token, or an error that satisfies errors.Is(err, ErrInvalid). Every failure is the one error.
 func (a *AgentVerifier) VerifyAgent(token string) (AgentPrincipal, error) {
-	kid, cb, err := a.sig.checkSigned(token)
+	kid, cb, err := a.sig.checkSigned(token, true)
 	if err != nil {
 		return AgentPrincipal{}, err
 	}

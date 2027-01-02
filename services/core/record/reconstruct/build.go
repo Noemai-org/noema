@@ -19,9 +19,10 @@ import (
 // after its answer has been decided (review of noema#107).
 const rollbackTimeout = 5 * time.Second
 
-// SchemaVersion is the version of the reconstruction body: reconstruction.v5, whose schema_version is major 5 (A1681), so a body says which reconstruction major it is. The events
-// inside carry their own record-event majors (3, 4 or 6, as the chain wrote them).
-const SchemaVersion = "5.0"
+// SchemaVersion is the version of the reconstruction body: reconstruction.v7, whose schema_version is major 7 (R36 of 2 Jan 2027), so a body says which reconstruction major it is. v7 is the major that carries
+// all the events and payloads the view serves (the decision and the outage summary among them, and a disclosed reference in its masked form); an event is never dropped to keep an older major, which would lose
+// evidence. The events inside carry their own record-event majors (3, 4 or 6, as the chain wrote them).
+const SchemaVersion = "7.0"
 
 // Errors Build returns. The handler maps each to one code of contracts/schemas/errors.v2.json.
 var (

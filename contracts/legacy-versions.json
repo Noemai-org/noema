@@ -78,6 +78,10 @@
    "superseded_by": "contracts/schemas/capability-descriptor.v3.json",
    "reason": "Superseded by capability-descriptor.v3.json; no new schema, record or code may depend on it (A1383). capability-descriptor.v2 is still the descriptor type that cmd/core/compose_plansource_build.go (stepFactsFromPackV2) reads."
   },
+  "contracts/schemas/capability-evidence-record.v1.json": {
+   "superseded_by": "contracts/schemas/capability-evidence-record.v2.json",
+   "reason": "Superseded by capability-evidence-record.v2.json (A2134: the founder_waiver member is removed); no new schema, record or code may depend on it (A1383). capability-evidence-record.v1 is still read by trust/modes ParseEvidenceRecord, so that a committed v1 record is read and a v1 record that carries a waiver value is refused with a typed reason."
+  },
   "contracts/schemas/common.v1.json": {
    "superseded_by": "contracts/schemas/common.v2.json",
    "reason": "Superseded by common.v2.json; no new schema, record or code may depend on it (A1383). Still referenced by 103 schemas, every current one included, and only 7 use common.v2: the marker means no new reference, not retirement (NEU-01 Q3). Two example descriptions in it name the fin pack; they change only in a later version."
@@ -281,6 +285,7 @@
   "contracts/schemas/intent-object.v4.json": "Not legacy (BEN-39 P1c, A1490): intent-object.v5 is v4 plus only the Mode 2 proposal source and the agent members; v4 stays the Mode 1 intent (the gate, the intent store and Trust read v3 and v4 for every Mode 1 turn). It becomes legacy when a ruling moves Mode 1 to v5.",
   "contracts/schemas/noema-resolution.v1.json": "Not marked legacy (A2224(b)): noema-resolution.v2 is v1 with the shared digit guard (tools/contracts/digit_run.py) at its digit members; the core and the model service still bind to v1 (ui/src/verified.ts, ui/src/contract_types/noema_resolution_v1.ts, ui/src/contract_types/operator.ts) and move in follow-up pull requests, one per consumer family.",
   "contracts/schemas/reconstruction.v5.json": "Not legacy (EXP-01, A2382): reconstruction.v6.json is reconstruction.v5.json plus only the masked form of a disclosed reference (`MaskedResourceRef`); v5 is not edited and stays the version of the Mode 2 view until its reader serves v6.",
+  "contracts/schemas/reconstruction.v6.json": "Not legacy (TRU-RELEASE-2b, A2382): reconstruction.v7.json is reconstruction.v6.json plus only the payload bindings of DECISION_MADE and SIGNING_OUTAGE_RECOVERED; v6 is not edited and stays the version a reader serves until it serves v7.",
   "contracts/schemas/record-event.v5.json": "Not legacy (BEN-39 P1d, A1490): record-event.v6 is v5 plus only the three Mode 2 event types, the three Mode 2 SecurityKinds and their payloads; v5 carries every other definition byte for byte and its signing label is still not decided (contracts/README.md). It becomes legacy when the chain writer moves its other types to v5 or v6.",
   "contracts/schemas/sse-event.v1.json": "Not marked legacy (CON-07, A998): the core still emits every event of GET /v1/conversations/{conversation_ref}/events as sse-event.v1 (services/core/edge/events, cmd/core/wire_events.go), and sse-event.v2 carries v1's five event shapes by reference; v2 only adds the clarification view shape, and no producer emits it yet.",
   "packs/schemas/packet_labels.v1.json": "Not marked legacy (A1449, the ruling removed the mark added after merging main): packet_labels.v2 adds the required member `governed`; version 1 stays published and readable, and no new schema, record or code depends on it.",
@@ -477,6 +482,10 @@
    "contracts/schemas/record-event.v4.json"
   ],
   "contracts/schemas/reconstruction.v6.json": [
+   "contracts/schemas/record-event.v3.json",
+   "contracts/schemas/record-event.v4.json"
+  ],
+  "contracts/schemas/reconstruction.v7.json": [
    "contracts/schemas/record-event.v3.json",
    "contracts/schemas/record-event.v4.json"
   ],

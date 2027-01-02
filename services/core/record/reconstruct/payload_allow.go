@@ -20,6 +20,9 @@ func reasonCodesOf(more ...string) shape {
 	}, more...)}}
 }
 
+// reasonCodesOrNone is reasonCodes with no lower bound: a decision may state no reason (DecisionMadePayload, A2026).
+var reasonCodesOrNone = func() shape { s := reasonCodes; s.minItems = 0; return s }()
+
 // payloadTable is the static restatement; payloadAllow is it with its patterns compiled (see payload.go).
 var payloadTable = map[string][]payloadForm{
 	"PLAN_CREATED":          planCreated,
@@ -304,6 +307,39 @@ var payloadTable = map[string][]payloadForm{
 		{def: "HandoffOpenedPayload",
 			members:  map[string]shape{"handoff_ref": {kind: "string", pats: []string{`^hof_[0-9A-Za-z]{2,32}$`}}},
 			required: []string{"handoff_ref"},
+		},
+	},
+	"SIGNING_OUTAGE_RECOVERED": {
+		{def: "SigningOutageRecoveredPayload",
+			members: map[string]shape{
+				"outage_id":  {kind: "string", pats: []string{`^sgo_[0-7][0-9A-HJKMNP-TV-Z]{25}$`}},
+				"started_at": {kind: "string", pats: []string{`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`}},
+				"ended_at":   {kind: "string", pats: []string{`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`}},
+				"refused": {kind: "object", members: map[string]shape{
+					"GRANT_ISSUANCE": {kind: "integer", lo: 1}, "DECISION_RECORD_SIGNING": {kind: "integer", lo: 1}, "RECEIPT_SIGNING": {kind: "integer", lo: 1}, "RECORD_APPEND_SIGNING": {kind: "integer", lo: 1},
+				}},
+			},
+			required: []string{"ended_at", "outage_id", "refused", "started_at"},
+		},
+	},
+	"DECISION_MADE": {
+		{def: "DecisionMadePayload",
+			members: map[string]shape{
+				"clarification_id":          {kind: "string", pats: []string{`^clr_[0-9A-Za-z]{2,32}$`}},
+				"confirmation_binding_hash": {kind: "string", pats: []string{`^sha256:[0-9a-f]{64}$`}},
+				"confirmation_event_id":     {kind: "string", pats: []string{`^cfe_[0-9A-Za-z]{2,32}$`}},
+				"confirmation_request_id":   {kind: "string", pats: []string{`^cfr_[0-9A-Za-z]{2,32}$`}},
+				"decision_id":               {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},
+				"decision_outcome":          {kind: "string", enum: []string{"ALLOW", "CLARIFY", "CONFIRM", "WAIT", "ESCALATE", "REJECT", "UNKNOWN"}},
+				"disposition_decision_id":   {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},
+				"mode":                      {kind: "string", enum: []string{"OFF", "SHADOW", "ASSISTED", "GOVERNED"}},
+				"policy_id":                 {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
+				"policy_version":            {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
+				"reason_codes":              reasonCodesOrNone,
+				"sig_key_id":                {kind: "string", pats: []string{`^trust\.ed25519\.[1-9][0-9]{0,5}$`}, text: textKeyID},
+				"write_needed":              {kind: "boolean"},
+			},
+			required: []string{"decision_id", "decision_outcome"},
 		},
 	},
 	"TRUST_REFUSED": {

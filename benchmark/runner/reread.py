@@ -115,6 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--idp-binary", type=Path)
     p.add_argument("--idp-kid")
     p.add_argument("--idp-audience")
+    p.add_argument("--idp-issuer")
     p.add_argument("--tenant-id")
     p.add_argument("--readyz-url")
     p.add_argument("--ready-timeout-s", type=float)
@@ -132,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     if not a.idp_key.is_file():
         print("refused: --idp-key must be the path of an existing key file, never key material on the command line")
         return 2
-    sessions = IdpSessionProvider(a.idp_binary, a.idp_key, kid=a.idp_kid, audience=a.idp_audience, tenant_id=a.tenant_id)
+    sessions = IdpSessionProvider(a.idp_binary, a.idp_key, kid=a.idp_kid, audience=a.idp_audience, tenant_id=a.tenant_id, issuer=a.idp_issuer)
     try:
         if a.readyz_url:
             wait_ready(lambda: _status(a.readyz_url), timeout_s=a.ready_timeout_s, poll_s=2)

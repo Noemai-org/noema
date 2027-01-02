@@ -49,7 +49,7 @@ class TheMinor(unittest.TestCase):
         self.assertEqual(TABLE["PLAN_CREATED"], {"schema_version": "4.14", "payload": "PlanCreatedPayload"})
         for event_type, also in (("CONFIRMATION_RECEIVED", ["3.0"]), ("EXPLANATION_RENDERED", ["3.0", "4.15"])):  # 4.15 adds a form with no claim (A2157)
             self.assertEqual(TABLE[event_type], {"schema_version": "4.14", "payload": PAYLOADS[event_type], "also_written_as": also})
-        self.assertEqual(TABLE["SECURITY_EVENT"], {"schema_version": "3.0", "also_written_as": ["4.14"]})
+        self.assertEqual(TABLE["SECURITY_EVENT"], {"schema_version": "3.0", "also_written_as": ["4.14", "4.17"]})  # minor 4.17 (A2135) adds the kind PRINCIPAL_REFUSED to the same writer list
         self.assertEqual(TABLE["GRANT_VOIDED"], {"schema_version": "4.14", "payload": "GrantVoidedPayload"})
         for definition in [*PAYLOADS.values(), "GrantVoidedPayload"]:
             self.assertEqual(drift.PAYLOAD_MINOR[definition], "4.14")
@@ -60,8 +60,8 @@ class TheMinor(unittest.TestCase):
             for needle in ("Minor 4.14", "A1956", "A1957", "A1960", *PAYLOADS, *NEW_DEFS, KIND, REASON):
                 self.assertIn(needle, text, version)
 
-    def test_its_one_new_event_type_is_not_one_of_the_three(self):  # POLICY_NO_RULE_MATCHED (A2303): test_a2303_policy_no_rule_matched.py
-        self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED"])
+    def test_its_one_new_event_type_is_not_one_of_the_three(self):  # POLICY_NO_RULE_MATCHED (A2303): test_a2303_policy_no_rule_matched.py; minor 4.18 (A2133) appends SIGNING_OUTAGE_RECOVERED after it
+        self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "SIGNING_OUTAGE_RECOVERED"])
         for event_type in PAYLOADS:
             self.assertIn(event_type, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
 
@@ -85,8 +85,8 @@ class TheTwoValues(unittest.TestCase):
     def test_the_kind(self):
         v3 = SCHEMAS["record-event.v3.json"]["$defs"]["SecurityKind"]["enum"]
         self.assertNotIn(KIND, v3)
-        self.assertEqual(defs("v4")["SecurityKind"]["enum"], v3 + [KIND])
-        self.assertEqual(defs("v5")["SecurityKind"]["enum"], v3 + [KIND])
+        self.assertEqual(defs("v4")["SecurityKind"]["enum"], v3 + [KIND, "PRINCIPAL_REFUSED"])  # minor 4.17 (A2135) appends one kind after this one
+        self.assertEqual(defs("v5")["SecurityKind"]["enum"], v3 + [KIND, "PRINCIPAL_REFUSED"])
         self.assertIn(KIND, defs("v6")["SecurityKind"]["enum"])
 
     def test_the_reason(self):

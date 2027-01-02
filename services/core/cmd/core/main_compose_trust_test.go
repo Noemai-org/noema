@@ -46,6 +46,7 @@ func mcEnv(t *testing.T, drop ...string) envMap {
 func mcBuild(t *testing.T, e envMap, d composeDeps) (Components, TrustParts, func(), error) {
 	t.Helper()
 	clk := clock.NewManual(time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC))
+	d = withNoRouteStart(d) // A2136: the lazy pools of these tests cannot answer the class read
 	return buildComponentsWith(t.Context(), Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, clk, ids.New(clk, nil), discardLog(), d)
 }
 

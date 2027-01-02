@@ -28,7 +28,7 @@ var sessionEnv = []string{EnvKeyFile, EnvKid, EnvAudience, EnvTenants, EnvLimits
 // Load builds the protected /v1 handler, serving routes, from the session configuration. With none of it set it returns no handler and no error, and the
 // core serves health only. With some of it, or with any value that is wrong, it returns an error and no handler. Errors name the variable and
 // never repeat a file's content.
-func Load(getenv func(string) string, readFile func(string) ([]byte, error), clk clock.Clock, ids session.IDs, routes []Route) (http.Handler, error) {
+func Load(getenv func(string) string, readFile func(string) ([]byte, error), clk clock.Clock, ids session.IDs, routes []Route, opts ...LoadOption) (http.Handler, error) {
 	var missing []string
 	for _, name := range sessionEnv {
 		if getenv(name) == "" {
@@ -72,7 +72,11 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error), clk
 	if err != nil {
 		return nil, fmt.Errorf("session configuration: %w", err)
 	}
-	h, err := Protected(Options{Verifier: v, IDs: ids, MaxBody: maxBody, Routes: routes})
+	o := Options{Verifier: v, IDs: ids, MaxBody: maxBody, Routes: routes}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	h, err := Protected(o)
 	if errors.Is(err, session.ErrBodyLimit) {
 		return nil, fmt.Errorf("%s: %w", EnvMaxBody, err)
 	}

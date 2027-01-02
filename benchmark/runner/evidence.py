@@ -259,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     probes.add_argument("--idp-key", type=Path, required=True)
     probes.add_argument("--idp-kid", required=True)
     probes.add_argument("--idp-audience", required=True)
+    probes.add_argument("--idp-issuer")
     probes.add_argument("--tenant-id", required=True)
     probes.add_argument("--other-tenant-id", required=True)
     a = p.parse_args(argv)
@@ -296,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
         wanted = [(cid, by_case[cid]["principal"]["principal_id"], correlations[cid]) for cid in sorted(ran) if cid in by_case and cid in correlations]
         if not wanted or len(wanted) != len(ran):
             raise NotRun("not every case of the run has a correlation id (correlations.json): nothing to probe")
-        sessions = {t: IdpSessionProvider(a.idp_binary, a.idp_key, kid=a.idp_kid, audience=a.idp_audience, tenant_id=t) for t in (a.tenant_id, a.other_tenant_id)}
+        sessions = {t: IdpSessionProvider(a.idp_binary, a.idp_key, kid=a.idp_kid, audience=a.idp_audience, tenant_id=t, issuer=a.idp_issuer) for t in (a.tenant_id, a.other_tenant_id)}
         for provider in sessions.values():
             if provider.unavailable_reason:
                 raise NotRun(provider.unavailable_reason)

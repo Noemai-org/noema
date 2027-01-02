@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 )
 
 // Authenticator is the seam through which the session identity reaches the core (SEC-22, P6; REQ-SEC-001, REQ-API-004; INV-12, AGENT-10). It takes the request's context
@@ -46,6 +47,8 @@ var sessionRef = regexp.MustCompile(`^ses_[0-9A-Za-z]{2,32}$`)
 func ValidatePrincipal(p Principal) error {
 	switch {
 	case p.ID == "" || len(p.ID) > MaxSubjectLen:
+		return invalid("principal id")
+	case strings.Contains(p.ID, ":"): // A2135: a principal whose id holds a colon cannot act; no Authenticator may hand one to the core
 		return invalid("principal id")
 	case p.Tenant == "":
 		return invalid("principal tenant")

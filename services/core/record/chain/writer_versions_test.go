@@ -49,6 +49,8 @@ var declaredWriters = map[string]declared{
 		reason: "SYNTHETIC test seed of the console screens: appends the Record events of a set of requests through the real appender; the type is a field of its fixture rows, and the version is the chain default or contracts.EventMinor of the type"},
 	"trust/exposure/meter.go:append": {types: []string{"EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED"}, versionFromTable: true,
 		reason: "Meter.append takes the event type from its three callers (Reserve, Release, ReleaseExpiredGrant, RecordLate) and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the column and the signed body"},
+	"record/outage/tracker.go:settleOne": {types: []string{"SIGNING_OUTAGE_RECOVERED"}, versionFromTable: true,
+		reason: "Tracker.settleOne takes the version from contracts.EventMinor(EventType) at run time (SEC-24, A1136, A2133); the package's own database tests decode the stored event and compare its schema_version with the table"},
 	"execution/slotsettle/settle.go:move": {types: []string{"EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN"}, versionFromTable: true,
 		reason: "Settler.move takes the event type from payloadOf and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the signed body of both events and compare it with the table"},
 }

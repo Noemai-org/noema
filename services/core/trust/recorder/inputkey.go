@@ -35,7 +35,7 @@ func (k inputKey) lockName() string {
 //
 // A stored decision that the new evaluation contradicts is not returned: ErrDecisionConflict (INV-21). What is compared is what the writer would have recorded
 // from this request: the outcome, the disposition, the exact list of rule versions, and for each grant its plan step, capability, target, params hash and plan hash.
-func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string, r Request, basis decide.Basis) (Result, bool, error) {
+func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string, r Request, basis decide.Basis, shadow error) (Result, bool, error) {
 	versions, err := json.Marshal(policyVersions(basis))
 	if err != nil {
 		return Result{}, false, fmt.Errorf("%smarshal the rule versions: %w", errPrefix, err)
@@ -103,7 +103,13 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 	if err := rows.Err(); err != nil {
 		return Result{}, false, fmt.Errorf("%sread the stored grants: %w", errPrefix, err)
 	}
-	if !sameGrants(res, r) {
+	if shadow != nil {
+		// A2026: a SHADOW capability issues no grant, so the stored decision is the same one only if it holds none. A decision stored with grants, under a higher mode, is not handed out again after a
+		// downgrade to SHADOW: that is the mode's refusal, not a conflict (SoT v1.18 §39 "Downgrade in flight").
+		if len(res.Grants)+len(res.GrantsV2) > 0 {
+			return Result{}, false, shadow
+		}
+	} else if !sameGrants(res, r) {
 		return Result{}, false, ErrDecisionConflict
 	}
 	if r.Decision.Outcome() == decide.Allow {

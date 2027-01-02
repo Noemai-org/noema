@@ -33,6 +33,7 @@ var stages = map[orchestrator.State]contracts.InvestigationResponseV1PublicStage
 	"EXPLAINING":                contracts.InvestigationResponseV1PublicStageWorking,
 	"EXPLAINING_BLOCKED":        contracts.InvestigationResponseV1PublicStageWorking,
 	"BLOCKED_UNKNOWN":           contracts.InvestigationResponseV1PublicStageUnavailable,
+	"SHADOWED":                  contracts.InvestigationResponseV1PublicStageUnavailable, // A2137: a SHADOW case was never acted on; it shows what a case that was not answered always showed, and no text of its own
 	"ESCALATING":                contracts.InvestigationResponseV1PublicStageUnavailable,
 	"ESCALATED":                 contracts.InvestigationResponseV1PublicStageUnavailable,
 	"COMPLETED":                 contracts.InvestigationResponseV1PublicStageAnswered,
