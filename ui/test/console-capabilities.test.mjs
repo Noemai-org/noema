@@ -9,7 +9,7 @@ const item = () => ({
   setting: { config_version: 3, mode: "SHADOW", not_before: null, not_after: null, changed_at: "2026-12-24T08:00:00Z", changed_by: "You" },
   effective_mode: "SHADOW",
   highest_allowed: { mode: "ASSISTED", limited_by: [{ source: "TIER", text: "The connector's qualification allows at most ASSISTED." }] },
-  evidence: { status: "NOT_NEEDED", text: "A synthetic tenant needs no evidence record." },
+  evidence: { status: "NOT_NEEDED", text: "A bench tenant needs no evidence record." },
   connector: { connector_label: "synthetic-conn", qualification: "QUALIFIED", valid_until: "2027-01-01T00:00:00Z" },
   history: [{ config_version: 2, mode: "OFF", changed_at: "2026-12-23T08:00:00Z", changed_by: "Operator ••••ab12" }],
 });
