@@ -48,9 +48,9 @@ func TestTheRecordRowsAreTheVerifiedChainOfTheNamedTenantAndNothingElse(t *testi
 
 func TestTheRecoveryHandlerIsBuiltOnlyWithEveryPartAndNamesWhatIsMissing(t *testing.T) {
 	var dbs reconstruct.TenantDBs = rhDBs{}
-	full := recoveryHandlerIn{Records: dbs, Trust: rhTrust{}, Alerts: rhAlerts{}}
+	full := recoveryHandlerIn{Records: dbs, Trust: rhTrust{}, Alerts: rhAlerts{}, RetrySafety: rhSafety{}}
 	h, gaps := recoveryHandlerOver(full)
-	if len(gaps) != 0 || h.Trust == nil || h.Alerts == nil || h.Findings == nil {
+	if len(gaps) != 0 || h.Trust == nil || h.Alerts == nil || h.Findings == nil || h.RetrySafety == nil {
 		t.Fatalf("handler %+v, gaps %v; want a whole handler", h, gaps)
 	}
 	if _, ok := h.Findings.(execrecovery.RecordFindings); !ok {
@@ -63,12 +63,17 @@ func TestTheRecoveryHandlerIsBuiltOnlyWithEveryPartAndNamesWhatIsMissing(t *test
 		"no record reader": {func(in *recoveryHandlerIn) { in.Records = nil }, "recovery handler: record reader missing"},
 		"no trust":         {func(in *recoveryHandlerIn) { in.Trust = nil }, "recovery handler: trust port missing"},
 		"no alerts":        {func(in *recoveryHandlerIn) { in.Alerts = nil }, "recovery handler: ops alerts missing"},
+		"no retry safety":  {func(in *recoveryHandlerIn) { in.RetrySafety = nil }, "recovery handler: retry safety source missing"},
 	} {
 		in := full
 		c.mutate(&in)
 		h, gaps := recoveryHandlerOver(in)
-		if len(gaps) != 1 || gaps[0] != c.want || h.Trust != nil || h.Alerts != nil || h.Findings != nil {
+		if len(gaps) != 1 || gaps[0] != c.want || h.Trust != nil || h.Alerts != nil || h.Findings != nil || h.RetrySafety != nil {
 			t.Errorf("%s: handler %+v, gaps %v; want a zero handler and %q", name, h, gaps, c.want)
 		}
 	}
 }
+
+type rhSafety struct{}
+
+func (rhSafety) RetrySafety(context.Context, string, string) (string, error) { return "NONE", nil }
