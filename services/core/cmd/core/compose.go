@@ -619,6 +619,8 @@ type composeDeps struct {
 	WritePath writePathSeams
 	// Explainer is what the template explainer needs that no merged code supplies yet (compose_explainer.go); the zero value names each as a gap.
 	Explainer explainerSeams
+	// Accounts are the parts of the accounts service that no merged code supplies yet (compose_accounts.go); the zero value names each as a gap.
+	Accounts AccountsSeams
 	// Obs is the process's metrics (obs_metrics.go, OBS-06): newProcess makes one when none is given, and a nil one (a test of one builder) observes nothing and changes no behaviour.
 	Obs *obsMetrics
 	// Dependencies lists what the process stands on, for /readyz (readiness_dependencies.go, OBS-05). Nil means none: the composition tests dial nothing. liveDeps sets it for main.
@@ -989,8 +991,27 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	}
 	p.Components, p.Trust, p.Worker, p.API, p.Surfaces = c, parts, rw, api, surf
 	p.ExecutionRecovery = execRec
-	p.Handler = newMux(p.stopping.readiness(ctx, withLiveDependencies(withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf), d, c, rw)), api)
-	p.Close = closeBoth(p.stopping.begin, closeBoth(timers.Stop, processCloser(rw, surf.Recovery, closeBoth(stopObserver, closeSurfaces), closeComponents)))
+	accSeams := d.Accounts
+	if accSeams.Log == nil {
+		accSeams.Log = logger
+	}
+	acc, err := buildAccounts(env, clk, accSeams, openAccountsPool) // ACC-01: the accounts routes; with none of the settings there is nothing
+	if err != nil {
+		rw.Stop()
+		closeSurfaces()
+		closeComponents()
+		return p, err
+	}
+	ready := withAccountsReadiness(withLiveDependencies(withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf), d, c, rw), acc.Gaps)
+	mux := newMux(p.stopping.readiness(ctx, ready), api)
+	if acc.Handler != nil {
+		mux.Handle(AccountsRoutePrefix, acc.Handler)
+	}
+	if acc.Start != nil {
+		go acc.Start(ctx) // the mailer's delivery worker ends with the process context
+	}
+	p.Handler = mux
+	p.Close = closeBoth(acc.Close, closeBoth(p.stopping.begin, closeBoth(timers.Stop, processCloser(rw, surf.Recovery, closeBoth(stopObserver, closeSurfaces), closeComponents))))
 	if err := startLapses(ctx, env, timers, rw); err != nil {
 		p.Close()
 		return p, err

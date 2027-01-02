@@ -9,6 +9,7 @@ temporal_pw="$(cat "$secrets/temporal_password")"
 migrator_pw="$(cat "$secrets/noema_migrator_password")"
 verify_pw="$(cat "$secrets/noema_verify_password")"
 evidence_verify_pw="$(cat "$secrets/evidence_verify_password")"
+accounts_pw="$(cat "$secrets/accounts_rw_password")" # OD-P-402 (renumbered OD-P-419 in docs): the accounts service has its own login and its own secret
 # SEC-15 (DEBT-13, ruling A112): the shared tenant-login password is retired. Nothing reads it as a secret any more; a stale copy in an old secrets folder is only a value no login may equal.
 retired_pw="$(cat "$secrets/noema_tenant_login_password" 2>/dev/null || true)"
 verify_result_pw="$(cat "$secrets/noema_verify_result_password")"
@@ -24,14 +25,14 @@ for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw"
 done
 
 # A2323 (SR2 finding 4; SEC-15 done_when: no two logins share a secret): the service logins' secrets are pairwise different as well, so the core's password never opens the migration, verify, evidence or Temporal login.
-dup="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$evidence_verify_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)" | grep -v '^$' | sort | uniq -d | wc -l)"
+dup="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$evidence_verify_pw" "$accounts_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)" | grep -v '^$' | sort | uniq -d | wc -l)"
 [ "$dup" = "0" ] || { echo "init: two service logins share one secret; give each its own" >&2; exit 1; }
 
 # A4 (Architect ruling, 6 Nov 2026): each emitter login has its own file-mounted secret, $secrets/emitter_logins/<tenant>__<emitter>. Checked
 # before anything is created: every file must exist, be non-empty and differ from every other secret, including the other emitter logins'.
 # A refusal names the file, never a value. SEC-15 (DEBT-13) extends it to the tenant and power logins below: power_logins/<group>__<tenant>, one file for each of the six groups and each tenant,
 # present, non-empty and different from every other secret, the retired shared tenant-login password and the emitter logins' secrets included.
-seen="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw" "$evidence_verify_pw" "$verify_result_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)")"
+seen="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw" "$evidence_verify_pw" "$verify_result_pw" "$accounts_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)")"
 for tenant in ${NOEMA_TENANTS:-}; do
   case "$tenant" in
     ten_[0-9A-Za-z][0-9A-Za-z]*) ;;
@@ -91,7 +92,7 @@ if [ -n "${NOEMA_CONSOLE_LOGINS:-}" ]; then
     seen="$(printf '%s\n%s\n' "$seen" "$pw")"
   done
 fi
-psql -v ON_ERROR_STOP=1 -v core_pw="$core_pw" -v temporal_pw="$temporal_pw" -v migrator_pw="$migrator_pw" -v verify_pw="$verify_pw" -v evidence_verify_pw="$evidence_verify_pw" -v verify_result_pw="$verify_result_pw" \
+psql -v ON_ERROR_STOP=1 -v core_pw="$core_pw" -v temporal_pw="$temporal_pw" -v migrator_pw="$migrator_pw" -v verify_pw="$verify_pw" -v evidence_verify_pw="$evidence_verify_pw" -v verify_result_pw="$verify_result_pw" -v accounts_pw="$accounts_pw" \
   --username "$POSTGRES_USER" --dbname postgres <<'SQL'
 -- The migration role owns the database and, from migration W4 on, the signed tables. It cannot log in; its one login can.
 CREATE ROLE noema_migrator NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
@@ -122,6 +123,8 @@ CREATE ROLE noema_verify LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
 -- The verification result is written by a login of its own (REC-07, A2240): migration 0228 grants record_verify_result INSERT on record_verification_result and nothing else. noema_verify READS and is
 -- never a member of this role, nor this login of record_verify.
 CREATE ROLE record_verify_result NOLOGIN;
+-- The accounts service's login (OD-P-402, migration 0241): it holds no privilege on any table and may execute the accounts_* SECURITY DEFINER functions only. It is a member of no role.
+CREATE ROLE accounts_rw LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'accounts_pw';
 CREATE ROLE noema_verify_result LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'verify_result_pw' IN ROLE record_verify_result;
 -- The nightly evidence recompute's login (EVD-03, D9): a member of no role, so it holds only what migration 0020 grants it directly (SELECT on
 -- context_snapshot and evidence_item, with one SELECT policy on each). It is not a power and not noema_verify (the Record verifier).
@@ -133,7 +136,7 @@ REVOKE ALL ON DATABASE noema FROM PUBLIC;
 REVOKE ALL ON DATABASE temporal FROM PUBLIC;
 REVOKE ALL ON DATABASE temporal_visibility FROM PUBLIC;
 -- The core may connect and nothing more: no CREATE, no TEMPORARY. Rights on tables come from the per-power roles (migrations).
-GRANT CONNECT ON DATABASE noema TO noema_core, trust_rw, execution_rw, outcome_rw, evidence_rw, orchestrator_rw, record_read, record_verify, record_verify_result, record_emitter, evidence_verify, console_read;
+GRANT CONNECT ON DATABASE noema TO noema_core, trust_rw, execution_rw, outcome_rw, evidence_rw, orchestrator_rw, record_read, record_verify, record_verify_result, record_emitter, evidence_verify, console_read, accounts_rw;
 \connect noema
 -- DEC-2026-11-01 D10, D10a (EXE-08 slice B, ruling A2): pgsodium verifies Ed25519 signatures in the database; the private keys never are in it. The extension
 -- is created without shared_preload_libraries (no server key management). Its event trigger reads a setting that exists only when the library is preloaded,
