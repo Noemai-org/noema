@@ -36,6 +36,7 @@ class ConnectionEventPayloadV1FailureReason(StrEnum):
     APPROVAL_WITHDRAWN = 'approval_withdrawn'
     AGENT_NEVER_REDEEMED = 'agent_never_redeemed'
     BROWSER_CLOSED = 'browser_closed'
+    DEVICE_SIGN_IN_OFF = 'device_sign_in_off'
 
 
 class ConnectionEventPayloadV1(ContractModel):

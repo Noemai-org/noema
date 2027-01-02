@@ -72,5 +72,6 @@
  "connect.next.start_again": "Start again from the agent.",
  "connect.next.start_again_asked": "Start again from the agent; you will be asked again.",
  "connect.next.strong": "Sign in again with the stronger step, then start from the agent.",
- "connect.return.link": "Return to the agent"
+"connect.return.link": "Return to the agent",
+ "connect.scope.other": "Something your organisation has approved"
 }

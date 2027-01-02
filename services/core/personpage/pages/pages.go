@@ -70,7 +70,9 @@ type Ports struct {
 	SignIn       func(tenant, back string) string
 	StrongSignIn func(back string) string
 	Device       func(tenant string) bool
-	Now          func() time.Time
+	// Words gives the plain words of a scope the deployment knows; nil, or no words, means the copy file's (`scope.<id>`), and then its generic sentence. An id is never shown.
+	Words func(scope string) (string, bool)
+	Now   func() time.Time
 }
 
 // Config has no default for either member: the handler refuses to start without them.
@@ -84,6 +86,7 @@ var actions = []string{"pause", "always_ask"}
 type server struct {
 	cfg Config
 	p   Ports
+	tpl *template.Template
 }
 
 // Handler returns the pages.
@@ -94,7 +97,11 @@ func Handler(cfg Config, p Ports) (http.Handler, error) {
 	if p.Now == nil {
 		return nil, errors.New("pages: a clock is needed (time only through the clock interface)")
 	}
-	s := &server{cfg: cfg, p: p}
+	tpl, err := pageTemplate(p.Words)
+	if err != nil {
+		return nil, err
+	}
+	s := &server{cfg: cfg, p: p, tpl: tpl}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /connect/start", s.start(connect.EntryAgentFirst))
 	mux.HandleFunc("GET /connect/portal", s.start(connect.EntryPortal))
@@ -133,7 +140,7 @@ func (s *server) render(w http.ResponseWriter, code int, name string, v view) {
 	headers(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
-	_ = tpl.ExecuteTemplate(w, name, v)
+	_ = s.tpl.ExecuteTemplate(w, name, v)
 }
 
 // failure is the one page of a connect failure (8.3C.8): what happened, that nothing was connected, what is known, the next step and a reference. The reason of the Record is never shown.

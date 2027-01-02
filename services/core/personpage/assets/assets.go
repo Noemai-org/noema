@@ -50,6 +50,9 @@ func Copy() Texts {
 // Keys returns every key and its text.
 func (c Texts) Keys() map[string]string { return c.m }
 
+// Lookup returns the text of a key, or false when there is none.
+func (c Texts) Lookup(key string) (string, bool) { v, ok := c.m[key]; return v, ok }
+
 // T returns the text of a key, with each {name} filled from the name and value pairs. A missing key is an error (a programming one, caught by the tests), not a blank.
 func (c Texts) T(key string, pairs ...string) string {
 	v, ok := c.m[key]

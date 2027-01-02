@@ -28,6 +28,7 @@ var t0 = time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
 const origin = "https://me.example.test"
 
 type world struct {
+	words         func(string) (string, bool)
 	mu            sync.Mutex
 	records       map[string][]string
 	invites       map[string]*connect.Invitation
@@ -148,6 +149,7 @@ func (w *world) handler(t *testing.T) http.Handler {
 		},
 		StrongSignIn: func(back string) string { return "https://signin.example.test/strong?back=" + url.QueryEscape(back) },
 		Device:       func(string) bool { return w.device },
+		Words:        w.words,
 		Now:          func() time.Time { return t0 }})
 	if err != nil {
 		t.Fatal(err)
@@ -534,5 +536,46 @@ func TestEveryPageIsInTheSharedFrameWithTheBrandPart(t *testing.T) {
 		if strings.Contains(b, "<style") || strings.Contains(b, "style=") || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "img-src 'self'") {
 			t.Errorf("%s: a style of its own, or no image source for the logo", path)
 		}
+	}
+}
+
+var tagRe = regexp.MustCompile(`<[^>]*>`)
+
+// SR finding on noema#2127: the person reads plain words, never a scope id. The words come from the copy file (keys "scope.<id>"), or from a port the deployment supplies; an id with no words is
+// shown as the generic sentence of the copy file, never as the id. The id stays only in the form's value attribute.
+func TestAnOfferedScopeIsShownAsPlainWordsNeverAsItsId(t *testing.T) {
+	ids := []string{"work.look.status", "work.change.update", "work.sensitive.details"}
+	for name, words := range map[string]func(string) (string, bool){
+		"no words at all": nil,
+		"words supplied": func(id string) (string, bool) {
+			return map[string]string{"work.look.status": "See where your request stands", "work.change.update": "Update your request"}[id], id != "work.sensitive.details"
+		},
+	} {
+		w := newWorld()
+		w.words = words
+		h := w.handler(t)
+		_, body := consentPage(t, w, h)
+		visible := tagRe.ReplaceAllString(body, " ")
+		for _, id := range ids {
+			if strings.Contains(visible, id) {
+				t.Errorf("%s: the consent page shows the id %q", name, id)
+			}
+			if !strings.Contains(body, `value="`+id+`"`) {
+				t.Errorf("%s: the form lost the value of %q", name, id)
+			}
+		}
+		if name == "words supplied" && (!strings.Contains(visible, "See where your request stands") || !strings.Contains(visible, "Something your organisation has approved")) {
+			t.Errorf("the words, or the generic sentence for an id with none, are missing: %s", visible)
+		}
+		if name == "no words at all" && !strings.Contains(visible, "Something your organisation has approved") {
+			t.Errorf("no generic sentence: %s", visible)
+		}
+	}
+	w := newWorld()
+	h := w.handler(t)
+	tok, _ := consentPage(t, w, h)
+	post(h, "/connect/consent", url.Values{"token": {tok}, "decision": {"connect"}, "look": {"work.look.status"}, "change": {"work.change.update"}}, origin)
+	if v := tagRe.ReplaceAllString(get(h, "/me/agents").Body.String(), " "); strings.Contains(v, "work.look") || strings.Contains(v, "work.change") || !strings.Contains(v, "Something your organisation has approved") {
+		t.Errorf("My agents shows an id, or no words: %s", v)
 	}
 }
