@@ -7,7 +7,8 @@ COPY tsconfig.json index.html ./
 COPY scripts ./scripts
 COPY src ./src
 COPY console ./console
-RUN npm run build
+# The developer portal is its own origin and reads ../contracts, which is outside this build context (R2); it is built by `npm run build` in CI, not in this image.
+RUN npm run build:app
 # The console is its own bundle and host (design note 3): the customer image copies dist without it.
 RUN rm -rf dist/console
 
