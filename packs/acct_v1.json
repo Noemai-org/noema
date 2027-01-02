@@ -1,5 +1,6 @@
 {
-  "schema_version": "3.1",
+  "schema_version": "4.1",
+  "channels": ["agent"],
   "pack_id": "acct",
   "pack_version": "1.0.0",
   "name": "Account contact pack v1 (SYNTHETIC; email and phone only; every number in it is a synthetic placeholder, not a policy)",

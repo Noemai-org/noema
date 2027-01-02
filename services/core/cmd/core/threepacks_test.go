@@ -20,6 +20,7 @@ type threeDoc = map[string]any
 // threeConsole makes the pack hand over in the console and nowhere else, as a pack declares it.
 func threeConsole(d threeDoc) {
 	d["schema_version"] = "3.1"
+	delete(d, "channels") // pack.v3; `channels` is pack.v4 (R43)
 	d["handoff"] = threeDoc{"steps": []any{}, "destinations": []any{"CONSOLE"}, "destination_has_status": false}
 }
 
