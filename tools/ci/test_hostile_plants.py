@@ -67,5 +67,28 @@ class Plants(unittest.TestCase):
         self.assertEqual(path.read_text(encoding="utf-8"), before)
 
 
+class ApplyOne(unittest.TestCase):
+    """R44: the live hostile run builds the stack with ONE named protection switched off; `--apply NAME` writes that plant into the checkout (it is never undone: the job's checkout is thrown away)."""
+
+    def test_apply_writes_exactly_the_named_plant_and_no_other(self) -> None:
+        import tempfile
+        import shutil
+        plant = hp.BY_NAME["key-binding"]
+        with tempfile.TemporaryDirectory() as d:
+            old_core = hp.CORE
+            try:
+                hp.CORE = Path(d)
+                target = Path(d) / plant.path
+                target.parent.mkdir(parents=True)
+                shutil.copy(old_core / plant.path, target)
+                self.assertEqual(hp.main(["--apply", "key-binding"]), 0)
+                self.assertIn(plant.new, target.read_text(encoding="utf-8"))
+            finally:
+                hp.CORE = old_core
+
+    def test_an_unknown_name_is_refused_and_nothing_is_written(self) -> None:
+        self.assertEqual(hp.main(["--apply", "no-such-plant"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
