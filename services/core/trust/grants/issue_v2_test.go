@@ -4,6 +4,7 @@ package grants_test
 // capability's descriptor declares and the evidence-resolved subject reference, and the slot epoch. The signature is over the v2 label. All values SYNTHETIC.
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ func slot() grants.GovernedSlot {
 
 func TestAGovernedGrantCarriesTheSlotKeyTheDerivationGivesAndTheEpoch(t *testing.T) {
 	k := keys(t)
-	g, err := issuer(t, k).IssueV2(decision(t, decide.Allow), step(), slot())
+	g, err := issuer(t, k).IssueV2(context.Background(), decision(t, decide.Allow), step(), slot())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,14 +37,14 @@ func TestAGovernedGrantCarriesTheSlotKeyTheDerivationGivesAndTheEpoch(t *testing
 
 func TestTwoCapabilitiesThatCorrectTheSameOriginalShareOneSlotKey(t *testing.T) {
 	k := keys(t)
-	first, err := issuer(t, k).IssueV2(decision(t, decide.Allow), step(), slot())
+	first, err := issuer(t, k).IssueV2(context.Background(), decision(t, decide.Allow), step(), slot())
 	if err != nil {
 		t.Fatal(err)
 	}
 	other := step()
 	other.CapabilityID = "zed.cap.record_investigation_evidence"
 	other.Permission = mustPermit("zed.cap.record_investigation_evidence")
-	second, err := issuer(t, k).IssueV2(decision(t, decide.Allow), other, slot())
+	second, err := issuer(t, k).IssueV2(context.Background(), decision(t, decide.Allow), other, slot())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func TestTwoCapabilitiesThatCorrectTheSameOriginalShareOneSlotKey(t *testing.T) 
 
 func TestAV2GrantSignatureIsNotAV1SignatureAndTheSlotIsSigned(t *testing.T) {
 	k := keys(t)
-	g, err := issuer(t, k).IssueV2(decision(t, decide.Allow), step(), slot())
+	g, err := issuer(t, k).IssueV2(context.Background(), decision(t, decide.Allow), step(), slot())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,11 +88,11 @@ func TestAGovernedGrantIsRefusedForAnySlotThatIsNotWholeOrNotAnAllow(t *testing.
 		"negative epoch":   {Family: "zed.slot.f", SubjectRef: "zed.transaction:TX1", Epoch: -1},
 		"subject with gap": {Family: "zed.slot.f", SubjectRef: "zed.transaction:T X1", Epoch: 1},
 	} {
-		if _, err := issuer(t, k).IssueV2(decision(t, decide.Allow), step(), s); !errors.Is(err, grants.ErrSlot) {
+		if _, err := issuer(t, k).IssueV2(context.Background(), decision(t, decide.Allow), step(), s); !errors.Is(err, grants.ErrSlot) {
 			t.Errorf("%s: err %v; want ErrSlot", name, err)
 		}
 	}
-	if _, err := issuer(t, k).IssueV2(decision(t, decide.Reject), step(), slot()); !errors.Is(err, grants.ErrNotAllow) {
+	if _, err := issuer(t, k).IssueV2(context.Background(), decision(t, decide.Reject), step(), slot()); !errors.Is(err, grants.ErrNotAllow) {
 		t.Fatalf("a v2 grant for a non-ALLOW decision: %v", err)
 	}
 }

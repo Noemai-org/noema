@@ -14,6 +14,7 @@
 package trustkey
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
@@ -179,7 +180,10 @@ func (r *Ring) Algorithm() string { return algorithm }
 var ErrNoSigner = errors.New("trustkey: there is no signing key")
 
 // Sign signs msg under the newest key and returns the signature as 128 lower-case hex characters.
-func (r *Ring) Sign(msg []byte) (string, error) {
+func (r *Ring) Sign(ctx context.Context, msg []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if r == nil || len(r.keys) == 0 {
 		return "", ErrNoSigner
 	}

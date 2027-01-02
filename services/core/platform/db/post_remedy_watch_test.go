@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -114,7 +115,7 @@ func (w *prwWorld) eventP(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyID, sig, signed, err := w.signers[emitter].SignRecordEvent(body)
+	keyID, sig, signed, err := w.signers[emitter].SignRecordEvent(context.Background(), body)
 	if err != nil {
 		t.Fatal(err)
 	}
