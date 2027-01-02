@@ -7,6 +7,7 @@ package pages_test
 import (
 	"context"
 	"errors"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -132,7 +133,7 @@ func (w *world) handler(t *testing.T) http.Handler {
 		Vet:      func(connect.Agent) error { return nil },
 		Ceilings: func(string) connection.Ceiling { return connection.Ceiling{Allowed: w.ceiling} },
 		Device:   func(string) bool { return w.device }})
-	h, err := pages.Handler(pages.Config{Brand: "Decurrent", Origin: origin}, pages.Ports{Flow: flow, Agents: w, Directory: w, Pending: w, Changes: w,
+	h, err := pages.Handler(pages.Config{Origin: origin}, pages.Ports{Flow: flow, Agents: w, Directory: w, Pending: w, Changes: w,
 		Session: func(*http.Request) (pages.Session, bool) { s := w.session; return derefOr(s), s != nil },
 		SignIn: func(tenant, back string) string {
 			return "https://signin.example.test/?t=" + url.QueryEscape(tenant) + "&back=" + url.QueryEscape(back)
@@ -403,15 +404,15 @@ func TestMyAgentsListsOnlyThisPersonsAndTheOperatorListOnlyToAnOperator(t *testi
 		t.Error("another person sees this person's agent")
 	}
 	w.session = &pages.Session{Tenant: "ten_1", Subject: "sub_a", Operator: true}
-	if !strings.Contains(get(h, "/me/agents").Body.String(), "Your organisation's agents") {
+	if !strings.Contains(html.UnescapeString(get(h, "/me/agents").Body.String()), "Your organisation's agents") {
 		t.Error("an operator session has no operator list")
 	}
 }
 
-// The handler refuses to start with no brand or no origin: there is no default for either.
-func TestTheHandlerHasNoDefaultBrandOrOrigin(t *testing.T) {
-	for _, cfg := range []pages.Config{{Origin: origin}, {Brand: "Decurrent"}} {
-		if _, err := pages.Handler(cfg, pages.Ports{}); err == nil {
+// The handler refuses to start with no origin or an origin that is not https: there is no default. The name on every page is the person copy file's, never a setting.
+func TestTheHandlerHasNoDefaultOrigin(t *testing.T) {
+	for _, cfg := range []pages.Config{{}, {Origin: "http://me.example.test"}, {Origin: origin + "/"}} {
+		if _, err := pages.Handler(cfg, pages.Ports{Now: func() time.Time { return t0 }}); err == nil {
 			t.Errorf("%+v started", cfg)
 		}
 	}
@@ -467,7 +468,25 @@ func TestEachEntryPointIsKeptAsWhatItWas(t *testing.T) {
 
 // Time only through the clock interface: the handler does not build without a clock.
 func TestTheHandlerNeedsAClock(t *testing.T) {
-	if _, err := pages.Handler(pages.Config{Brand: "Decurrent", Origin: "https://me.example.test"}, pages.Ports{}); err == nil {
+	if _, err := pages.Handler(pages.Config{Origin: "https://me.example.test"}, pages.Ports{}); err == nil {
 		t.Fatal("built with no clock")
+	}
+}
+
+// SR finding on noema#2127 (11A, 11B, E49): every page is in the shared frame with the Brand part, the shared tokens and parts stylesheets, and no style of its own.
+func TestEveryPageIsInTheSharedFrameWithTheBrandPart(t *testing.T) {
+	w := newWorld()
+	h := w.handler(t)
+	for _, path := range []string{"/connect/start?request=req_ok", "/connect/start?request=none", "/me/agents"} {
+		rec := get(h, path)
+		b := rec.Body.String()
+		for _, must := range []string{`class="ds-frame"`, `class="ds-header"`, `class="ds-brand"`, `/logo/decurrent-logo.svg`, `href="/assets/tokens.css"`, `href="/assets/parts.css"`, `<main class="ds-main">`, "· Decurrent</title>"} {
+			if !strings.Contains(b, must) {
+				t.Errorf("%s: no %q", path, must)
+			}
+		}
+		if strings.Contains(b, "<style") || strings.Contains(b, "style=") || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "img-src 'self'") {
+			t.Errorf("%s: a style of its own, or no image source for the logo", path)
+		}
 	}
 }

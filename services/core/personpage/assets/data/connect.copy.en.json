@@ -1,20 +1,4 @@
 {
- "confirm.choice.confirm": "Yes, confirm",
- "confirm.choice.decline": "No, do not",
- "confirm.choice.none": "None of these",
- "confirm.done.confirmed": "You confirmed this.",
- "confirm.done.declined": "You said no. Nothing was done.",
- "confirm.done.none": "Nothing was done.",
- "confirm.done.title": "Done",
- "confirm.frame.surface": "Confirmation",
- "confirm.stop.message": "This request cannot be confirmed here.",
- "confirm.stop.next": "If you still want this, ask your agent to start again.",
- "confirm.stop.nothing": "Nothing was confirmed and nothing was done.",
- "confirm.stop.title": "Nothing was confirmed",
- "confirm.strong.link": "Sign in again",
- "confirm.strong.message": "This needs a stronger sign-in.",
- "confirm.strong.nothing": "Nothing was confirmed yet.",
- "confirm.strong.title": "Sign in again to confirm",
  "connect.act.failed": "That did not change.",
  "connect.action.always_ask": "Always ask me",
  "connect.action.pause": "Pause this agent for me",
@@ -49,7 +33,6 @@
  "connect.failure.nothing": "Nothing was connected.",
  "connect.failure.title": "Nothing was connected",
  "connect.frame.reference": "Reference:",
- "connect.frame.skip": "Skip to the main content",
  "connect.frame.surface": "Connect an agent",
  "connect.invitation.continue": "Continue to sign in",
  "connect.invitation.title": "Connect an agent",
@@ -72,6 +55,5 @@
  "connect.next.retry_or_ask": "Try again, or ask your organisation.",
  "connect.next.start_again": "Start again from the agent.",
  "connect.next.start_again_asked": "Start again from the agent; you will be asked again.",
- "connect.next.strong": "Sign in again with the stronger step, then start from the agent.",
- "connect.return.link": "Return to the agent"
+ "connect.next.strong": "Sign in again with the stronger step, then start from the agent."
 }
