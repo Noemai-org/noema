@@ -381,7 +381,7 @@ def pack_schema_name(path: Path) -> str:
         major = str(json.loads(path.read_text(encoding="utf-8")).get("schema_version", "")).split(".", 1)[0]
     except (OSError, ValueError, AttributeError):
         return "pack"
-    return {"2": "pack.v2", "3": "pack.v3"}.get(major, "pack")
+    return {"2": "pack.v2", "3": "pack.v3", "4": "pack.v4"}.get(major, "pack")
 
 
 def main() -> int:

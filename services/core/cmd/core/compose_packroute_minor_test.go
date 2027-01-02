@@ -20,6 +20,7 @@ func routeFirstAt(t *testing.T, version string, console bool) map[string][]byte 
 		t.Fatal(err)
 	}
 	doc["schema_version"] = version
+	delete(doc, "channels") // these versions are pack.v3; `channels` is pack.v4 (R43)
 	delete(doc, "handoff")
 	if console {
 		doc["handoff"] = map[string]any{"steps": []any{}, "destinations": []any{"CONSOLE"}, "destination_has_status": false}

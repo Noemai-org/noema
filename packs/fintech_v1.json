@@ -1,5 +1,6 @@
 {
-  "schema_version": "3.1",
+  "schema_version": "4.1",
+  "channels": ["agent"],
   "pack_id": "fin",
   "pack_version": "1.0.0",
   "name": "Noema Fintech Pack v1 (SYNTHETIC)",
