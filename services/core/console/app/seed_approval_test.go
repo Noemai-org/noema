@@ -31,6 +31,7 @@ func controlWorld(t *testing.T) (*world, *seeds, string) {
 	core := w.startCore(t, s)
 	plantDashboardSet(t, w, s)
 	port := freePort(t)
+	releasePort(port)
 	control(t, w, s, port, core)
 	return w, s, "http://127.0.0.1:" + strconv.Itoa(port)
 }

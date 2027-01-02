@@ -75,7 +75,7 @@ type Execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-// PGResultStore appends to record_verification_result (migrations 0199 and 0228) as the result writer's login (record_verify_result, A2240), which holds INSERT on it and nothing else. The verifier's
+// PGResultStore appends to record_verification_result (migrations 0199, 0228 and 0239) as the result writer's login (record_verify_result, A2240), which holds INSERT on it and nothing else. The verifier's
 // own connection (record_verify) holds no INSERT: handed to this store it fails, and the tenant is not reported clean.
 type PGResultStore struct{ DB Execer }
 
@@ -90,9 +90,9 @@ func (s PGResultStore) Store(ctx context.Context, r StoredResult) error {
 		seq, at = &n.Seq, &n.At
 	}
 	if _, err := s.DB.Exec(ctx, `INSERT INTO record_verification_result
-		(tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, anchor_malformed, newest_anchor_seq, newest_anchor_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-		r.TenantID, r.VerifiedAt, string(r.Chain), r.EventsChecked, string(r.Anchor.Outcome), r.Anchor.Anchors, r.Anchor.Findings, r.Anchor.Malformed, seq, at); err != nil {
+		(tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, anchor_malformed, anchor_voided, newest_anchor_seq, newest_anchor_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		r.TenantID, r.VerifiedAt, string(r.Chain), r.EventsChecked, string(r.Anchor.Outcome), r.Anchor.Anchors, r.Anchor.Findings, r.Anchor.Malformed, r.Anchor.Voided, seq, at); err != nil {
 		return fmt.Errorf("%sstore the result for %s: %w", errPrefix, r.TenantID, err)
 	}
 	return nil

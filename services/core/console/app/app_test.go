@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,14 +37,27 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/db"
 )
 
+// heldPorts are the ports picked by freePort and still bound by the harness, by port. A port that is closed at once can be taken by another process of a shared runner before the console binds it; the
+// harness keeps it bound until the console reads its own listen address (world.getenv), a moment before it listens (noema#2026).
+var heldPorts sync.Map
+
 func freePort(t *testing.T) int {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
+	port := l.Addr().(*net.TCPAddr).Port
+	heldPorts.Store(port, l)
+	t.Cleanup(func() { releasePort(port) })
+	return port
+}
+
+// releasePort closes the harness's hold on a port; it is safe to call twice.
+func releasePort(port int) {
+	if l, ok := heldPorts.LoadAndDelete(port); ok {
+		_ = l.(net.Listener).Close()
+	}
 }
 
 // selfSigned writes a SYNTHETIC certificate for 127.0.0.1 and its key (mode 0400) and returns the paths and the certificate.
@@ -76,7 +90,12 @@ type world struct {
 	groups  string // the path of the group and permission map
 }
 
-func (w *world) getenv(k string) string { return w.env[k] }
+func (w *world) getenv(k string) string {
+	if k == settings.EnvListenAddr {
+		releasePort(w.port)
+	}
+	return w.env[k]
+}
 
 func secret(t *testing.T, dir, name, body string) string {
 	t.Helper()
@@ -251,6 +270,7 @@ func TestEveryMissingSettingRefusesToStartAndBindsNothing(t *testing.T) {
 		}
 		w.env[name] = saved
 	}
+	releasePort(w.port)
 	if l, err := net.Listen("tcp", w.env[settings.EnvListenAddr]); err != nil {
 		t.Errorf("a refused start left the address bound: %v", err)
 	} else {

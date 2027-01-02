@@ -230,6 +230,7 @@ func (w *world) startOps(t *testing.T) *opsStack {
 	if err != nil {
 		t.Fatal(err)
 	}
+	releasePort(w.pki.port)
 	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(w.pki.port))
 	if err != nil {
 		t.Fatal(err)

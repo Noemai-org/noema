@@ -192,7 +192,9 @@ func (w *world) startCore(t *testing.T, s *seeds) *stubCore {
 			_, _ = rw.Write([]byte(`{"state":"RECORDED"}`))
 		}
 	})
-	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(freePort(t)))
+	seedPort := freePort(t)
+	releasePort(seedPort)
+	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(seedPort))
 	if err != nil {
 		t.Fatal(err)
 	}
