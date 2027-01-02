@@ -13,11 +13,12 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .b { font-weight: 500; }
 .m { font: 500 12.5px/18px var(--font-mono); }
 .r { text-align: right; }
+code { font: inherit; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .btn { display: inline-block; font-weight: 500; padding: 9px 14px; border-radius: 5px; background: var(--ink); color: var(--white); white-space: nowrap; }
 .btn.line { background: var(--white); color: var(--ink); border: 1.25px solid var(--control-line); padding: 8px 13px; }
 .btn.red { background: var(--red); }
-.btn.big { font-size: 17px; padding: 16px 26px; border-radius: 6px; }
+.btn.big { font-size: 17px; font-weight: 500; line-height: 20px; letter-spacing: 0; padding: 16px 26px; border-radius: 6px; margin-bottom: 0; }
 .btn.white { background: var(--white); color: var(--ink); }
 .u { font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .tag { display: inline-block; font-weight: 500; font-size: 13px; line-height: 18px; padding: 3px 8px; border-radius: 4px; background: var(--ink-tint); white-space: nowrap; }

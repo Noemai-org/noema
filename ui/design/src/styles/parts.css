@@ -12,7 +12,9 @@ nav a[aria-current], .drop a[aria-current] { background: var(--white); font-weig
 .ic { width: 18px; height: 18px; flex: none; }
 .top { display: flex; align-items: center; gap: 18px; height: 64px; padding: 0 36px; border-bottom: 1px solid var(--hair); }
 .top .bl, .top details { display: none; }
-.sidebar .bl { padding-right: 10px; }
+.sidebar .bl { gap: 10px; }
+.sidebar .brand { padding-right: 0; }
+.sidebar .sf { padding-left: 10px; }
 .find { background: var(--wash); border: 1px solid var(--line); border-radius: 5px; padding: 8px 12px; color: var(--stone); width: 360px; margin-right: auto; }
 .run { display: flex; align-items: center; gap: 8px; font-weight: 500; white-space: nowrap; }
 .run i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
@@ -79,7 +81,7 @@ h1 { font: 500 26px/32px var(--font-text); letter-spacing: -.014em; }
 .withside { display: grid; grid-template-columns: minmax(0,1fr) 312px; gap: 40px; margin-top: 26px; align-items: start; }
 .withside>div>.sec:first-child, .withside>div>.triw:first-child { margin-top: 0; }
 .rail { background: none; padding: 0; display: block; }
-.rail .box+.box { margin-top: 16px; }
+.rail .box+.box, .rail .rcp+.box { margin-top: 16px; }
 .box { background: var(--mist); border-radius: 8px; padding: 18px 20px 16px; }
 .box h2 { font: 500 16px/22px var(--font-text); margin-bottom: 6px; }
 .box p { margin-top: 8px; }
