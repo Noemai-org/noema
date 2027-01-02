@@ -629,6 +629,8 @@ func TestG2ASecondExecuteOfASpentGrantIsAReplayAndTheTargetsLogShowsOneWrite(t *
 }
 
 // Rule 3: name each lock, take it off, and see what stops the second write next. The target's log stays at one write through every step.
+// The lock that holds when all four below are off is the grant's own status: spend() reads decision_grant.status and returns a replay for any
+// status other than ISSUED (spend.go:104-106, `if status != statusIssued`). The Record's GRANT_SPENT event is the evidence of the spend, not the lock.
 func TestG2WithEachEarlierLockOffTheNextLockStopsTheSecondWrite(t *testing.T) {
 	w := newWorld(t)
 	g := w.issue(t, 1)
@@ -650,14 +652,17 @@ func TestG2WithEachEarlierLockOffTheNextLockStopsTheSecondWrite(t *testing.T) {
 		}
 		out, err := w.ctl.Execute(ctx(t), tenant, g.GrantID)
 		if err != nil || !out.Replayed || out.Receipt != nil {
-			t.Fatalf("with %s off: %+v, %v; want the Record's GRANT_SPENT to stop it as a replay", step.lock, out, err)
+			t.Fatalf("with %s off: %+v, %v; want the grant's status (not ISSUED, spend.go:104-106) to stop it as a replay", step.lock, out, err)
 		}
 		if w.target.count() != 1 {
 			t.Fatalf("with %s off the target's log shows %d writes; want 1", step.lock, w.target.count())
 		}
 	}
+	if w.count(t, `SELECT count(*) FROM decision_grant WHERE grant_id = '`+g.GrantID+`' AND status <> 'ISSUED'`) != 1 {
+		t.Fatal("the last lock on this ladder is the grant's status, not ISSUED (spend.go:104-106), and the grant was still ISSUED")
+	}
 	if w.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'GRANT_SPENT'`) != 1 {
-		t.Fatal("the Record's GRANT_SPENT is the last lock on this ladder and it was not there")
+		t.Fatal("the Record's GRANT_SPENT (the evidence of the spend) was not there")
 	}
 }
 
