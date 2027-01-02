@@ -165,7 +165,7 @@ func putInPlace(tmpName, path, id, want string) error {
 
 // readExisting reads a regular public file without following a link; the content is at most one key and a newline.
 func readExisting(path string) (string, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- the path is the operator-named key file; it is opened O_NOFOLLOW and its owner and mode are checked after the open
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- the path is the operator-named public key file; it is opened O_NOFOLLOW (a link is refused), O_NONBLOCK, and only a regular file is read, at most maxPublicFile bytes; no owner or mode check is made, the file is public
 	if err != nil {
 		return "", err
 	}

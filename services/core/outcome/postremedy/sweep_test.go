@@ -6,6 +6,7 @@ package postremedy_test
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -62,7 +63,7 @@ func TestTheSweepRefusesABadRequest(t *testing.T) {
 	for _, c := range []struct {
 		tenant string
 		limit  int
-	}{{"", 10}, {tenantA, 0}, {tenantA, -1}} {
+	}{{"", 10}, {tenantA, 0}, {tenantA, -1}, {tenantA, math.MaxInt32 + 1}} { // SEC-07 (SR2 on noema#2120): a limit above MaxInt32 is refused before it is narrowed to the database's int32
 		if _, err := w.writerA().SweepDue(ctx(t), c.tenant, c.limit); !errors.Is(err, postremedy.ErrRequest) {
 			t.Errorf("SweepDue(%q, %d): %v; want ErrRequest", c.tenant, c.limit, err)
 		}
