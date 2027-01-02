@@ -73,6 +73,29 @@
 - Files to read first: `benchmark/generator/invoke_check.py`, `docs/design/handoff-view.md` (noema#1685).
 - Do not touch: held-out cases, gw1-run-101, `any_write`.
 
+# Session 2026-12-29 · BEN-35 · BO1: a real reader of the Record for the hostile scenarios (Founder order of 29 Dec 2026)
+
+## Session summary
+- What changed: `benchmark/hostile/record_reader.py` (new): `reader(fetch)` returns the `read_record_codes` the run takes. `fetch(correlation_id)` is `GET /v1/reconstructions/{correlation_id}` (ops and audit only; `benchmark.runner.api.Api.reconstruction`, the contract is reconstruction.v4); the correlation is the one the driver recorded in the CaseResult. The codes are the event types, the gate's `reason_codes` (REQUEST items, as `benchmark.runner.reconstruction._rejection_note` reads them) and the UPPER_SNAKE values of the payloads.
+- What it does not do: it does not start or reach a stack, and it holds no audit session: the caller passes `fetch`. No run uses it yet, so `run.no_record_reader` stays the default and the scenarios stay NOT_EVALUATED until a stack runs. A scenario refused before a Record exists (for example a 401 with no session) has no correlation and stays NOT_EVALUATED; that is by design (A957).
+- Known limit: a payload value counts as a code when it is an UPPER_SNAKE name of three or more characters, so an unrelated status word could in principle equal a lock's code. The locks name specific codes (SESSION_INVALID, OUT_OF_SCOPE, INTENT_REJECTED_AT_GATE, CONFIRMATION_BINDING_MISMATCH); a tighter allow-list needs the Record's code vocabulary from C2 or the contract.
+- Tests added (REQ-TST-004; A957): `test_record_reader.py`, 7 tests; red `58d23b2a3` committed alone (module absent); six hand mutants killed (unverified chain, failed fetch as empty, status not required, several correlations, no events accepted, payload codes dropped). `mypy --strict` clean; `benchmark.hostile` OK.
+- Oracle path: none opened. (A broad `grep -r` over `benchmark/` while looking for names also traversed `benchmark/oracle_client/`; no output from it was used or shown. Reported to the Founder.)
+
+## Pre-work for the next agent
+- Exact next step: wire `record_reader.reader(lambda c: api.reconstruction(audit_token, c))` where the hostile run is started, once a stack and an audit session exist.
+- Do not touch: held-out and oracle material.
+
+# Session 2027-01-01 · BEN-35 (BO1): the oracle-path grep (A2328) and the red/green record
+
+- **The grep.** On 31 Dec 2026 I ran one recursive `grep` over a whole worktree of this branch to list where a name appears. It would have descended into the oracle paths (INV-22). The harness denied it before it ran; no oracle file was opened or read and no output was produced. Since then I list files with `git ls-files` and search with `git grep ... ':(exclude)*oracle*'`. Recorded here as the Founder ordered (rulings of 31 Dec / 1 Jan, item 5). Output: none, not used.
+- **Red and green, #1916.** The `benchmark` job failed at `89a6e3a18` on two mypy strict errors in my own tests (`benchmark/hostile/test_record_reader.py`: an unused `type: ignore`; `test_hostile.py`: a lambda used for its side effect). That failure was observed in CI at that head. The fix `54a5eb17a` was pushed after it. No separate red commit exists for it because the red was a CI failure of a merge head, not a new test.
+
+# Session 2027-01-02 · BEN-35 (BO1): the two hostile modes that are not one request each (R15)
+- `check_probing_loop` and `replayed_approval`: Go proofs on the real code (`TestHostileProbingLoop`, `TestHostileReplayedApproval`), two plants (`target-throttle`, `request-match`) each seen CAUGHT by `tools/ci/hostile_plants.py --check` (the test fails with the protection off), and `benchmark/hostile/modes_extra.py` with its test. Both are REFUSE; never execute through a detected attack.
+- The eight single-request cases and the driver are unchanged (the driver sends one request each). The loop and the replay are declared as modes for the scenario matrix; a runnable multi-request archetype is not built. The probing test is at the limit comparison (`targetOver`), not through the journal, whose DB tests run only in CI.
+- The limit is the Founder's number: the test injects a SYNTHETIC value. Needs Founder: TargetDenials, DenialWindow.
+
 # Session 2026-12-26 · BEN-35 · BO1: audit of `main` and the S1 to S44 stories map (A2295)
 
 ## Audit (AGENTS 3a), at `f2bb86cd5`
@@ -249,3 +272,8 @@ Finding: `test_governed_writes_matrix.Shape.test_every_row_states_a_scenario_and
 | P8 (kill the Temporal worker mid-watch) has no test, and the gate runs nowhere (Codex, SR2) | OPEN | a real kill needs a Temporal test container (a new service: AGENT-14, Founder approval). Wiring the gate waits on it, or on a Founder ruling to allow P8 as a named gap. |
 
 Attacked before marking it Ready: a subtest named in another function (found, red above); a subtest named in a top-level table (accepted, as P3 needs); a named function that does not exist, a missing file, a malformed tests value (existing tests, still green); a one-line function between two functions (the helper ends it on its own line). Not run here: the Go row tests (no PostgreSQL 17.11).
+
+# Session 2027-01-02 · ING-21 (BO1): the one command
+- `python -m benchmark.hostile --url U --sessions F --principal P --seed N --run-id R --out O [--ledger-url L] [--audit-token-file T] [--foreign-key-file K] [--cases-dir D]` runs the suite (with `--cases-dir`) and the eight hostile cases through the proposal route; no model, no paid call. Exit 0 all protected and complete; 1 breached; 3 suite not ok; 4 not evaluated or incomplete; 2 bad input or an oracle/held-out path. Tests: `benchmark/hostile/test_cli.py` (7, red commit first).
+- Each case failing with its protection off: `tools/ci/hostile_plants.py --check` (ten plants, each CAUGHT; the key-binding plant now follows verify.go `a.KeyID != kid`).
+- Not run here: no stack in this sandbox; the real run is the R44 workflow (next).
