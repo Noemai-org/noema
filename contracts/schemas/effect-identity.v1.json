@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/effect-identity.v1.json",
+  "title": "Effect identity (ING-01)",
+  "description": "ING-01 (design v4.3 §12; A2079, A2081; REQ-EXE-013, REQ-EXE-014; INV-07): the identity of one real effect. Is this the same real result? Answered from the enterprise's records, by the operation contract's same-effect fields. Two agents seeking the same effect meet on one identity: no agent, deployment or request ID enters it. The occurrence is fixed before the action and stored; recovery never works it out again, and a change Noema caused is never, by itself, a new occurrence. An unknown effect keeps its identity held (quarantine, design §15.4). The definitions carry the request and attempt identities, kept separate. Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's major and minor version; this file is major 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "effect_id": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectId"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
+    },
+    "operation": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationName"
+    },
+    "effect_key_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+    },
+    "occurrence": {
+      "description": "The occurrence, fixed before the action and stored (design §12).",
+      "type": "object",
+      "properties": {
+        "occurrence_key_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+        },
+        "fixed_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "occurrence_key_hash",
+        "fixed_at"
+      ],
+      "additionalProperties": false
+    },
+    "held": {
+      "description": "Whether the identity is held, so that no new attempt or occurrence can start on it (an unknown result, design §15.4).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "effect_id",
+    "tenant_id",
+    "operation",
+    "effect_key_hash",
+    "occurrence",
+    "held"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "RequestIdentity": {
+      "description": "Request: did this connection already send this? From the agent's request ID (design §12, §7.4).",
+      "type": "object",
+      "properties": {
+        "deployment_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/DeploymentId"
+        },
+        "request_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+        },
+        "request_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+        }
+      },
+      "required": [
+        "deployment_id",
+        "request_id",
+        "request_hash"
+      ],
+      "additionalProperties": false
+    },
+    "AttemptIdentity": {
+      "description": "Attempt: which send was this? From Noema's grant and commitment (design §12). A new attempt needs proof the first did not happen, a fence, a new decision and a new grant.",
+      "type": "object",
+      "properties": {
+        "attempt_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/AttemptId"
+        },
+        "effect_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectId"
+        },
+        "grant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/GrantId"
+        },
+        "commitment_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/CommitmentId"
+        }
+      },
+      "required": [
+        "attempt_id",
+        "effect_id",
+        "grant_id",
+        "commitment_id"
+      ],
+      "additionalProperties": false
+    },
+    "UncertainResolution": {
+      "description": "The reading of an uncertain result (design §12).",
+      "type": "object",
+      "properties": {
+        "effect_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectId"
+        },
+        "result": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectResult"
+        },
+        "basis": {
+          "description": "Why (design §12, after an uncertain result). An empty result, a lagging copy, a timeout or an unreachable source is still unknown.",
+          "type": "string",
+          "enum": [
+            "INDEPENDENT_READ_SHOWS_EFFECT",
+            "AUTHORITATIVE_NO_AFTER_FULL_WAIT",
+            "EMPTY_RESULT",
+            "LAGGING_COPY",
+            "TIMEOUT",
+            "UNREACHABLE_SOURCE"
+          ]
+        },
+        "read_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ReadRef"
+        },
+        "read_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "effect_id",
+        "result",
+        "basis",
+        "read_ref",
+        "read_at"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "HAPPENED"
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "properties": {
+              "basis": {
+                "const": "INDEPENDENT_READ_SHOWS_EFFECT"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "DID_NOT_HAPPEN"
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "properties": {
+              "basis": {
+                "const": "AUTHORITATIVE_NO_AFTER_FULL_WAIT"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "UNKNOWN"
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "properties": {
+              "basis": {
+                "enum": [
+                  "EMPTY_RESULT",
+                  "LAGGING_COPY",
+                  "TIMEOUT",
+                  "UNREACHABLE_SOURCE"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
