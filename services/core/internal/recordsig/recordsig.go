@@ -36,6 +36,7 @@ type signer struct {
 const (
 	tagV1 = "noema/record-event/v1\n"
 	tagV6 = "noema/record-event/v6\n"
+	tagV8 = "noema/record-event/v8\n" // major 8 (ING-22)
 )
 
 // SignRecordEvent signs the RFC 8785 bytes of the body under the record-event domain tag of its schema_version (D6; A1680).
@@ -49,8 +50,11 @@ func (s signer) SignRecordEvent(ctx context.Context, body map[string]any) (strin
 	}
 	version, _ := body["schema_version"].(string)
 	tag := tagV1
-	if strings.HasPrefix(version, "6.") {
+	switch {
+	case strings.HasPrefix(version, "6."):
 		tag = tagV6
+	case strings.HasPrefix(version, "8."):
+		tag = tagV8
 	}
 	return s.keyID, hex.EncodeToString(ed25519.Sign(s.priv, append([]byte(tag), jcs...))), jcs, nil
 }

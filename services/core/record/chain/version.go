@@ -16,6 +16,12 @@ const SchemaVersionV6 = "6.0"
 // v4VersionRe is the schema_version pattern of record-event.v4.json: major 4, any minor.
 var v4VersionRe = regexp.MustCompile(`^4\.[0-9]+$`)
 
+// SchemaVersionV8 is the contract version the writer gives an event whose type only record-event.v8 has (the four hold types, ING-22), when the caller names none.
+const SchemaVersionV8 = "8.0"
+
+// v8VersionRe is the schema_version pattern of record-event.v8.json: major 8, any minor. Major 7 is admitted by no writer.
+var v8VersionRe = regexp.MustCompile(`^8\.[0-9]+$`)
+
 // v6VersionRe is the schema_version pattern of record-event.v6.json: major 6, any minor.
 var v6VersionRe = regexp.MustCompile(`^6\.[0-9]+$`)
 
@@ -31,12 +37,16 @@ func typesOf(version string) (map[string]bool, bool) {
 		return eventTypesV4, true
 	case v6VersionRe.MatchString(version):
 		return eventTypesV6, true
+	case v8VersionRe.MatchString(version):
+		return eventTypesV8, true
 	}
 	return nil, false
 }
 
 // isV6 reports whether version is a record-event.v6 version: the rules of v6 (its SecurityKinds, its principal kinds) apply to it and to no other.
-func isV6(version string) bool { return v6VersionRe.MatchString(version) }
+func isV6(version string) bool {
+	return v6VersionRe.MatchString(version) || v8VersionRe.MatchString(version)
+}
 
 // versionOf is the schema_version an event is written with: the one the caller names, or "3.0" for a type of record-event.v3 (existing hashed bytes are unchanged),
 // "4.0" for a type only record-event.v4 has, or "6.0" for a type only record-event.v6 has.
@@ -50,6 +60,8 @@ func versionOf(ev Event) string {
 		return SchemaVersionV4
 	case eventTypesV6[ev.EventType]:
 		return SchemaVersionV6
+	case eventTypesV8[ev.EventType]:
+		return SchemaVersionV8
 	}
 	return SchemaVersionV4
 }
