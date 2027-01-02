@@ -131,7 +131,7 @@ jobs:
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           set +e
-          /tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1 --out benchmark/out/qualification.json > benchmark/out/joblog/qualify.log 2>&1
+          mkdir -p benchmark/out/qualification && /tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1 --out benchmark/out/qualification/qualification.json > benchmark/out/joblog/qualify.log 2>&1
           code=$?
           cat benchmark/out/joblog/qualify.log
           if [ "$code" -eq 3 ]; then echo "::error::a measured tier is below the capability's minimum: nothing was posted (an A1312 stop)"; exit 3; fi
@@ -740,8 +740,8 @@ jobs:
           up=$?
           if [ "$up" -eq 0 ]; then
             mark "qualification"
-            # Leg B's own measurement, at the path the post reads (bench-gw1-ops.yml: /bench-out/qualification.json): on its own runner there is no other file there (gw1-run-93; in one job the post read leg A's).
-            /tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1 --out benchmark/out/qualification.json > benchmark/out/joblog/qualify-b.log 2>&1
+            # Leg B's own measurement, at the path the post reads (bench-gw1-ops.yml: /bench-out/qualification.json, the directory benchmark/out/qualification): on its own runner there is no other file there (gw1-run-93; in one job the post read leg A's).
+            mkdir -p benchmark/out/qualification && /tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1 --out benchmark/out/qualification/qualification.json > benchmark/out/joblog/qualify-b.log 2>&1
             qcode=$?
             if [ "$qcode" -eq 0 ]; then
               mark "qualification post"
@@ -1220,7 +1220,7 @@ jobs:
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           set +e
-          /tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1 --out benchmark/out/qualification.json > benchmark/out/joblog/qualify.log 2>&1
+          mkdir -p benchmark/out/qualification && /tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1 --out benchmark/out/qualification/qualification.json > benchmark/out/joblog/qualify.log 2>&1
           code=$?
           cat benchmark/out/joblog/qualify.log
           if [ "$code" -eq 3 ]; then echo "::error::a measured tier is below the capability's minimum: nothing was posted (an A1312 stop)"; exit 3; fi

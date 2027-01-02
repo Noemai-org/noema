@@ -19,9 +19,13 @@ services:
       PYTHONPATH: /repo
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
-      - ../..:/repo:ro
+      # R40 (2 Jan 2027; noema#2135): only what the post needs. The four files of the kit's import chain (`--post-only` reads no pack and no schema), the throwaway operator certificates and its own directory
+      # of the output (the records the kit measured and the file this writes), never the repository root, benchmark/hidden or the whole bench output.
+      - ../../benchmark/__init__.py:/repo/benchmark/__init__.py:ro
+      - ../../benchmark/contracts.py:/repo/benchmark/contracts.py:ro
+      - ../../benchmark/connector_kit:/repo/benchmark/connector_kit:ro
       - ./secrets/tls:/tls:ro
-      - ${NOEMA_BENCH_OUT:?set by the workflow}:/bench-out
+      - ${NOEMA_BENCH_OUT:?set by the workflow}/qualification:/bench-out
     entrypoint: ["python", "-m", "benchmark.connector_kit.qualify_gw1"]
     command:
       - --post-only

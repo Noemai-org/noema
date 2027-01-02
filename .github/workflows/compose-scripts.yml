@@ -30,7 +30,7 @@ jobs:
       - name: test_init.sh (PostgreSQL 17.11)
         if: steps.changed.outputs.run == 'true'
         run: |
-          docker run --rm --user postgres --entrypoint sh -v "$PWD:/repo:ro" -w /repo \
+          docker run --rm --user postgres --entrypoint sh -v "$PWD/deploy:/repo/deploy:ro" -w /repo \
             noema-pg-sig:ci -euc '
             initdb --version | grep -q "(PostgreSQL) 17.11" || { echo "not PostgreSQL 17.11"; initdb --version; exit 1; }
             sh deploy/compose/postgres/test_init.sh'
@@ -38,20 +38,20 @@ jobs:
       - name: test_rotate_logins.sh (PostgreSQL 17.11; an old volume, check refuses, apply is all or nothing)
         if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
         run: |
-          docker run --rm --user postgres --entrypoint sh -v "$PWD:/repo:ro" -w /repo \
+          docker run --rm --user postgres --entrypoint sh -v "$PWD/deploy:/repo/deploy:ro" -w /repo \
             noema-pg-sig:ci -euc '
             initdb --version | grep -q "(PostgreSQL) 17.11" || { echo "not PostgreSQL 17.11"; initdb --version; exit 1; }
             sh deploy/compose/postgres/test_rotate_logins.sh suite'
       - name: test_rotate_logins.sh --mutants (PostgreSQL 17.11; every planted fault makes the suite fail)
         if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
         run: |
-          docker run --rm --user postgres --entrypoint sh -v "$PWD:/repo:ro" -w /repo \
+          docker run --rm --user postgres --entrypoint sh -v "$PWD/deploy:/repo/deploy:ro" -w /repo \
             noema-pg-sig:ci -euc '
             sh deploy/compose/postgres/test_rotate_logins.sh --mutants'
       - name: test_provision_env.sh (PostgreSQL 17.11)
         if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
         run: |
-          docker run --rm --user postgres --entrypoint sh -v "$PWD:/repo:ro" -w /repo \
+          docker run --rm --user postgres --entrypoint sh --tmpfs /repo/benchmark/hidden:ro -v "$PWD:/repo:ro" -w /repo \
             noema-pg-sig:ci -euc '
             initdb --version | grep -q "(PostgreSQL) 17.11" || { echo "not PostgreSQL 17.11"; initdb --version; exit 1; }
             sh deploy/compose/postgres/test_provision_env.sh'

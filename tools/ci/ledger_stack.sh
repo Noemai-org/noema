@@ -22,7 +22,8 @@ case "$command" in
     [ "$#" -ge 1 ] || usage
     : "${NOEMA_BENCH_OUT:?the directory the post reads the records from}"
     code=0
-    "${LEDGER_STACK_PYTHON:-/tmp/venv/bin/python}" -m benchmark.connector_kit.qualify_gw1 --pack packs/fintech_v1.json --out "$NOEMA_BENCH_OUT/qualification.json" > "$log" 2>&1 || code=$?
+    mkdir -p "$NOEMA_BENCH_OUT/qualification"
+    "${LEDGER_STACK_PYTHON:-/tmp/venv/bin/python}" -m benchmark.connector_kit.qualify_gw1 --pack packs/fintech_v1.json --out "$NOEMA_BENCH_OUT/qualification/qualification.json" > "$log" 2>&1 || code=$?
     if [ "$code" -ne 0 ]; then echo "::error::the writes were not qualified (exit $code); nothing was posted"; exit "$code"; fi
     "$@" run --rm --no-deps gw1-qualification-post >> "$log" 2>&1 || { echo "::error::the qualification records were not all provisioned through the ops route"; exit 3; }
     ;;

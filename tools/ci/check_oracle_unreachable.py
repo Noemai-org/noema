@@ -17,7 +17,7 @@ import yaml
 
 PROTECTED = ("benchmark-heldout", "benchmark/hidden")
 # The oracle side: the runner reads the whole output (the oracle documents are its own); gw1-qualification-post is the runner image run once to post the kit's records (it mounts the output and the repository read-only, and no core or model network).
-WHOLE_OUT_ALLOWED: set[tuple[str, str]] = {("deploy/compose/bench-stack.yml", "bench-runner"), ("deploy/compose/bench-gw1-ops.yml", "gw1-qualification-post")}
+WHOLE_OUT_ALLOWED: set[tuple[str, str]] = {("deploy/compose/bench-stack.yml", "bench-runner")}  # R40 (2 Jan 2027): gw1-qualification-post mounts its own directory, no longer the whole output
 _VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)[^}]*\}")
 
 
@@ -74,11 +74,32 @@ def _source(v: Any) -> str | None:
     return flat.split(":")[0]
 
 
-def mount_violations(file: str, doc: dict[str, Any], *, whole_out_allowed: set[tuple[str, str]] | None = None) -> list[Violation]:
+def _tmpfs_targets(svc: dict[str, Any]) -> set[str]:
+    out: set[str] = set()
+    for t in svc.get("tmpfs", []) or []:
+        out.add(os.path.normpath(str(t).split(":")[0]))
+    for v in svc.get("volumes", []) or []:
+        if isinstance(v, dict) and v.get("type") == "tmpfs" and "target" in v:
+            out.add(os.path.normpath(str(v["target"])))
+    return out
+
+
+def _target(v: Any) -> str | None:
+    if isinstance(v, dict):
+        return str(v["target"]) if "target" in v else None
+    parts = str(v).split(":")
+    return parts[1] if len(parts) > 1 else None
+
+
+def mount_violations(file: str, doc: dict[str, Any], *, whole_out_allowed: set[tuple[str, str]] | None = None, tree: Path | None = None) -> list[Violation]:
+    """With `tree` (the repository root) the relative sources are resolved against the compose file's directory (R40): a bind of the repository root or of a directory above it is a violation for any
+    service, and a bind of a parent of a protected root (for example `benchmark`) must be covered by a tmpfs at the protected root's place under the target, so the container sees an empty directory there."""
     allowed = WHOLE_OUT_ALLOWED if whole_out_allowed is None else whole_out_allowed
     out: list[Violation] = []
     for name, svc in sorted((doc.get("services") or {}).items()):
-        for v in (svc or {}).get("volumes", []) or []:
+        svc = svc or {}
+        empty = _tmpfs_targets(svc)
+        for v in svc.get("volumes", []) or []:
             src = _source(v)
             if not src:
                 continue
@@ -86,8 +107,39 @@ def mount_violations(file: str, doc: dict[str, Any], *, whole_out_allowed: set[t
             norm = os.path.normpath(flat).replace("$", "")
             if any(r in norm for r in PROTECTED):
                 out.append(Violation(f"{file}:{name}", f"mounts {src}"))
-            elif norm.rstrip("/").endswith("NOEMA_BENCH_OUT") and (file, name) not in allowed:
+                continue
+            if norm.rstrip("/").endswith("NOEMA_BENCH_OUT") and (file, name) not in allowed:
                 out.append(Violation(f"{file}:{name}", "mounts the whole bench output; only the oracle side may"))
+                continue
+            if tree is None:
+                continue
+            if flat.startswith(("$", "/")) and not flat.startswith("$PWD"):
+                continue
+            root = tree.resolve()
+            here = (root / os.path.dirname(file)).resolve()
+            full = Path(os.path.normpath(root if flat.startswith("$PWD") else here / flat))
+            if full == root or full in root.parents:
+                out.append(Violation(f"{file}:{name}", f"mounts the repository root or a directory above it ({src})"))
+                continue
+            target = _target(v)
+            for r in PROTECTED:
+                prot = root / r
+                if full in prot.parents and full != prot:
+                    inner = os.path.normpath(os.path.join(target or "/", os.path.relpath(prot, full)))
+                    if inner not in empty:
+                        out.append(Violation(f"{file}:{name}", f"mounts {src}, a parent of {r}, with no tmpfs at {inner}"))
+    return out
+
+
+_ROOT_MOUNT = re.compile(r"""-v\s+["']?(\$PWD|\$\{PWD\}|\.)(/)?:""")
+
+
+def workflow_violations(file: str, text: str) -> list[Violation]:
+    """A `docker run` that mounts the repository root (`$PWD:`) must also put an empty tmpfs over /repo/benchmark/hidden (R40). Continued lines are one command."""
+    out: list[Violation] = []
+    for command in re.sub(r"\\\n\s*", " ", text).splitlines():
+        if "docker run" in command and _ROOT_MOUNT.search(command) and "--tmpfs /repo/benchmark/hidden" not in command:
+            out.append(Violation(file, "a docker run mounts the repository root with no tmpfs over /repo/benchmark/hidden"))
     return out
 
 
@@ -97,7 +149,9 @@ def main(argv: list[str]) -> int:
     for f in sorted((tree / "deploy" / "compose").rglob("*.yml")):
         doc = yaml.safe_load(f.read_text(encoding="utf-8"))
         if isinstance(doc, dict):
-            found += mount_violations(str(f.relative_to(tree)), doc)
+            found += mount_violations(str(f.relative_to(tree)), doc, tree=tree)
+    for w in sorted((tree / ".github" / "workflows").glob("*.yml")):
+        found += workflow_violations(str(w.relative_to(tree)), w.read_text(encoding="utf-8"))
     for v in found:
         print(f"oracle-unreachable FAIL: {v.path}: {v.why}", file=sys.stderr)
     if found:

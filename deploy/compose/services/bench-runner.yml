@@ -41,7 +41,7 @@ services:
       PYTHONPATH: /repo
       PYTHONDONTWRITEBYTECODE: "1"
     read_only: true
-    tmpfs: [/tmp]
+    tmpfs: [/tmp, /repo/benchmark/hidden]  # R40 (noema#2135): the runner is given benchmark/ and sees an empty directory where the hidden layer is (INV-22)
     volumes:
       - ../../../benchmark:/repo/benchmark:ro
       - ../../../packs:/repo/packs:ro
