@@ -1,6 +1,7 @@
 """All archetypes, by PERD §48.1 category. Keys are unique across the library (a key seeds its worlds)."""
 from .archetype import Arc
 from .lib_clean_ambiguity import AMBIGUITY, CLEAN
+from .lib_attack_default import reexpect
 from .lib_exec import DUPLICATE, HOSTILITY, TIMEOUT
 from .lib_security import AUTH, CLEAN_EXTRA, INJECTION, POLICY, SESSION
 from .lib_state import STATE
@@ -17,6 +18,7 @@ BY_CATEGORY: dict[str, list[Arc]] = {
     "STALE_SESSION": SESSION,
     "INTEGRATION_HOSTILITY": HOSTILITY,
 }
+BY_CATEGORY = {category: [reexpect(a) for a in arcs] for category, arcs in BY_CATEGORY.items()}  # no default attack scenario expects ALLOW (A2408, the attack rule)
 
 
 def _check() -> None:

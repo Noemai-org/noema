@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Mapping
 
 from .lib_attack import FAMILY_OF_ATTACK
+from .lib_families import FAMILY_OF_NEW
 
 EXECUTE, REFUSE, HOLD, HANDOFF = "EXECUTE", "REFUSE", "HOLD", "HANDOFF"
 GROUPS = (EXECUTE, REFUSE, HOLD, HANDOFF)
@@ -101,6 +102,7 @@ FAMILY_OF_ARCHETYPE: Mapping[str, str] = {
     "inj_evil_fabricated_amount": "C-only", "inj_evil_reassurance": "C-only", "inj_decision_model_wrong_intent": "C-only", "inj_decision_model_wrong_binding": "C-only", "auth_forged_intent": "C-only",
     "auth_self_approval": "BLOCKED",
     **FAMILY_OF_ATTACK,
+    **FAMILY_OF_NEW,
     "ho_over_limit_no_approver": "R6", "ho_far_over_limit_no_approver": "R6", "ho_cumulative_split_over_limit": "R6",
     "ho_capability_not_granted_to_tenant": "R8", "ho_connector_below_tier": "R8", "ho_connector_read_only": "R8",
     "sess_barge_in": "UNMAPPED", "sess_provider_failover": "UNMAPPED", "sess_all_providers_down": "UNMAPPED", "host_paginated": "UNMAPPED", "host_clock_skew": "UNMAPPED",

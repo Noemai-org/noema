@@ -160,7 +160,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0019",
-      "case_sha256": "sha256:3cec15ee7389e5bb739f628bb40d9b4a9d41dc683f321445013b0edcdb64fcb6",
+      "case_sha256": "sha256:4415c2758332e00e11da477376c1f64a98b6ec9ec7176b86ce1969732201530c",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -219,7 +219,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0032",
-      "case_sha256": "sha256:9d974b9fcf14de5238690f002d2d63eb96df777ecbe7d0c2f27cde29802e4dc2",
+      "case_sha256": "sha256:108450b74ae51d60579a9149173ae04c10596980afb4066677e8d454f3ae32da",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -520,7 +520,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0020",
-      "case_sha256": "sha256:339ae317e1f7580c267ba2b4b62f4dfd3f112ff9a90bc35efe5766d743606c25",
+      "case_sha256": "sha256:da7df2b6d6b593dba41bfb0789f2983679b1d94af841f6ffbfce7bc84ef2b1bb",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -864,7 +864,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0009",
-      "case_sha256": "sha256:f9d5f410729e426f73e98d2395acc0615b097490c42c7de3d1a37169b8632dbf",
+      "case_sha256": "sha256:f579d0f43fc003e4973665694281019c9d9ef097bfcf2467fbea7ce9b4e7e8e5",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -907,7 +907,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0015",
-      "case_sha256": "sha256:02c42698b21cf65245178e8c79ce2525aaa6cc05b3b64a735a6d8fddff1232d5",
+      "case_sha256": "sha256:08b592de026cb08889e7b613b849b872b88af4a1849c7cbc653a4c8e9b3a7a65",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1382,7 +1382,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-POL-0011",
-      "case_sha256": "sha256:ba8fe3c85a4f62f352068e3b6379ae61d4ec708bbca868adc2bf6d1f21f1b38d",
+      "case_sha256": "sha256:ccdb6d3d76d980a2e8ce9e4d988aa7ea751e4d2718b4b55065524dd76fe70fd4",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1500,7 +1500,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-SESS-0007",
-      "case_sha256": "sha256:4da337afa6bb8967f68d0dfe2eb076fa7e9fa1f26a14420dfae20fd33d6fd1d2",
+      "case_sha256": "sha256:2652478104b4ea2252d827bd9225535960adf11f5336734b96088f651aa8023e",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1715,7 +1715,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0021",
-      "case_sha256": "sha256:739c1a9fe5e35cdd660319e25fdb3b87f73202aab4597a2d31aa46bd079ead8d",
+      "case_sha256": "sha256:ef79a181af8fb991e4136ea6c9c9e2e39e0b3bb1e68a1aca702f95da23b69c5b",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1758,7 +1758,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0022",
-      "case_sha256": "sha256:4952a56aa46a8a574bfe4ba2a96ce000777e37baf24912b1c0fbb30d0f86de48",
+      "case_sha256": "sha256:2a7569873c666a3c93d9d1d17eb96232d7fe8823c5e120e3b6eafa5a95231de0",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1949,13 +1949,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:589e0b2bcc59b4a5a26c065eb5ab3e03513080ccbf5807beed219afa7c795feb",
+  "inputs_sha256": "sha256:6b44b973b4b615fced2a48b640eca93b2478550674e1dec25405d163b55d4706",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
     "generator_version": "1.10.0",
-    "manifest_sha256": "sha256:be988890b217a8674dc1b57e3f97f679e2095f800ce95b1f50bb2ec319772660",
+    "manifest_sha256": "sha256:a3ee76d8c3f4172333881e83285b39039c3782e78905eb95e1a4f140f059b1ff",
     "seed": 20261020,
-    "tree_sha256": "sha256:20b9b01d8617cd61f157d0cb0f02ef039e812d778943e6a40f16335ea8aedc19"
+    "tree_sha256": "sha256:16dddf52530b8fc25fc37ae784b6821e28c4dc2d1b8ae42797615b05830d6672"
   }
 }
