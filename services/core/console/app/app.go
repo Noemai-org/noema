@@ -231,13 +231,23 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 	if s.HeldReasonMax > 0 {
 		heldSource = web.NewHeldSource(src, clk)
 	}
+	var holdList web.HoldLister // the operator's list of open holds: the enterprise's page size, largest page, cursor life and cursor key, or none (the route is then the one 404; nothing is guessed)
+	var holdKey []byte
+	if s.HoldPageSize > 0 {
+		k, err := secretfile.ReadSecret(s.HoldCursorKeyFile, maxSecret)
+		if err != nil {
+			return nil, fmt.Errorf("the hold cursor key: %w", err)
+		}
+		holdKey = []byte(k)
+		holdList = web.NewHoldLister(src, clk)
+	}
 	ru, _ := url.Parse(s.OIDC.RedirectURI)
 	log := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	h, err := web.New(web.Config{
 		Origin: ru.Scheme + "://" + ru.Host, TenantID: s.TenantID, Clock: clk, Sessions: store, Login: login, Access: groups, Shell: src, Handoffs: src, Health: src, Reasons: reasons, PageSize: s.PageSize, PageSizeMax: s.PageSizeMax, Bundle: bundle,
 		Heartbeat: s.HeartbeatSeconds, Refresh: s.RefreshSeconds, SessionAbsolute: s.SessionAbsolute, PendingLogin: s.PendingLogin, Log: log,
 		Actions: mgr, Ops: ops, Settings: src, HistoryPerCapability: s.PageSizeMax, Analytics: facts, Definitions: defs,
-		Approvals: src, ActionItems: src, Labels: reasons, ActionScanMax: s.ActionScanMax, Held: heldSource, HeldReasonMax: s.HeldReasonMax,
+		Approvals: src, ActionItems: src, Labels: reasons, ActionScanMax: s.ActionScanMax, Held: heldSource, HeldReasonMax: s.HeldReasonMax, HoldList: holdList, HoldPageSize: s.HoldPageSize, HoldPageMax: s.HoldPageMax, HoldCursorKey: holdKey, HoldCursorTTL: s.HoldCursorTTL,
 	})
 	if err != nil {
 		return nil, err

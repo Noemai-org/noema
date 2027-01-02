@@ -314,3 +314,28 @@ func TestTheHeldRouteIsOnlyThereWithTheOperatorSettingsAndTheBound(t *testing.T)
 		}
 	}
 }
+
+// R27 (the Founder's configuration decision of 2 Jan 2027): a fresh sign-in is checked at the operation and is bound to that one action. One sign-in's token decides the one hold it was minted for, once; it cannot
+// authorise a second hold, whether the second is another action of the tenant or the same decision asked for again.
+func TestOneFreshSignInCannotAuthoriseTwoActions(t *testing.T) {
+	w := newHeldWorld(t)
+	v1 := w.hold(mTenantA, "one", held.NotSent, nil)
+	v2 := w.hold(mTenantA, "two", held.NotSent, nil)
+	a1, a2 := action("one", v1, "OVERRIDE", heldWords, ""), action("two", v2, "OVERRIDE", heldWords, "")
+	tok := w.token(mTenantA, a1, nil) // one sign-in, minted for the first action
+	if _, err := w.decide(mTenantA, tok, a2, heldWords); !errors.Is(err, operator.ErrNotForThisRequest) {
+		t.Fatalf("the second action with the first action's sign-in: %v, want ErrNotForThisRequest", err)
+	}
+	w.wantHeldRows("the second action was refused and the token is not burned", 0, 0)
+	if _, err := w.decide(mTenantA, tok, a1, heldWords); err != nil {
+		t.Fatalf("the first action: %v", err)
+	}
+	var replay *modes.Refusal
+	if _, err := w.decide(mTenantA, tok, a1, heldWords); !errors.As(err, &replay) || replay.Code != modes.CodeTokenReplayed {
+		t.Errorf("the same sign-in again: %v, want TOKEN_REPLAYED", err)
+	}
+	if _, err := w.decide(mTenantA, tok, a2, heldWords); err == nil {
+		t.Error("the spent sign-in authorised the second action")
+	}
+	w.wantHeldRows("one decision only", 1, 1)
+}

@@ -1,0 +1,7 @@
+{
+  "carries_tenant.json": "additionalProperties",
+  "state_unknown.json": "enum",
+  "carries_evidence.json": "additionalProperties",
+  "cursor_with_a_space.json": "oneOf",
+  "text_with_digit_run.json": "pattern"
+}

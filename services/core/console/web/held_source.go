@@ -60,3 +60,29 @@ func (s heldSource) Held(ctx context.Context, ref string) (HeldFacts, time.Time,
 	}
 	return f, now, true, nil
 }
+
+// HoldsReader is what the list of open holds reads a page through (read.DB implements it).
+type HoldsReader interface {
+	OpenHolds(ctx context.Context, cursor string, limit int, now time.Time) (read.HoldPage, error)
+}
+
+type holdLister struct {
+	r   HoldsReader
+	clk clock.Clock
+}
+
+// NewHoldLister is the HoldLister over a reader and a clock. The clock is what "not expired" is judged by; the page size is the caller's (web.Config.HoldPageSize) and is never made up here.
+func NewHoldLister(r HoldsReader, clk clock.Clock) HoldLister { return holdLister{r: r, clk: clk} }
+
+// OpenHolds implements HoldLister.
+func (l holdLister) OpenHolds(ctx context.Context, cursor string, size int) (HoldsPage, error) {
+	p, err := l.r.OpenHolds(ctx, cursor, size, l.clk.Now())
+	if err != nil {
+		return HoldsPage{}, err
+	}
+	out := HoldsPage{Next: p.Next}
+	for _, h := range p.Items {
+		out.Rows = append(out.Rows, HoldRow{Ref: h.Ref, ActionRef: h.ActionRef, State: h.State, ActionText: h.ActionText, HoldReason: h.HoldReason, CreatedAt: h.CreatedAt, NotAfter: h.NotAfter})
+	}
+	return out, nil
+}
