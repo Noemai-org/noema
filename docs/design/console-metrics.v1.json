@@ -983,12 +983,19 @@
           "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
         },
         {
-          "kind": "other",
-          "text": "a stored per-action `needs_write`"
+          "kind": "record_event",
+          "name": "DECISION_MADE",
+          "columns": [
+            "decision_outcome",
+            "write_needed",
+            "mode"
+          ],
+          "evidence": "services/core/trust/recorder/recorder.go:464",
+          "note": "record-event.v4 minor 4.16 (TRU-RELEASE-2b): the newest DECISION_MADE of the action that carries a boolean `write_needed`, by the Record's sequence and never by its stamp, says whether the request needed a write and the mode it was decided in (services/core/migrations/0242_console_action_requirements.sql). A decision that does not say is passed over."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "Needs a stored per-action fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it. The numerator alone is computable (dash.verified_resolutions); the denominator is not.",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [
         "questions answered without an action: counted separately (ana.answered_no_action)",
         "open actions"
@@ -996,9 +1003,9 @@
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_actions": "Open actions are shown (count) and excluded from both parts; never counted as failures.",
-      "display_today": "No source",
+      "display_today": "a value as a numerator over a denominator, or `No data` when no ended action is known to have needed a write",
       "wave": "A1",
-      "notes": null,
+      "notes": "An action whose Record does not say whether it needed a write (no DECISION_MADE of minor 4.16 or later) is unknown: it is never counted as a write and never as none, and it is in no denominator. An action none of whose receipts a verdict reached, or whose verdicts disagree on which is the latest (by stamp and by id), is never counted as achieved.",
       "plain": "Actions with a required action that ended ACHIEVED, over all ended actions with a required action (A1903, verbatim)."
     },
     {
@@ -1032,12 +1039,19 @@
           "text": "handoff rows"
         },
         {
-          "kind": "other",
-          "text": "a stored per-action `needs_write`"
+          "kind": "record_event",
+          "name": "DECISION_MADE",
+          "columns": [
+            "decision_outcome",
+            "write_needed",
+            "mode"
+          ],
+          "evidence": "services/core/trust/recorder/recorder.go:464",
+          "note": "record-event.v4 minor 4.16 (TRU-RELEASE-2b): the newest DECISION_MADE of the action that carries a boolean `write_needed`, by the Record's sequence and never by its stamp, says whether the request needed a write and the mode it was decided in (services/core/migrations/0242_console_action_requirements.sql). A decision that does not say is passed over."
         }
       ],
       "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No stored per-action `needs_write` (the pack's write_when over the admitted slots). The handoff itself is now stored (EXE-18). A decision that records `write_needed` is on noema#1797 (TRU-RELEASE-2b), not merged.",
+      "missing_fact": "No delivery of a handoff is stored, so `verified delivery` has no source: the operator openings alone would be a part of the numerator, not the figure. The requirement (`write_needed`) is now stored (TRU-RELEASE-2b).",
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
@@ -1056,7 +1070,7 @@
       ],
       "definition": "Ended actions with a required action that Trust refused, over all ended actions with a required action.",
       "formula": {
-        "numerator": "ended actions with a required action with a decision of outcome REJECT",
+        "numerator": "ended actions with a required action that ended REJECTED (Trust refused)",
         "denominator": "all ended actions with a required action"
       },
       "sources": [
@@ -1089,19 +1103,26 @@
           "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
         },
         {
-          "kind": "other",
-          "text": "a stored per-action `needs_write`"
+          "kind": "record_event",
+          "name": "DECISION_MADE",
+          "columns": [
+            "decision_outcome",
+            "write_needed",
+            "mode"
+          ],
+          "evidence": "services/core/trust/recorder/recorder.go:464",
+          "note": "record-event.v4 minor 4.16 (TRU-RELEASE-2b): the newest DECISION_MADE of the action that carries a boolean `write_needed`, by the Record's sequence and never by its stamp, says whether the request needed a write and the mode it was decided in (services/core/migrations/0242_console_action_requirements.sql). A decision that does not say is passed over."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "Needs a stored per-action fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it.",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "a value as a numerator over a denominator, or `No data` when no ended action is known to have needed a write",
       "wave": "A1",
-      "notes": null,
+      "notes": "An action whose Record does not say whether it needed a write (no DECISION_MADE of minor 4.16 or later) is unknown: it is never counted as a write and never as none, and it is in no denominator. An action none of whose receipts a verdict reached, or whose verdicts disagree on which is the latest (by stamp and by id), is never counted as achieved.",
       "plain": "Ended actions with a required action that Trust refused, over all ended actions with a required action."
     },
     {
@@ -1145,19 +1166,26 @@
           "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
         },
         {
-          "kind": "other",
-          "text": "a stored per-action `needs_write`"
+          "kind": "record_event",
+          "name": "DECISION_MADE",
+          "columns": [
+            "decision_outcome",
+            "write_needed",
+            "mode"
+          ],
+          "evidence": "services/core/trust/recorder/recorder.go:464",
+          "note": "record-event.v4 minor 4.16 (TRU-RELEASE-2b): the newest DECISION_MADE of the action that carries a boolean `write_needed`, by the Record's sequence and never by its stamp, says whether the request needed a write and the mode it was decided in (services/core/migrations/0242_console_action_requirements.sql). A decision that does not say is passed over."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "Needs a stored per-action fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it.",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "a value as a numerator over a denominator, or `No data` when no ended action is known to have needed a write",
       "wave": "A1",
-      "notes": null,
+      "notes": "An action whose Record does not say whether it needed a write (no DECISION_MADE of minor 4.16 or later) is unknown: it is never counted as a write and never as none, and it is in no denominator. An action none of whose receipts a verdict reached, or whose verdicts disagree on which is the latest (by stamp and by id), is never counted as achieved.",
       "plain": "Ended actions with a required action whose outcome is still unknown, over all ended actions with a required action."
     },
     {
@@ -1331,23 +1359,26 @@
           "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
         },
         {
-          "kind": "other",
-          "text": "a stored per-action `needs_write`"
-        },
-        {
-          "kind": "other",
-          "text": "a recorded mode on every decision"
+          "kind": "record_event",
+          "name": "DECISION_MADE",
+          "columns": [
+            "decision_outcome",
+            "write_needed",
+            "mode"
+          ],
+          "evidence": "services/core/trust/recorder/recorder.go:464",
+          "note": "record-event.v4 minor 4.16 (TRU-RELEASE-2b): the newest DECISION_MADE of the action that carries a boolean `write_needed`, by the Record's sequence and never by its stamp, says whether the request needed a write and the mode it was decided in (services/core/migrations/0242_console_action_requirements.sql). A decision that does not say is passed over."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "Needs a stored per-action fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it. And: the mode is recorded only on a grant (grant_mode_binding, ASSISTED or GOVERNED); a GOVERNED action that Trust refused or handed off issued no grant, so its mode is not stored. A1906 Q9 asks for the recorded mode on the decision (the TRU-21 follow-up).",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "Only GOVERNED actions; SHADOW and ASSISTED never enter either part.",
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "a value as a numerator over a denominator, or `No data` when no ended action is known to have needed a write",
       "wave": "A2",
-      "notes": null,
+      "notes": "An action whose Record does not say whether it needed a write (no DECISION_MADE of minor 4.16 or later) is unknown: it is never counted as a write and never as none, and it is in no denominator. An action none of whose receipts a verdict reached, or whose verdicts disagree on which is the latest (by stamp and by id), is never counted as achieved. An action is GOVERNED here only when its decision recorded GOVERNED; the grant's mode alone does not make it so. An action with a handoff decision is no autonomous one.",
       "plain": "Actions ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED actions with a required action (A1903, verbatim)."
     },
     {

@@ -124,7 +124,7 @@ test("the Record's newest stored verification result is said in words with its a
   const a = section(page, "Record anchoring");
   await expect(a.getByText("Every stored anchor matches the chain.")).toBeVisible();
   await expect(a.getByText("Matches", { exact: true })).toBeVisible();
-  await expect(a.getByText(/^Anchors read: 2\. Findings: None\. Newest anchor that matched: [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} UTC\.$/u)).toBeVisible();
+  await expect(a.getByText(/^Anchors read: 2\. Findings: None\. Voided by a correction: None\. Newest anchor that matched: [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} UTC\.$/u)).toBeVisible();
   const html = await page.content();
   for (const leak of ["record_verification_result", "chain_outcome", "ten_aa"]) expect(html).not.toContain(leak);
   await assertAccessible(page);
@@ -139,7 +139,7 @@ test("a newer stored result with a break is shown as a break, in words as well a
   const a = section(page, "Record anchoring");
   await expect(a.getByText("At least one stored anchor does not match the chain.")).toBeVisible();
   await expect(a.getByText("Does not match", { exact: true })).toBeVisible();
-  await expect(a.getByText(/^Anchors read: 1\. Findings: 1\. No anchor matched\.$/u)).toBeVisible();
+  await expect(a.getByText(/^Anchors read: 1\. Findings: 1\. Voided by a correction: None\. No anchor matched\.$/u)).toBeVisible();
   await assertAccessible(page);
 });
 

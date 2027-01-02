@@ -19,7 +19,7 @@ type AnalyticsIn struct {
 	AsOf   time.Time
 }
 
-const whyNeedsWrite = "Whether a request needed an action is not stored with the action yet, so the figure cannot be counted."
+const whyNoDelivery = "A handoff counts only when its delivery was verified or an operator opened it. No delivery is stored, so the openings alone would be a part of the figure, not the figure."
 const whyReasonFilter = "A filter by reason does not apply to this figure, so it is not shown."
 
 var channelWords = map[string]string{"text": "Text", "voice": "Voice", "proposal": "Proposal"}
@@ -157,11 +157,31 @@ func Analytics(in AnalyticsIn) obj {
 		}
 	}
 	handedOff = int64(len(corr))
+	handedOffAction := corr // an action with a handoff decision is no autonomous one, whatever else it ended as
+	// the rates count the ended actions that needed a write, as the Record's DECISION_MADE says (migration 0242): an action whose requirement is not stored is in no denominator, an action that no verdict
+	// reached or whose verdicts disagree on which is the latest is never achieved (AGENT-21, INV-04), and open actions are in neither part
+	needed := func(c read.ActionFact) bool { return isTrue(c.NeedsWrite) }
+	var denR, numVer, numRef, numUnk int64
+	for _, c := range endedIn(curT) {
+		if !needed(c) {
+			continue
+		}
+		denR++
+		if achieved(c) {
+			numVer++
+		}
+		if c.State == "REJECTED" {
+			numRef++
+		}
+		if isTrue(c.LatestUnknown) {
+			numUnk++
+		}
+	}
 	resolution := obj{
-		"verified_resolution_rate": rateNoSource("ana.verified_resolution_rate", "Verified resolution rate", whyNeedsWrite),
-		"handoff_rate":             rateNoSource("ana.handoff_rate", "Handoff rate", whyNeedsWrite),
-		"refusal_rate":             rateNoSource("ana.refusal_rate", "Refusal rate", whyNeedsWrite),
-		"unknown_rate":             rateNoSource("ana.unknown_rate", "Unknown-outcome rate", whyNeedsWrite),
+		"verified_resolution_rate": rate("ana.verified_resolution_rate", "Verified resolution rate", numVer, denR),
+		"handoff_rate":             rateNoSource("ana.handoff_rate", "Handoff rate", whyNoDelivery),
+		"refusal_rate":             rate("ana.refusal_rate", "Refusal rate", numRef, denR),
+		"unknown_rate":             rate("ana.unknown_rate", "Unknown-outcome rate", numUnk, denR),
 		"answered_without_action":  count("ana.answered_no_action", "Answered without an action", len(endedIn(curT)), noAction, nil),
 		"handoff_decisions":        count("ana.handoff_decisions", "Handoff decisions", nDec, handedOff, nil),
 	}
@@ -204,8 +224,17 @@ func Analytics(in AnalyticsIn) obj {
 		return
 	}
 	allH, liveH := liveHandoffs(curT)
+	var denA, numA int64
+	for _, c := range endedCur {
+		if needed(c) && recordedGoverned(c) {
+			denA++
+			if achieved(c) && withoutPerson(c) && !handedOffAction[c.Correlation] {
+				numA++
+			}
+		}
+	}
 	autonomy := obj{
-		"autonomy_rate":            rateNoSource("ana.autonomy_rate", "Autonomy rate", whyNeedsWrite+" The mode of an action that was refused or handed off is not stored either."),
+		"autonomy_rate":            rate("ana.autonomy_rate", "Autonomy rate", numA, denA),
 		"completed_without_person": comparison("Completed without a person", without(curT), without(prvT)),
 		"completed_with_approval":  count("ana.completed_with_approval", "Completed with approval", len(endedCur), withAppr, nil),
 		"handed_off":               count("ana.handed_off", "Handed off", allH, liveH, nil),

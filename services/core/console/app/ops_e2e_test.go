@@ -613,9 +613,9 @@ func hashOf(t *testing.T, kind string) string {
 	return a.Hash()
 }
 
-// A2138.4: one token has one spelling. The verifier of the ops process refuses the other signature spelling of a token (high S), so a replay cannot be made by re-spelling a token, and replay protection
-// keys on the once-only ID: the token itself, used twice, is refused the second time.
-func TestTheSameTokenInTheOtherSignatureSpellingIsRefusedAndTheTokenIsSpentOnce(t *testing.T) {
+// A2138 (4), which replaces the earlier "one token has one spelling" (the ops verifier of noema#1797 accepts either ES256 spelling of a provider token): the two spellings are ONE token, so the high-S one is
+// accepted once and replay protection keys on the once-only ID, never on the signature bytes. The token in its other spelling, or the same one again, is the replay and is refused.
+func TestTheSameTokenInEitherSignatureSpellingIsSpentOnce(t *testing.T) {
 	w := newWorld(t)
 	w.start(t)
 	s := w.startOps(t)
@@ -623,14 +623,13 @@ func TestTheSameTokenInTheOtherSignatureSpellingIsRefusedAndTheTokenIsSpentOnce(
 		t.Fatalf("the stop: %d %s", code, body)
 	}
 	token := w.tokenFor(t, "brake.clear", "ops-person")
-	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + w.idp.HighS(token)}); code != 401 || !w.switchOn(t) {
-		t.Fatalf("a high-S token: %d %s, on=%v", code, body, w.switchOn(t))
+	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + w.idp.HighS(token)}); code != 200 || w.switchOn(t) {
+		t.Fatalf("the high-S spelling of a valid token: %d %s, on=%v", code, body, w.switchOn(t))
 	}
-	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + token}); code != 200 {
-		t.Fatalf("the token in its one spelling: %d %s", code, body)
-	}
-	code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + token})
-	if code != 409 || !strings.Contains(body, "TOKEN_REPLAYED") {
-		t.Fatalf("the same token again: %d %s", code, body)
+	for name, spelling := range map[string]string{"the token in its other spelling": token, "the high-S spelling again": w.idp.HighS(token)} {
+		code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + spelling})
+		if code != 409 || !strings.Contains(body, "TOKEN_REPLAYED") {
+			t.Fatalf("%s: %d %s", name, code, body)
+		}
 	}
 }

@@ -275,3 +275,34 @@ func ctxT(t *testing.T) context.Context {
 	t.Cleanup(cancel)
 	return c
 }
+
+// REC-07 (Founder ruling of 28 Dec 2026): a voided count is shown as the stored count. A result that does not carry one, and no result at all, show no data (nil), never zero.
+func TestTheVoidedCountIsCarriedAndNeverInventedAsZero(t *testing.T) {
+	n := 2
+	rec := good()
+	rec.Voided = &n
+	if st := read(t, &fakeSource{rec: rec, has: true}, tolerance); st.Voided == nil || *st.Voided != 2 {
+		t.Fatalf("voided = %v, want 2", st.Voided)
+	}
+	zero := 0
+	rec.Voided = &zero
+	if st := read(t, &fakeSource{rec: rec, has: true}, tolerance); st.Voided == nil || *st.Voided != 0 {
+		t.Fatalf("a stored zero must read as zero, got %v", st.Voided)
+	}
+	if st := read(t, &fakeSource{rec: good(), has: true}, tolerance); st.Voided != nil {
+		t.Fatalf("a result with no voided count shows %d, want no data", *st.Voided)
+	}
+	if st := read(t, &fakeSource{}, tolerance); st.Voided != nil {
+		t.Fatalf("no result at all shows %d, want no data", *st.Voided)
+	}
+}
+
+// A voided finding does not change the state: it is a marker, not a finding.
+func TestAVoidedCountDoesNotChangeTheState(t *testing.T) {
+	n := 3
+	rec := good()
+	rec.Voided = &n
+	if st := read(t, &fakeSource{rec: rec, has: true}, tolerance); st.State != anchorstatus.Current {
+		t.Fatalf("state = %v, want CURRENT", st.State)
+	}
+}

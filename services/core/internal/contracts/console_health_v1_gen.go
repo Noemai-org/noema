@@ -161,10 +161,11 @@ type ConsoleHealthV1AnchoringSection struct {
 	Anchor          *ConsoleHealthV1AnchoringSectionAnchor `json:"anchor"`
 	AnchorsRead     *int64                                 `json:"anchors_read"`
 	Findings        *int64                                 `json:"findings"`
+	Voided          *int64                                 `json:"voided"`
 	NewestMatchedAt *CommonV2Timestamp                     `json:"newest_matched_at"`
 }
 
-var ConsoleHealthV1AnchoringSectionShape = objectShape{name: "ConsoleHealthV1AnchoringSection", props: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true, "anchor": true, "anchors_read": true, "findings": true, "newest_matched_at": true}, required: []string{"metric_id", "title", "definition", "status", "source", "text", "anchor", "anchors_read", "findings", "newest_matched_at"}, nonNull: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true}, closed: true}
+var ConsoleHealthV1AnchoringSectionShape = objectShape{name: "ConsoleHealthV1AnchoringSection", props: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true, "anchor": true, "anchors_read": true, "findings": true, "voided": true, "newest_matched_at": true}, required: []string{"metric_id", "title", "definition", "status", "source", "text", "anchor", "anchors_read", "findings", "voided", "newest_matched_at"}, nonNull: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true}, closed: true}
 
 func (t *ConsoleHealthV1AnchoringSection) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleHealthV1AnchoringSectionShape.check(b)

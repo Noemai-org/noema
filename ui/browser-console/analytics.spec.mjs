@@ -37,10 +37,14 @@ test("the analytics has every section of the specification and the filters of th
 
 test("a figure that no stored fact can give says No source and why, and a rate never hides its denominator", async ({ page }) => {
   await openAnalytics(page);
-  for (const name of ["Verified resolution rate", "Handoff rate", "Refusal rate", "Unknown-outcome rate", "Autonomy rate"]) {
-    await expect(figure(page, name)).toHaveText("No source");
-    await expect(tile(page, name)).toContainText("is not stored");
-    await expect(figure(page, name)).not.toHaveText(/%|^0$/u);
+  // the handoff rate has no source: a handoff counts only when its delivery was verified, and no delivery is stored
+  await expect(figure(page, "Handoff rate")).toHaveText("No source");
+  await expect(tile(page, "Handoff rate")).toContainText("No delivery is stored");
+  await expect(figure(page, "Handoff rate")).not.toHaveText(/%|^0$/u);
+  // the four rates are counted from the stored requirement and mode of each action (migration 0242): a figure is No data when no ended action is known to have needed a write, else both numbers it is made of; never a bare zero
+  for (const name of ["Verified resolution rate", "Refusal rate", "Unknown-outcome rate", "Autonomy rate"]) {
+    await expect(figure(page, name)).toHaveText(/^(No data|[0-9,]+ of [0-9,]+ \([0-9]+%\))$/u);
+    await expect(tile(page, name)).not.toContainText("is not stored");
   }
   await expect(figure(page, "SHADOW: what Noema would have done")).toHaveText("No source");
   await expect(figure(page, "SHADOW: agreement with staff")).toHaveText("No comparison source");
@@ -116,7 +120,8 @@ test("the export is the current view as CSV, aggregates only, with its definitio
   for (const needed of ["# aggregates only", "# SYNTHETIC", "# filters: period=LAST_7_DAYS", "# metric_id,name,definition", "metric_id,name,scope,row,value,numerator,denominator,text"]) expect(text).toContain(needed);
   for (const banned of ["inv_", "corr_", "cfr_", "rcp_", "dec_", "usr_", "hof_", "operator:", "ten_"]) expect(text).not.toContain(banned);
   expect(text).toMatch(/^ana\.how_ended,/mu);
-  expect(text).toMatch(/^ana\.autonomy_rate,Autonomy rate,,,,,,No source$/mu); // a figure with no source is in the export as such, never as zero
+  expect(text).toMatch(/^ana\.handoff_rate,Handoff rate,,,,,,No source$/mu); // a figure with no source is in the export as such, never as zero
+  expect(text).toMatch(/^ana\.autonomy_rate,Autonomy rate,.*(No data|[0-9,]+ of [0-9,]+ \([0-9]+%\))$/mu); // a counted rate is in the export with its two numbers, or No data
 });
 
 test("an empty tenant says No data in every section and shows no zero it did not read", async ({ page }) => {

@@ -21,8 +21,8 @@ export type Verification = { metricId: string; title: string; definition: string
   | { status: "SHOWN"; verifiedAt: string; ageText: string; chain: Chain; eventsChecked: number }
   | { status: "NO_DATA"; verifiedAt: null; ageText: null; chain: null; eventsChecked: null });
 export type Anchoring = { metricId: string; title: string; definition: string; text: string } & (
-  | { status: "SHOWN"; anchor: AnchorOutcome; anchorsRead: number; findings: number; newestMatchedAt: string | null }
-  | { status: "NO_DATA"; anchor: null; anchorsRead: null; findings: null; newestMatchedAt: null });
+  | { status: "SHOWN"; anchor: AnchorOutcome; anchorsRead: number; findings: number; voided: number; newestMatchedAt: string | null }
+  | { status: "NO_DATA"; anchor: null; anchorsRead: null; findings: null; voided: null; newestMatchedAt: null });
 export type Qualification = "QUALIFIED" | "EXPIRED";
 export type ConnectorRow = { connector: string; command: string; tier: "A" | "B" | "C"; qualification: Qualification; qualifiedAt: string; validUntil: string };
 export type Connectors = {
@@ -88,16 +88,16 @@ function verification(v: unknown): Verification | undefined {
 }
 
 function anchoring(v: unknown): Anchoring | undefined {
-  if (!closed(v, [...RECORD_HEAD, "anchor", "anchors_read", "findings", "newest_matched_at"]) || v["source"] !== "STORED_RECORDS" || !plain(v["text"])) return undefined;
+  if (!closed(v, [...RECORD_HEAD, "anchor", "anchors_read", "findings", "voided", "newest_matched_at"]) || v["source"] !== "STORED_RECORDS" || !plain(v["text"])) return undefined;
   const hd = head(v, METRIC_IDS.anchoring);
   if (!hd) return undefined;
   const base = { ...hd, text: v["text"] };
   const a = v["anchor"];
   const newest = v["newest_matched_at"];
-  if (v["status"] === "SHOWN" && (a === "OK" || a === "NO_ANCHORS" || a === "FINDINGS" || a === "NOT_CHECKED" || a === "ERROR") && whole(v["anchors_read"]) && whole(v["findings"]) && (newest === null || stamp(newest))) {
-    return { ...base, status: "SHOWN", anchor: a, anchorsRead: v["anchors_read"], findings: v["findings"], newestMatchedAt: newest };
+  if (v["status"] === "SHOWN" && (a === "OK" || a === "NO_ANCHORS" || a === "FINDINGS" || a === "NOT_CHECKED" || a === "ERROR") && whole(v["anchors_read"]) && whole(v["findings"]) && whole(v["voided"]) && (newest === null || stamp(newest))) {
+    return { ...base, status: "SHOWN", anchor: a, anchorsRead: v["anchors_read"], findings: v["findings"], voided: v["voided"], newestMatchedAt: newest };
   }
-  if (v["status"] === "NO_DATA" && a === null && v["anchors_read"] === null && v["findings"] === null && newest === null) return { ...base, status: "NO_DATA", anchor: null, anchorsRead: null, findings: null, newestMatchedAt: null };
+  if (v["status"] === "NO_DATA" && a === null && v["anchors_read"] === null && v["findings"] === null && v["voided"] === null && newest === null) return { ...base, status: "NO_DATA", anchor: null, anchorsRead: null, findings: null, voided: null, newestMatchedAt: null };
   return undefined;
 }
 

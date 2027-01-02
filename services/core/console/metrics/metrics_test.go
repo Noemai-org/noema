@@ -359,17 +359,21 @@ func TestTheFiltersNarrowEveryFigureTheSameWay(t *testing.T) { // A1901 item 2
 	wantCount(t, a, 3, "volume", "requests", "current") // c1, c6 and c9
 }
 
-func TestTheTwoRatesTheArchitectDefinedAreNoSourceWithTheReasonAndNeverZero(t *testing.T) { // A1903
-	a := analytics(t, facts(), metrics.Last7, metrics.Filter{})
-	for _, k := range []string{"verified_resolution_rate", "handoff_rate", "refusal_rate", "unknown_rate"} {
+func TestTheRatesAreNoDataNeverZeroWhileNoActionSaysWhetherItNeededAWriteAndTheHandoffRateStaysNoSource(t *testing.T) { // A1903, AGENT-21
+	a := analytics(t, facts(), metrics.Last7, metrics.Filter{}) // no action of facts() carries the requirement
+	for _, k := range []string{"verified_resolution_rate", "refusal_rate", "unknown_rate"} {
 		x := at_(a, "resolution", k).(map[string]any)
-		if x["status"] != "NO_SOURCE" || x["numerator"] != nil || x["denominator"] != nil || x["text"] != "No source" || x["why"] == nil {
+		if x["status"] != "NO_DATA" || x["numerator"] != nil || x["denominator"] != nil || x["text"] != "No data" {
 			t.Errorf("%s: %v", k, x)
 		}
 	}
 	x := at_(a, "autonomy", "autonomy_rate").(map[string]any)
-	if x["status"] != "NO_SOURCE" || x["numerator"] != nil || x["denominator"] != nil {
+	if x["status"] != "NO_DATA" || x["numerator"] != nil || x["denominator"] != nil {
 		t.Errorf("autonomy rate: %v", x)
+	}
+	h := at_(a, "resolution", "handoff_rate").(map[string]any) // the verified delivery of a handoff is stored nowhere
+	if h["status"] != "NO_SOURCE" || h["numerator"] != nil || h["denominator"] != nil || h["text"] != "No source" || h["why"] == nil {
+		t.Errorf("handoff rate: %v", h)
 	}
 	wantCount(t, a, 1, "resolution", "answered_without_action")
 	wantCount(t, a, 1, "resolution", "handoff_decisions")

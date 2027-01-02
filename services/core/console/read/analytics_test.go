@@ -290,8 +290,13 @@ func TestEveryAnalyticsNumberEqualsAnIndependentQueryAndTheTwoCurrenciesStayApar
 	if r := get(a, "reliability", "stale_evidence"); r["numerator"] != s.one(t, `SELECT count(*) FROM decision_record WHERE tenant_id = $1 AND json -> 'reason_codes' ? 'STALE_EVIDENCE' AND created_at >= $2 AND created_at < $3`, A, week, day27) {
 		t.Errorf("stale evidence %v", r)
 	}
-	// the three that would need a stored fact and the SHADOW ones never show a zero
-	for _, p := range [][]string{{"resolution", "verified_resolution_rate"}, {"autonomy", "autonomy_rate"}, {"shadow", "would_have"}, {"shadow", "agreement_with_staff"}} {
+	// the seeded Record holds no DECISION_MADE that says whether an action needed a write (rates_test.go adds them): the rates are No data, never a zero; the SHADOW ones and the handoff rate have no source
+	for _, p := range [][]string{{"resolution", "verified_resolution_rate"}, {"autonomy", "autonomy_rate"}} {
+		if x := get(a, p...); x["status"] != "NO_DATA" || x["value"] != nil || x["numerator"] != nil || x["denominator"] != nil {
+			t.Errorf("%v: %v", p, x)
+		}
+	}
+	for _, p := range [][]string{{"resolution", "handoff_rate"}, {"shadow", "would_have"}, {"shadow", "agreement_with_staff"}} {
 		if x := get(a, p...); x["status"] != "NO_SOURCE" || x["value"] != nil || x["numerator"] != nil {
 			t.Errorf("%v: %v", p, x)
 		}

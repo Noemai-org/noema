@@ -175,6 +175,7 @@ class ConsoleHealthV1AnchoringSection(ContractModel):
     anchor: ConsoleHealthV1AnchoringSectionAnchor | None
     anchors_read: Annotated[int, Field(ge=0, le=9007199254740991)] | None
     findings: Annotated[int, Field(ge=0, le=9007199254740991)] | None
+    voided: Annotated[int, Field(ge=0, le=9007199254740991)] | None
     newest_matched_at: CommonV2Timestamp | None
 
 

@@ -100,11 +100,23 @@ class TheArchitectsFormulas(unittest.TestCase):
         self.assertEqual(f["numerator"], "actions ended ACHIEVED in GOVERNED with no approval and no handoff")
         self.assertEqual(f["denominator"], "all ended GOVERNED actions with a required action")
 
-    def test_both_are_not_computable_until_the_per_action_fact_exists_and_say_so(self):
-        for i in ("ana.verified_resolution_rate", "ana.autonomy_rate"):
-            m = by_id()[i]
-            self.assertEqual(m["computability"], "NOT_COMPUTABLE")
-            self.assertIn("needs_write", m["missing_fact"])
+    def test_the_four_rates_are_computable_with_a_caveat_from_the_stored_write_needed_and_name_it(self):
+        """TRU-RELEASE-2b stores `write_needed` and `mode` in DECISION_MADE (record-event.v4 minor 4.16): the rates count from it."""
+        for i in ("ana.verified_resolution_rate", "ana.refusal_rate", "ana.unknown_rate", "ana.autonomy_rate"):
+            with self.subTest(i):
+                m = by_id()[i]
+                self.assertEqual(m["computability"], "COMPUTABLE_WITH_CAVEAT")
+                self.assertIn("No data", m["display_today"])
+                sources = [s for s in m["sources"] if s["kind"] == "record_event"]
+                self.assertTrue(sources, "a record_event source names DECISION_MADE")
+                self.assertIn("write_needed", json.dumps(sources))
+                self.assertIn("never counted as a write", m["notes"] or "")
+
+    def test_the_handoff_rate_stays_not_computable_because_no_verified_delivery_is_stored(self):
+        m = by_id()["ana.handoff_rate"]
+        self.assertEqual(m["computability"], "NOT_COMPUTABLE")
+        self.assertIn("delivery", m["missing_fact"])
+        self.assertNotIn("not merged", m["missing_fact"])
 
 
 class MoneyAndSeparation(unittest.TestCase):

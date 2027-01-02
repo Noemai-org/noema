@@ -138,10 +138,22 @@ test("a Record section that contradicts itself is no answer", () => {
     "no data with findings": (d) => { d.anchoring.status = "NO_DATA"; },
     "no source for a section that has one": (d) => { d.anchoring.source = "NONE"; },
     "an extra member": (d) => { d.anchoring.sequence = 7; },
+    "anchors shown without a voided count": (d) => { d.anchoring.voided = null; },
+    "no data with a voided count": (d) => { d.anchoring.status = "NO_DATA"; d.anchoring.anchor = null; d.anchoring.anchors_read = null; d.anchoring.findings = null; d.anchoring.newest_matched_at = null; d.anchoring.voided = 2; },
+    "a negative voided count": (d) => { d.anchoring.voided = -1; },
   };
   for (const [name, mutate] of Object.entries(cases)) {
     const d = doc("record_verified");
     mutate(d);
     assert.equal(parseHealth(d), undefined, name);
   }
+});
+
+test("the voided count of a correction is read as a number when a result is stored and is null with no result, never a zero", () => {
+  const voided = parseHealth(JSON.parse(readFileSync(new URL("anchors_voided.json", dir("valid")), "utf8")));
+  assert.equal(voided.anchoring.voided, 2);
+  assert.equal(voided.anchoring.findings, 0);
+  assert.equal(parseHealth(shown()).anchoring.voided, null);
+  const none = parseHealth(JSON.parse(readFileSync(new URL("no_data.json", dir("valid")), "utf8")));
+  assert.equal(none.anchoring.voided, null);
 });

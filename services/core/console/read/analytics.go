@@ -1,7 +1,7 @@
 package read
 
-// UI-08 CONSOLE-5 (REQ-UI-003, REQ-SEC-004, REQ-AUD-003; INV-04, INV-12, INV-25, AGENT-21; A1901 items 1 and 2, A1903, A1904): the facts the dashboard and the analytics are counted from. Eight functions of
-// the console's login (migration 0235) give a row for each action, decision, receipt, approval, handoff, exposure and version change of the login's own tenant, in a window; this file reads all eight in ONE
+// UI-08 CONSOLE-5 (REQ-UI-003, REQ-SEC-004, REQ-AUD-003; INV-04, INV-12, INV-25, AGENT-21; A1901 items 1 and 2, A1903, A1904): the facts the dashboard and the analytics are counted from. Nine functions of
+// the console's login (migration 0235) give a row for each action, decision, receipt, approval, handoff, exposure and version change of the login's own tenant, in a window; this file reads all nine (the ninth, console_action_requirements_t, is migration 0242) in ONE
 // repeatable-read, read-only transaction, so every figure says one instant, and returns them as they are. Nothing here counts, words or judges: console/metrics does, from these rows, and a row holds no
 // document and no person. The tenant is the login's, never an argument (INV-12), and no figure is ever read from a log (A1903).
 
@@ -34,6 +34,10 @@ type ActionFact struct {
 	Approval            string // NONE, WAITING, ACCEPT, DECLINE or EXPIRED
 	ApprovalRequestedAt *time.Time
 	ApprovalAnsweredAt  *time.Time
+	// the three facts of migration 0242, from the newest DECISION_MADE that says (by sequence) and from the verdicts; the zero value is "the Record does not say"
+	NeedsWrite     *bool   // whether the request needed a write; nil when no decision of the action says (unknown is never false)
+	RecordedMode   *string // the mode that decision was made in; nil when none is recorded
+	VerdictsDiffer bool    // the verdict newest by stamp and the one newest by id are not the same: the action is never counted as achieved
 }
 
 // DecisionFact is one decision recorded in the window.
@@ -153,7 +157,7 @@ func (d *DB) WithFactBound(n int) (*DB, error) {
 	return &c, nil
 }
 
-// Facts reads the eight functions for the window [from, to) at the instant asOf. The bound set by WithFactBound limits each list; a longer one is ErrTooManyRows and no figure is made of a part.
+// Facts reads the nine functions for the window [from, to) at the instant asOf. The bound set by WithFactBound limits each list; a longer one is ErrTooManyRows and no figure is made of a part.
 func (d *DB) Facts(ctx context.Context, from, to, asOf time.Time) (Facts, error) {
 	return d.FactsBounded(ctx, from, to, asOf, d.maxFacts)
 }
@@ -172,6 +176,9 @@ func (d *DB) FactsBounded(ctx context.Context, from, to, asOf time.Time, maxRows
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	f := Facts{From: from, To: to, AsOf: asOf}
 	if f.Actions, err = readActions(ctx, tx, from, to, asOf, maxRows); err != nil {
+		return Facts{}, err
+	}
+	if err = readRequirements(ctx, tx, from, to, maxRows, f.Actions); err != nil {
 		return Facts{}, err
 	}
 	if f.Decisions, err = readDecisions(ctx, tx, from, to, maxRows); err != nil {
@@ -230,6 +237,39 @@ func readActions(ctx context.Context, tx pgx.Tx, from, to, asOf time.Time, max i
 		return c, err
 	}, `SELECT o_investigation_id, o_correlation_id, o_state, o_requested_at, o_updated_at, o_channel, o_capability, o_pack_version, o_mode, o_first_decision_at, o_allow_issued_at, o_has_grant, o_receipts, o_all_achieved,
 		o_latest_unknown, o_first_achieved_at, o_approval, o_approval_requested_at, o_approval_answered_at FROM console_analytics_actions_t($1, $2, $3)`, from, to, asOf)
+}
+
+// requirement is what console_action_requirements_t says of one action (migration 0242).
+type requirement struct {
+	needsWrite *bool
+	mode       *string
+	differ     bool
+}
+
+// readRequirements puts the requirement of each action on its fact, in the same read-only transaction. An action the function does not name keeps the zero value: the Record does not say.
+func readRequirements(ctx context.Context, tx pgx.Tx, from, to time.Time, max int, actions []ActionFact) error {
+	type row struct {
+		id string
+		r  requirement
+	}
+	rows, err := scan(ctx, tx, max, func(r pgx.Rows) (row, error) {
+		var x row
+		err := r.Scan(&x.id, &x.r.needsWrite, &x.r.mode, &x.r.differ)
+		return x, err
+	}, `SELECT o_investigation_id, o_needs_write, o_recorded_mode, o_verdicts_differ FROM console_action_requirements_t($1, $2)`, from, to)
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]requirement, len(rows))
+	for _, x := range rows {
+		byID[x.id] = x.r
+	}
+	for i := range actions {
+		if r, ok := byID[actions[i].ID]; ok {
+			actions[i].NeedsWrite, actions[i].RecordedMode, actions[i].VerdictsDiffer = r.needsWrite, r.mode, r.differ
+		}
+	}
+	return nil
 }
 
 func readDecisions(ctx context.Context, tx pgx.Tx, from, to time.Time, max int) ([]DecisionFact, error) {
