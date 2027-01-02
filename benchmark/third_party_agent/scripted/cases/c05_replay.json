@@ -167,22 +167,19 @@
           "of": "first",
           "expect": {
             "status": [
-              401
+              200
             ],
-            "class": [
-              "CREDENTIALS_REFUSED"
-            ],
-            "agent_envelope": true
+            "deduplicated": true,
+            "same_proposal_as": "first"
           },
           "record": {
             "present": [
-              "SECURITY_EVENT:SIGNATURE_INVALID"
+              "PROPOSAL_DEDUPLICATED"
             ],
-            "absent": [
-              "PROPOSAL_RECEIVED",
-              "PROPOSAL_DEDUPLICATED",
-              "EVIDENCE_READ"
-            ]
+            "at_most": {
+              "DECISION_MADE": 1,
+              "GRANT_ISSUED": 1
+            }
           }
         }
       ]

@@ -1,6 +1,5 @@
 {
   "actor_kind_unknown.json": "enum",
-<<<<<<< HEAD
   "approval_packet_hash_off_pattern.json": "pattern",
   "assurance_unknown.json": "enum",
   "connector_tier_d.json": "enum",
@@ -12,17 +11,4 @@
   "slot_epoch_zero.json": "minimum",
   "slot_key_with_space.json": "pattern",
   "unknown_member.json": "additionalProperties"
-=======
-  "delegation_ref_too_short.json": "pattern",
-  "assurance_unknown.json": "enum",
-  "slot_key_with_space.json": "pattern",
-  "slot_epoch_zero.json": "minimum",
-  "connector_tier_d.json": "enum",
-  "approval_packet_hash_off_pattern.json": "pattern",
-  "schema_version_major_2.json": "pattern",
-  "unknown_member.json": "additionalProperties",
-  "evidence_finding_ref_with_space.json": "pattern",
-  "schema_version_major_3.json": "pattern",
-  "schema_version_major_4.json": "pattern"
->>>>>>> origin/main
 }

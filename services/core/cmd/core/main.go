@@ -161,8 +161,7 @@ func main() {
 
 	logger.Info("core listening", "addr", addr)
 	// A worker or a recovery pass that dies on its own stops the server and the exit is non-zero, so Compose restarts the process (A442).
-	// A2278: on a stop signal the worker takes no new work at once and drains, alongside the server, within the same existing shutdownTimeout.
-	code := serveAndDrain(ctx, srv, mergeFatal(ctx, append(p.fatalChans(), internalFatal, hopFatal, metricsFatal)...), p.Worker, shutdownTimeout, logger)
+	code := serve(ctx, srv, mergeFatal(ctx, append(p.fatalChans(), internalFatal, hopFatal, metricsFatal)...), shutdownTimeout, logger)
 	p.Close()
 	if code != 0 {
 		os.Exit(code)

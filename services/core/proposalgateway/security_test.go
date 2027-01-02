@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -50,12 +49,8 @@ func (w *world) oneEvent(t *testing.T, in Inbound, kind, code string) {
 	}
 	e := w.audit.got[0]
 	sig := ""
-	if kind != kindInFlight { // PROPOSAL_IN_FLIGHT's event names no signature (P6, A1679), so its identical request is never answered from the Record
-		if _, raw, err := proposalsig.Peek(in.Header); err == nil { // a proposal's RFC 9421 profile signature (release 2, A2068)
-			sig = sigHash(raw)
-		} else if p, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header)); err == nil { // a status read's legacy header
-			sig = sigHash(p.Signature)
-		}
+	if p, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header)); err == nil && kind != kindInFlight {
+		sig = sigHash(p.Signature) // PROPOSAL_IN_FLIGHT's event names no signature (P6, A1679), so its identical request is never answered from the Record
 	}
 	want := SecurityEvent{TenantID: tTenant, CorrelationID: "corr_SYNTH01", PrincipalKind: w.agent.PrincipalType, PrincipalID: "usr_SYNTH01", AgentID: "agt_SYNTH01",
 		Kind: kind, At: w.clk.Now().UTC(), SignatureSHA256: sig, Code: code}
@@ -81,10 +76,10 @@ func TestEveryCredentialFaultAfterTheSessionIsRecordedByItsKind(t *testing.T) {
 		kind string
 	}{
 		"two Authorization headers": {func(w *world) Inbound { in := w.good(); in.Header.Add("Authorization", "Bearer x"); return in }, ""},
-		"no signature header":       {func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.SignatureHeader); return in }, "SIGNATURE_INVALID"},
+		"no signature header":       {func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.Header); return in }, "SIGNATURE_INVALID"},
 		"two signature headers": {func(w *world) Inbound {
 			in := w.good()
-			in.Header.Add(proposalsig.SignatureHeader, in.Header.Get(proposalsig.SignatureHeader)) // release 2: a second signature under the profile, not the legacy header
+			in.Header.Add(proposalsig.Header, in.Header.Get(proposalsig.Header))
 			return in
 		}, "SIGNATURE_INVALID"},
 		"a signature over another body": {func(w *world) Inbound {
@@ -94,11 +89,6 @@ func TestEveryCredentialFaultAfterTheSessionIsRecordedByItsKind(t *testing.T) {
 		}, "SIGNATURE_INVALID"},
 		"a signature for another route": {func(w *world) Inbound {
 			in := w.signed(w.key, "agk_SYNTH01", http.MethodPost, "/v1/other", []byte(tBody))
-			u, err := url.Parse(tPath) // release 2: the request is delivered to the route it was not signed for; the signature still names the key, so the refusal is recorded with it
-			if err != nil {
-				w.t.Fatal(err)
-			}
-			in.Request.URL = u
 			in.Path = tPath
 			return in
 		}, "SIGNATURE_INVALID"},

@@ -65,11 +65,8 @@ func (f *fatalState) Fatal() <-chan error { return f.ch }
 // Ready is false once a fatal error was reported.
 func (f *fatalState) Ready() bool { return !f.dead.Load() }
 
-// workerOptions wires the SDK's fatal callback into f, and gives the work in flight the process's existing shutdownTimeout to finish on stop (A2278: no new value). Nothing else
-// about the worker is set here (no option is a safety setting, AGENT-16).
-func workerOptions(f *fatalState) worker.Options {
-	return worker.Options{OnFatalError: f.report, WorkerStopTimeout: shutdownTimeout}
-}
+// workerOptions wires the SDK's fatal callback into f. Nothing else about the worker is set here (no option is a safety setting, AGENT-16).
+func workerOptions(f *fatalState) worker.Options { return worker.Options{OnFatalError: f.report} }
 
 func (s sdkConnection) Close() { s.c.Close() }
 

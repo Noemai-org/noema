@@ -142,7 +142,6 @@ class Runner:
 
     def _world(self) -> World:
         w = World.build(self.binding, self.settings, self.idp_key, self._now)
-        w.public_address = self.base_url.rstrip("/")
         w.generations = self.generations
         w.publish(self.contracts)
         return w
@@ -411,7 +410,8 @@ class Runner:
         return [f"across both: {p}" for p in casefile.record_problems(agg, events, "", {})]
 
     def _wait_past_expiry(self, req: build.Request) -> None:
-        expires = build.expires_of(req)
+        hdr = dict(req.headers).get("Noema-Agent-Signature", "")
+        expires = next((int(p.split("=", 1)[1]) for p in hdr.split(", ") if p.startswith("expires=")), None)
         if expires is None:
             raise StepNotRun("the saved request has no signature to wait out")
         wait = expires + self.settings.skew_s + 1 - self._now()

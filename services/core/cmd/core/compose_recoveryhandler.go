@@ -27,8 +27,6 @@ type recoveryHandlerIn struct {
 	Records reconstruct.TenantDBs
 	Trust   execrecovery.Trust
 	Alerts  execrecovery.Alerts
-	// RetrySafety is where recovery reads the declared retry_safety of a capability (INV-24, A2297). Without it recovery authorises no retry, so the handler is not built.
-	RetrySafety execrecovery.RetrySafety
 }
 
 // recoveryHandlerOver gives the handler, or the zero Handler and the names of what is missing, in a fixed order.
@@ -41,7 +39,6 @@ func recoveryHandlerOver(in recoveryHandlerIn) (execrecovery.Handler, []string) 
 		{absent(in.Records), "recovery handler: record reader missing"},
 		{absent(in.Trust), "recovery handler: trust port missing"},
 		{absent(in.Alerts), "recovery handler: ops alerts missing"},
-		{absent(in.RetrySafety), "recovery handler: retry safety source missing"},
 	} {
 		if c.missing {
 			gaps = append(gaps, c.gap)
@@ -50,5 +47,5 @@ func recoveryHandlerOver(in recoveryHandlerIn) (execrecovery.Handler, []string) 
 	if len(gaps) > 0 {
 		return execrecovery.Handler{}, gaps
 	}
-	return execrecovery.Handler{Trust: in.Trust, Alerts: in.Alerts, Findings: execrecovery.RecordFindings{Rows: recordRowsOf(readVerifiedChain(in.Records))}, RetrySafety: in.RetrySafety}, nil
+	return execrecovery.Handler{Trust: in.Trust, Alerts: in.Alerts, Findings: execrecovery.RecordFindings{Rows: recordRowsOf(readVerifiedChain(in.Records))}}, nil
 }

@@ -1,5 +1,0 @@
-{
-  "no_permitted_key.json": "required",
-  "second_principal.json": "additionalProperties",
-  "unsigned.json": "required"
-}

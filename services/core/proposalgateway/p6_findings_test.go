@@ -82,13 +82,6 @@ func (a *admitter) Reject(_ context.Context, _ understanding.AgentSession, corr 
 
 func sigHashOf(t *testing.T, in Inbound) string {
 	t.Helper()
-	if in.Method == http.MethodPost { // release 2: a proposal's signature is the RFC 9421 profile's
-		_, sig, err := proposalsig.Peek(in.Header)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return sigHash(sig)
-	}
 	p, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header))
 	if err != nil {
 		t.Fatal(err)
@@ -153,10 +146,10 @@ func TestEveryRefusalAfterAValidSessionIsRecordedFirst(t *testing.T) {
 		})
 	}
 	for name, mk := range map[string]func(w *world) Inbound{
-		"no signature header": func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.SignatureHeader); return in },
+		"no signature header": func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.Header); return in },
 		"two signature headers": func(w *world) Inbound {
 			in := w.good()
-			in.Header.Add(proposalsig.SignatureHeader, in.Header.Get(proposalsig.SignatureHeader))
+			in.Header.Add(proposalsig.Header, in.Header.Get(proposalsig.Header))
 			return in
 		},
 	} {

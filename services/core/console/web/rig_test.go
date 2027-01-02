@@ -137,7 +137,6 @@ type rigOpts struct {
 	reads   *fakeReads
 	core    actions.Core // the core's confirmation route (UI-08 slice 4); nil sets none up
 	mutate  func(*web.Config)
-	newErr  *error // when set, a refusal of web.New is stored here instead of failing the test
 }
 
 func newRigWith(t *testing.T, o rigOpts) *rig {
@@ -200,12 +199,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 		o.mutate(&cfg)
 	}
 	h, err := web.New(cfg)
-	if o.newErr != nil {
-		*o.newErr = err
-		if err != nil {
-			return &rig{t: t, srv: srv}
-		}
-	} else if err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 	srv.Config.Handler = h

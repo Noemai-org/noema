@@ -250,7 +250,6 @@ func composeModeTwoEnv(t *testing.T) envMap {
 		t.Fatal(err)
 	}
 	e[EnvAgentIngressSettings], e[EnvAgentKeyListDir], e[EnvAgentEdgeLimits] = settings, t.TempDir(), limits
-	e[EnvPublicAddress] = "https://noema.synthetic.example" // SYNTHETIC (A2214)
 	return e
 }
 

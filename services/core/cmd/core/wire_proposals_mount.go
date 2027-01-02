@@ -22,7 +22,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/agentkeys"
-	"github.com/Noemai-org/noema/services/core/edge/agentnonce"
 	"github.com/Noemai-org/noema/services/core/edge/proposalsig"
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
@@ -39,9 +38,6 @@ const (
 	EnvAgentIngressSettings = "NOEMA_AGENT_INGRESS_SETTINGS_FILE"
 	// EnvAgentKeyListDir is the directory of the tenants' agent key lists, one <tenant>.json each (agent-key-list.v1).
 	EnvAgentKeyListDir = "NOEMA_AGENT_KEY_LIST_DIR"
-	// EnvPublicAddress is Noema's public address for this deployment: one origin, such as https://noema.example. With Mode 2 it is required, with no default,
-	// and the agent request signature is checked against it, never against the address a request claims (A2214, A2245; ING-01 release 2).
-	EnvPublicAddress = "NOEMA_PUBLIC_ADDRESS"
 	// EnvAgentEdgeLimits is the file of the agent-edge limits (proposalgateway.LoadLimits): the per-agent rate, the per-target denial throttle and the security-event rate,
 	// each with its window. Required when Mode 2 is on; no value has a default (A2101, AGENT-16).
 	EnvAgentEdgeLimits = "NOEMA_AGENT_EDGE_LIMITS_FILE"
@@ -122,7 +118,6 @@ type agentIngress struct {
 	Keys     *tenantAgentKeys
 	Verifier *session.AgentVerifier
 	Checker  *proposalsig.Checker
-	Requests proposalgateway.TenantVerifiers
 	Journal  *proposalgateway.RecordJournal
 	Audience string
 	MaxBody  int64
@@ -149,10 +144,6 @@ func buildAgentIngress(ctx context.Context, env Env, clk clock.Clock, ids chain.
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: %s: %w", EnvAgentIngressSettings, err)
 	}
-	address := env.Getenv(EnvPublicAddress)
-	if err := proposalsig.CheckPublicAddress(address); err != nil {
-		return nil, nil, fmt.Errorf("cmd/core: Mode 2 needs %s, Noema's public address, with no default (A2214): %w", EnvPublicAddress, err)
-	}
 	maxBody, timeout, err := proposalLimits(env)
 	if err != nil {
 		return nil, nil, err
@@ -173,37 +164,13 @@ func buildAgentIngress(ctx context.Context, env Env, clk clock.Clock, ids chain.
 	if err != nil {
 		return nil, nil, err
 	}
-	requests, err := agentRequestVerifiers(address, tenants, settings, clk, pools, timeout)
-	if err != nil {
-		closer()
-		return nil, nil, err
-	}
 	keys, err := seededKeys(ctx, dir, tenants, settings, appender, pools, readers, ids, timeout)
 	if err != nil {
 		closer()
 		return nil, nil, err
 	}
-	return &agentIngress{Keys: keys, Verifier: verifier, Checker: checker, Requests: requests, Audience: env.Getenv(edge.EnvAudience), MaxBody: maxBody, Timeout: timeout,
+	return &agentIngress{Keys: keys, Verifier: verifier, Checker: checker, Audience: env.Getenv(edge.EnvAudience), MaxBody: maxBody, Timeout: timeout,
 		Journal: &proposalgateway.RecordJournal{Append: pools, Read: readers, Appender: appender, Timeout: timeout, Limits: edgeLimits}}, closer, nil
-}
-
-// agentRequestVerifiers is the RFC 9421 check of each tenant (ING-01 release 2): the configured public address, the settings' signature window and skew, and that
-// tenant's own nonce memory over its core-edge login (migration 0240 takes the tenant from the login, never from the request).
-func agentRequestVerifiers(address string, tenants []string, s agentkeys.Settings, clk clock.Clock, pools map[string]*pgxpool.Pool, timeout time.Duration) (proposalgateway.TenantVerifiers, error) {
-	out := proposalgateway.TenantVerifiers{}
-	for _, tenant := range tenants {
-		pool, ok := pools[tenant]
-		if !ok {
-			return nil, fmt.Errorf("cmd/core: Mode 2: tenant %s has no core-edge login for its nonce memory", tenant)
-		}
-		v, err := proposalsig.NewVerifier(proposalsig.VerifierConfig{PublicAddress: address, FreshnessWindow: s.FreshnessWindow, Skew: s.SignatureSkew, Clock: clk,
-			Nonces: &agentnonce.Memory{Pool: pool, Timeout: timeout}})
-		if err != nil {
-			return nil, fmt.Errorf("cmd/core: Mode 2: %w", err)
-		}
-		out[tenant] = v
-	}
-	return out, nil
 }
 
 // agentVerifierOf is the agent token verifier over the session settings' IdP key, kid, audience, tenants and skew (A1518: the agent token's skew is the session
@@ -296,7 +263,7 @@ func proposalHandler(in *agentIngress, admit proposalgateway.Admitter, run propo
 	if admit == nil || run == nil {
 		return nil, errors.New("cmd/core: Mode 2's admission and run are not composed; the proposal routes refuse every request")
 	}
-	g, err := proposalgateway.New(proposalgateway.Config{Enabled: true, Audience: in.Audience, Keys: in.Keys, Signatures: in.Checker, Requests: in.Requests, Journal: in.Journal,
+	g, err := proposalgateway.New(proposalgateway.Config{Enabled: true, Audience: in.Audience, Keys: in.Keys, Signatures: in.Checker, Journal: in.Journal,
 		Admit: admit, Run: run, IDs: gwIDs, Now: clk.Now})
 	if err != nil {
 		return nil, err
