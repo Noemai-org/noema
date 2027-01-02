@@ -123,10 +123,13 @@ CONNECTOR_DIR = "services/core/adapters/gwsyn/"
 LOADER_TEST = "services/core/cmd/core/compose_packset_wire_test.go"
 # Architect ruling 3 (1 Jan 2027): the throwaway real-ops stack and its test for posting the bench pack's qualification records live under tools/ops_bench (they were under benchmark/, which the core's lint bars from being named). Exactly these two files; they are never in a tenant's pack set.
 OPS_BENCH_FILES = ("tools/ops_bench/ops_bench_stack.py", "tools/ops_bench/test_post_record_ops.py")
+# Founder approval of 2 Jan 2027 (the gwsyn qualification post, noema#2144; CONFLICT with A964 recorded in that PR): the service and the workflow step that post the bench pack's qualification records through the ops route name the
+# connector and its tenant by necessity. Exactly these five files, and only for the post: the compose service, the stack workflow's step, the workflow list that runs the post's test, that test and the pin of the stack's tenants.
+POST_SERVICE_FILES = (".github/workflows/bench-gw1-stack.yml", ".github/workflows/safeguards.yml", "deploy/compose/bench-gw1-ops.yml", "tools/ci/test_gwsyn_post_service.py", "tools/ci/test_stack_check_services.py")
 
 
 def may_name(path: str) -> bool:
-    return path.startswith(CONNECTOR_DIR) or path == LOADER_TEST or path in OPS_BENCH_FILES
+    return path.startswith(CONNECTOR_DIR) or path == LOADER_TEST or path in OPS_BENCH_FILES or path in POST_SERVICE_FILES
 
 
 class InNoTenantsPackSet(unittest.TestCase):
@@ -144,7 +147,7 @@ class InNoTenantsPackSet(unittest.TestCase):
         for path in ("services/core/adapters/gwsyn/gwsyn.go", "services/core/adapters/gwsyn/binding.json", "services/core/cmd/core/compose_packset_wire_test.go"):
             self.assertTrue(may_name(path), path)
         for path in ("services/core/adapters/gwsyn_x/a.go", "services/core/adapters/gwsyn.go", "services/core/adapters/fin/a.go", "services/core/cmd/core/main.go",
-                     "services/core/cmd/core/compose_packset_wire.go", "deploy/compose/services/core.yml", "packs/fintech/manifest.v3.json"):
+                     "services/core/cmd/core/compose_packset_wire.go", "deploy/compose/services/core.yml", "deploy/compose/bench-stack.yml", ".github/workflows/core.yml", "packs/fintech/manifest.v3.json"):
             self.assertFalse(may_name(path), path)
 
     def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self) -> None:  # A964
