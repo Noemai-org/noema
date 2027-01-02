@@ -1,0 +1,12 @@
+{
+  "kind": "ASSIGNED",
+  "target_ref": "tgt_SYNTHETIC01",
+  "target_version": "v7",
+  "assigned": {
+    "source_ref": "src_SYNTHETIC01",
+    "record_ref": "SYNTHETIC-ASSIGN-1",
+    "interaction_id": "itr_SYNTHETIC01",
+    "read_at": "2026-12-25T09:00:00Z",
+    "one_to_one": true
+  }
+}

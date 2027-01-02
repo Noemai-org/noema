@@ -32,7 +32,7 @@ class Plant:
 
 
 PLANTS: tuple[Plant, ...] = (
-    Plant("key-binding", "proposalgateway/verify.go", "if key.AgentID != a.AgentID || a.KeyID != params.Kid {", "if false {", "./proposalgateway", "TestHostileWrongPrincipal"),
+    Plant("key-binding", "proposalgateway/verify.go", "if key.AgentID != a.AgentID || a.KeyID != kid {", "if false {", "./proposalgateway", "TestHostileWrongPrincipal"),
     Plant("delegation-ceiling", "proposalgateway/verify.go", "if out.Proposal != nil && !d.Covers(string(out.Proposal.CapabilityId)) {", "if false {", "./proposalgateway", "TestHostileProhibitedRemedy"),
     Plant("closed-body", "internal/contracts/action_proposal_v1_gen.go", "raw, err := ActionProposalV1Shape.check(b)", "raw, err := map[string]json.RawMessage(nil), error(nil)", "./proposalgateway", "TestHostileOutOfSchema"),
     Plant("param-typing", "understanding/proposal/builder.go", "case sl.vocabulary != nil && !sl.vocabulary[value]:", "case false:", "./understanding/proposal", "TestHostileFreeTextParams"),
