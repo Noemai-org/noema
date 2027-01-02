@@ -19,7 +19,14 @@ var v4VersionRe = regexp.MustCompile(`^4\.[0-9]+$`)
 // SchemaVersionV8 is the contract version the writer gives an event whose type only record-event.v8 has (the four hold types, ING-22), when the caller names none.
 const SchemaVersionV8 = "8.0"
 
-// v8VersionRe is the schema_version pattern of record-event.v8.json: major 8, any minor. Major 7 is admitted by no writer.
+// SchemaVersionV7 is the contract version of record-event.v7 (TRU-14, A2411, R17 of 2 Jan 2027): the v6 set with every core reason code read from enums.v7. The writer names it on the events whose
+// payload may carry a code of enums.v7 that an earlier minor does not list; it is the caller's to name, since every type of v7 is also a type of an earlier major.
+const SchemaVersionV7 = "7.0"
+
+// v7VersionRe is the schema_version pattern of record-event.v7.json: major 7, any minor.
+var v7VersionRe = regexp.MustCompile(`^7\.[0-9]+$`)
+
+// v8VersionRe is the schema_version pattern of record-event.v8.json: major 8, any minor. Major 7 is written by Trust for a refusal that carries a core reason code (R17).
 var v8VersionRe = regexp.MustCompile(`^8\.[0-9]+$`)
 
 // v6VersionRe is the schema_version pattern of record-event.v6.json: major 6, any minor.
@@ -37,6 +44,8 @@ func typesOf(version string) (map[string]bool, bool) {
 		return eventTypesV4, true
 	case v6VersionRe.MatchString(version):
 		return eventTypesV6, true
+	case v7VersionRe.MatchString(version):
+		return eventTypesV6, true
 	case v8VersionRe.MatchString(version):
 		return eventTypesV8, true
 	}
@@ -45,7 +54,7 @@ func typesOf(version string) (map[string]bool, bool) {
 
 // isV6 reports whether version is a record-event.v6 version: the rules of v6 (its SecurityKinds, its principal kinds) apply to it and to no other.
 func isV6(version string) bool {
-	return v6VersionRe.MatchString(version) || v8VersionRe.MatchString(version)
+	return v6VersionRe.MatchString(version) || v7VersionRe.MatchString(version) || v8VersionRe.MatchString(version)
 }
 
 // versionOf is the schema_version an event is written with: the one the caller names, or "3.0" for a type of record-event.v3 (existing hashed bytes are unchanged),

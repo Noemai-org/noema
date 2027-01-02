@@ -223,7 +223,6 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): as in the section above.
 - Files to read first: `migrations/0128_refusal_limit.sql`, `migrations/0129_decision_early_key_kill_switch.sql`.
 - Do not touch: the members of a refusal's event ID.
-||||||| 596299891
 
 # Session 2026-12-26 13:00 WAT · TRU-14 · G2 · T11 asks only about what can run now (A363, A2252)
 
@@ -304,7 +303,6 @@ The second kind named here before, a later step refused before the policy, is re
 ## Pre-work for the next agent
 - Next: the capability-status field for CAPABILITY_NOT_ENABLED (pack contract bump); then the enums version for SECURITY_SIGNAL.
 - Do not touch: merged contract versions.
-||||||| 59489fe47
 
 # Session 2027-01-01 · TRU-14 (build fix: the v5 signer takes a context)
 ## Session summary
@@ -334,7 +332,6 @@ The second kind named here before, a later step refused before the policy, is re
 - Deliberate changes of existing tests (they encoded the opposite behaviour; recorded, none weakened): `intake/mode_not_set_test.go` (three assertions: outcome ESCALATE, reason CAPABILITY_NOT_ENABLED), `intake/every_reject_recorded_test.go` (two rows and the `modeGate` entry leave the REJECT table; the recorded ESCALATE is asserted in `mode_not_set_test.go`), `cmd/core/mode_not_set_test.go` (the whole turn ends ESCALATING with a 5.0 record, a DECISION_MADE naming the reason, no confirmation, nothing written, the chain verifies). New row in `intake/handoff_matter_test.go` (every ESCALATE place has a row; the target is confirmed).
 - Tests: REQ-TRU-017, REQ-TRU-010, INV-03, INV-25. Go suites `./trust/... ./orchestrator/... ./cmd/...` pass locally.
 - Risks: a consumer that treated this refusal as a REJECT sees a handoff instead (the console shows it, A2043); the Recorder's mode gate at T15 is unchanged and still refuses a grant for a capability with no setting.
-||||||| 41c1a9194
 
 # Session 2027-01-01 08:00 WAT · TRU-14 (a refusal outranks the kill switch)
 ## Session summary
@@ -359,3 +356,15 @@ The second kind named here before, a later step refused before the policy, is re
 
 ## Duplicate answers (same session, 23:40 WAT)
 - `TestA2411TheSameHoldAskedTwiceAndAtOnceIsOneDecision` (real PostgreSQL; O4, A2161; REQ-TRU-001, INV-03, INV-21): the same held request asked twice, and asked by eight callers at once, is one decision and one hold record, no grant. Hand mutant run and caught: a per-call nonce in the hold's key makes it fail (file restored from a backup copy).
+
+# Session 2027-01-02 01:00 WAT · TRU-14 (the chain admits major 7, R17; stacked on noema#2138)
+
+## Session summary
+- What changed: the chain writes and verifies record-event.v7 (the v6 set, core reason codes of enums.v7) under its own label `noema/record-event/v7` (`record/chain/version.go`, `execution/signing`, `internal/recordsig`, `platform/sigverify`; migration `0242_record_event_v7_signing_label.sql`, the number a claim, C1 renumbers at merge, EL reads it). Trust writes a TRUST_REFUSED whose reason is CAPABILITY_NOT_ENABLED or SECURITY_SIGNAL at 7.0 and every other refusal at 4.14 as before. The reconstruction reader serves an event of major 7 from its own refusal form (`record/reconstruct/payload_allow_v7.go`), which lists the codes of enums.v7: before, the payload of such a refusal was omitted and a member dropped (red seen).
+- Deliberate, recorded changes of existing tests (each encoded "major 7 is refused", which R17 reverses; none weakened, the refusal stays covered at major 9): `chain/v6_internal_test.go`, `chain/v6_test.go`, `chain/v8_test.go`, `signing/record_label_v8_test.go`. `writer_versions_test.go` lists the one disagreement with record-event-versions.v2 (whose entries admit 4.x and 6.0 only): a table of major 3 is its own change request, owner G2, OD-P-425.
+- Tests (REQ-AUD-001, REQ-AUD-003, REQ-AUD-006; INV-10, INV-11): `chain/v7_test.go`, `chain/signing_label_v7_db_test.go`, `signing/record_label_v7_test.go`, `reconstruct/payload_allow_v7_test.go`, and `portadapters/trust/security_signal_db_test.go` (writes 7.0, the reconstruction states the reason).
+- Also: the stray `|||||||` lines of `status/TRU-14.md` removed; `gofmt` of `every_reject_recorded_test.go`.
+- For BO2: a TRUST_REFUSED that names SECURITY_SIGNAL is now major 7; the four v8 hold events are untouched.
+
+## Pre-work for the next agent
+- Exact next step: `hold.Admit` (R16, R20), the operator stop (R21), NO_AUTHORITY_ROUTE (R18), the O9 override (R19).

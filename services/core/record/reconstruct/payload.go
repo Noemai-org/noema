@@ -100,7 +100,12 @@ func compileShape(sh shape) shape {
 
 // servePayload serves the stored payload of one event of the type. The second result is false when the contract defines no payload for the type: nothing is served, whatever is stored.
 func servePayload(eventType string, stored map[string]any) (payloadOutcome, bool) {
-	forms, ok := payloadAllow[eventType]
+	return servePayloadAt("", eventType, stored)
+}
+
+// servePayloadAt is servePayload for an event written under the schema version (major 7 has its own refusal form, payload_allow_v7.go).
+func servePayloadAt(schemaVersion, eventType string, stored map[string]any) (payloadOutcome, bool) {
+	forms, ok := formsFor(eventType, schemaVersion)
 	if !ok {
 		return payloadOutcome{}, false
 	}

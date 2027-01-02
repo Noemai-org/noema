@@ -44,7 +44,7 @@ func TestTheVerifierReadsV8FromTheSignedVersion(t *testing.T) {
 		if n, err := chain.VerifyRows("ten_ver", []chain.Row{v6Row(t, typ, "core-edge", "", "8.0", "8.0")}); err != nil || n != 1 {
 			t.Errorf("%s at 8.0: verified %d, err %v; want OK", typ, n, err)
 		}
-		for _, v := range []string{"6.0", "4.0", "3.0", "7.0", "8.x"} {
+		for _, v := range []string{"6.0", "4.0", "3.0", "8.x"} {
 			_, err := chain.VerifyRows("ten_ver", []chain.Row{v6Row(t, typ, "core-edge", "", v, v)})
 			if got := breakOf(t, err); got != chain.BreakSchema {
 				t.Errorf("%s at %s: break %s, want %s", typ, v, got, chain.BreakSchema)

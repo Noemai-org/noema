@@ -36,6 +36,7 @@ type signer struct {
 const (
 	tagV1 = "noema/record-event/v1\n"
 	tagV6 = "noema/record-event/v6\n"
+	tagV7 = "noema/record-event/v7\n" // major 7 (TRU-14, R17)
 	tagV8 = "noema/record-event/v8\n" // major 8 (ING-22)
 )
 
@@ -53,6 +54,8 @@ func (s signer) SignRecordEvent(ctx context.Context, body map[string]any) (strin
 	switch {
 	case strings.HasPrefix(version, "6."):
 		tag = tagV6
+	case strings.HasPrefix(version, "7."):
+		tag = tagV7
 	case strings.HasPrefix(version, "8."):
 		tag = tagV8
 	}
