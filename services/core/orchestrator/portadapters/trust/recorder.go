@@ -257,13 +257,16 @@ func (a *RecorderAdapter) write(ctx context.Context, r intake.RecordRequest, req
 		return intake.RecordResult{}, fmt.Errorf("%w: %w", ErrCommit, err)
 	}
 	if res.Unopenable != nil && a.unopenable != nil {
-		a.unopenable.HandoffUnopenable(ctx, r.TenantID, string(res.Record.DecisionId), *res.Unopenable)
+		a.unopenable.HandoffUnopenable(ctx, r.TenantID, res.DecisionID(), *res.Unopenable)
 	}
-	out := intake.RecordResult{DecisionID: string(res.Record.DecisionId), ConfirmationRequestID: res.ConfirmationRequestID}
+	out := intake.RecordResult{DecisionID: res.DecisionID(), ConfirmationRequestID: res.ConfirmationRequestID}
 	for _, g := range res.Grants {
 		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
 	}
 	for _, g := range res.GrantsV2 {
+		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
+	}
+	for _, g := range res.GrantsV3 {
 		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
 	}
 	return out, nil
@@ -296,7 +299,7 @@ func isNilLimits(l TenantRateLimits) bool {
 
 // answerShape: a decision ID, and one grant for each write step and none for a read (the intake checks the same; a wrong shape is never committed).
 func answerShape(res recorder.Result, steps int) error {
-	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || len(res.Grants)+len(res.GrantsV2) != steps {
+	if !recDecisionRe.MatchString(res.DecisionID()) || len(res.Grants)+len(res.GrantsV2)+len(res.GrantsV3) != steps {
 		return ErrBadAnswer
 	}
 	return nil

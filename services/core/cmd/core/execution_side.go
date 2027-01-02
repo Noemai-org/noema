@@ -22,6 +22,7 @@ import (
 	executorport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/executor"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/signer"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -207,7 +208,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		if s.Log != nil {
 			reval = reportingRevalidator{inner: reval, log: s.Log} // A1405: log only
 		}
-		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
+		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, ReceiptDigestForm: signer.HasManagedBackend(parts.Receipts), Grants: l, Bind: binder,
 			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams, Modes: modeGate, Circuits: gate,
 			Quals: quals, Metrics: side.Metrics}
 		ctls[t] = ctl

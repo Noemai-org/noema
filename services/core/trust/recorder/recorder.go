@@ -202,10 +202,16 @@ type NewClarification struct {
 
 // Result is what was written.
 type Result struct {
-	Record contracts.DecisionRecordV2
-	Grants []contracts.DecisionGrantV1
+	// Record is the decision-record.v2 of a writer whose signer signs the full form. RecordV5 is the decision-record.v5 of a writer whose active signer needs the fixed-size digest form (A2130, A2016):
+	// exactly one of them is set, and DecisionID reads the ID from whichever it is. A decision stored under another signer is returned as stored, in its own form.
+	Record   contracts.DecisionRecordV2
+	RecordV5 *contracts.DecisionRecordV5
+	Grants   []contracts.DecisionGrantV1
 	// GrantsV2 are the decision-grant.v2 grants of the governed steps (A1116, A1086): a step carrying a Slot is issued one and no v1 grant. A write's grants are Grants and GrantsV2 together, one per step.
 	GrantsV2 []contracts.DecisionGrantV2
+	// GrantsV3 are the decision-grant.v3 grants of a writer whose active signer needs the fixed-size digest form (A2130, A2016): then every step, a person's, a governed one and an agent's, is issued
+	// one, and Grants and GrantsV2 are empty. A decision stored under another signer is returned as stored, in its own form.
+	GrantsV3 []contracts.DecisionGrantV3
 	// ConfirmationRequestID is the cfr_ ID the writer minted for Request.ConfirmationRequest; empty when none was asked for, and empty when a stored decision of the same input was
 	// returned (A186): that decision's request, if it created one, is in the Record.
 	ConfirmationRequestID string
@@ -213,6 +219,14 @@ type Result struct {
 	ClarificationID string
 	// Unopenable is set when this call wrote an ESCALATE whose handoff nobody can open (A2121). It is nil when a stored decision of the same input was returned, so each one is told once.
 	Unopenable *HandoffUnopenable
+}
+
+// DecisionID is the ID of the decision the Result holds, whichever form its record was signed in.
+func (r Result) DecisionID() string {
+	if r.RecordV5 != nil {
+		return string(r.RecordV5.DecisionId)
+	}
+	return string(r.Record.DecisionId)
 }
 
 var (
@@ -379,23 +393,41 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		rec.ReevaluateAt = &at
 	}
 	rec.Clarification = clarification // nil for every outcome but CLARIFY
-	if rec.Sig, err = grants.SignRecordV2(ctx, w.Signer, rec); err != nil {
+	// The record is signed in the form of the ACTIVE signer (A2130, A2016): a decision-record.v5 for a managed signer, the v2 record otherwise. Either way the member set is the same, so what is stored,
+	// compared and recorded below is read from the document that was signed.
+	signed, err := grants.SignRecordFor(ctx, w.Signer, rec)
+	if err != nil {
 		return Result{}, fmt.Errorf("%ssign: %w", errPrefix, err)
 	}
-	raw, err := json.Marshal(rec)
+	var recDoc any = signed.V2
+	var recSig contracts.CommonV1Sig
+	if signed.V5 != nil {
+		recDoc, recSig = signed.V5, contracts.CommonV1Sig(signed.V5.Sig)
+	} else {
+		rec = *signed.V2
+		recSig = rec.Sig
+	}
+	raw, err := json.Marshal(recDoc)
 	if err != nil {
 		return Result{}, fmt.Errorf("%smarshal: %w", errPrefix, err)
 	}
-	var checked contracts.DecisionRecordV2
-	if err := checked.UnmarshalJSON(raw); err != nil {
-		return Result{}, fmt.Errorf("%w: the record does not satisfy decision-record.v2: %w", ErrRequest, err)
+	if signed.V5 != nil {
+		var checked contracts.DecisionRecordV5
+		if err := checked.UnmarshalJSON(raw); err != nil {
+			return Result{}, fmt.Errorf("%w: the record does not satisfy decision-record.v5: %w", ErrRequest, err)
+		}
+	} else {
+		var checked contracts.DecisionRecordV2
+		if err := checked.UnmarshalJSON(raw); err != nil {
+			return Result{}, fmt.Errorf("%w: the record does not satisfy decision-record.v2: %w", ErrRequest, err)
+		}
 	}
 	versions, err := json.Marshal(policyVersions(basis))
 	if err != nil {
 		return Result{}, err
 	}
 	actor := emitter // no authenticated person causes a decision event; a person's identity comes only from the session, never from a request field (INV-12)
-	decisionMade := map[string]any{"decision_id": decisionID, "decision_outcome": string(d.Outcome()), "reason_codes": reasonStrings(d), "sig_key_id": rec.Sig.KeyId}
+	decisionMade := map[string]any{"decision_id": decisionID, "decision_outcome": string(d.Outcome()), "reason_codes": reasonStrings(d), "sig_key_id": recSig.KeyId}
 	if !early { // an early decision binds no policy (A574)
 		decisionMade["policy_id"], decisionMade["policy_version"] = r.PolicyID, policy
 	}
@@ -448,7 +480,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value, confirmation_request_id, turn_id, principal_id)
 		VALUES ($1, $2, $3::jsonb, $4, $5, $6::jsonb, $7, $8, $9, $10, $11)`,
-		decisionID, r.TenantID, string(raw), string(d.Outcome()), string(r.IntentHash), string(versions), rec.Sig.KeyId, rec.Sig.Value, rests, turn, principal); err != nil {
+		decisionID, r.TenantID, string(raw), string(d.Outcome()), string(r.IntentHash), string(versions), recSig.KeyId, recSig.Value, rests, turn, principal); err != nil {
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == pgUniqueViolation && pg.ConstraintName == questionRoundKey {
 			return Result{}, ErrRoundAsked
@@ -535,7 +567,10 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err := w.appendPlanCreated(ctx, tx, r, decisionID); err != nil {
 		return Result{}, err
 	}
-	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Unopenable: unopenable}
+	res := Result{Record: rec, RecordV5: signed.V5, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Unopenable: unopenable}
+	if signed.V5 != nil {
+		res.Record = contracts.DecisionRecordV2{}
+	}
 	reserved := false
 	for i, s := range r.Steps {
 		if !reserved && i < len(r.StepReservations) && r.StepReservations[i] != nil {
@@ -566,9 +601,12 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			Payload: grantIssued(g, decisionID, r.ConfirmationEventID)}); err != nil {
 			return Result{}, fmt.Errorf("%sappend GRANT_ISSUED %d: %w", errPrefix, i, err)
 		}
-		if g.v2 != nil {
+		switch {
+		case g.v3 != nil:
+			res.GrantsV3 = append(res.GrantsV3, *g.v3)
+		case g.v2 != nil:
 			res.GrantsV2 = append(res.GrantsV2, *g.v2)
-		} else {
+		default:
 			res.Grants = append(res.Grants, *g.v1)
 		}
 	}

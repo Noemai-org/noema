@@ -173,6 +173,11 @@ func (i *Issuer) Issue(ctx context.Context, d decide.Decision, s Step) (contract
 	if err != nil {
 		return contracts.DecisionGrantV1{}, err
 	}
+	return i.issueV1With(ctx, s, p)
+}
+
+// buildV1 is the unsigned decision-grant.v1 of a step: the members and nothing else.
+func buildV1(s Step, p parts) contracts.DecisionGrantV1 {
 	g := contracts.DecisionGrantV1{
 		SchemaVersion: schemaV, TenantId: contracts.CommonV1TenantId(s.TenantID), CorrelationId: contracts.CommonV1CorrelationId(s.CorrelationID),
 		GrantId: contracts.CommonV1GrantId(p.grantID), DecisionId: contracts.CommonV1DecisionId(s.DecisionID), PrincipalId: contracts.CommonV1PrincipalId(s.PrincipalID),
@@ -187,6 +192,12 @@ func (i *Issuer) Issue(ctx context.Context, d decide.Decision, s Step) (contract
 		c := contracts.CommonV1ConfirmationEventId(s.ConfirmationEventID)
 		g.ConfirmationEventId = &c
 	}
+	return g
+}
+
+// issueV1With signs the v1 grant of a step whose parts begin has drawn.
+func (i *Issuer) issueV1With(ctx context.Context, s Step, p parts) (contracts.DecisionGrantV1, error) {
+	g := buildV1(s, p)
 	canon, err := canonical(g)
 	if err != nil {
 		return contracts.DecisionGrantV1{}, fmt.Errorf("%w: %v", ErrStep, err)

@@ -49,6 +49,11 @@ func (i *Issuer) issueV2(ctx context.Context, d decide.Decision, s Step, slot *G
 	if err != nil {
 		return contracts.DecisionGrantV2{}, err
 	}
+	return i.issueV2With(ctx, s, p, slot)
+}
+
+// buildV2 is the unsigned decision-grant.v2 of a step: the slot members when slot is set, the agent members when s.Agent is set. ErrSlot for a slot that cannot be bound.
+func buildV2(s Step, p parts, slot *GovernedSlot) (contracts.DecisionGrantV2, error) {
 	versions := make([]contracts.DecisionGrantV2TargetVersionsItem, 0, len(s.TargetVersions))
 	for _, tv := range s.TargetVersions {
 		versions = append(versions, contracts.DecisionGrantV2TargetVersionsItem(tv))
@@ -77,6 +82,15 @@ func (i *Issuer) issueV2(ctx context.Context, d decide.Decision, s Step, slot *G
 	if s.ConfirmationEventID != "" {
 		c := contracts.CommonV1ConfirmationEventId(s.ConfirmationEventID)
 		g.ConfirmationEventId = &c
+	}
+	return g, nil
+}
+
+// issueV2With signs the v2 grant of a step whose parts begin has drawn.
+func (i *Issuer) issueV2With(ctx context.Context, s Step, p parts, slot *GovernedSlot) (contracts.DecisionGrantV2, error) {
+	g, err := buildV2(s, p, slot)
+	if err != nil {
+		return contracts.DecisionGrantV2{}, err
 	}
 	canon, err := canonicalOf(g)
 	if err != nil {

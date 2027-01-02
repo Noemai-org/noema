@@ -1134,6 +1134,24 @@ Four new schemas; no existing file is edited.
 - **When it is written.** By Trust, before the first decision it applies to, once for each config version, reason and pack version. The setting is not changed: when a destination is chosen, GOVERNED is in force again.
 - **Migration note.** Nothing published reads or writes it before this release, so there is nothing to migrate.
 
+## 2026-12-25 · the fixed-size signing form, live-ready: five new majors (SEC-24, ruling A2130; A2016; REQ-SEC-005, REQ-AUD-006; SoT §47.4; INV-03; AGENT-15)
+
+A managed key service signs a message of a limited size (4096 bytes for the provider the design note recommends), and the contracts of five signed kinds allow an object larger than that (`platform/sigverify/contractbound_test.go` computes the bound from the schemas). Each of the five gets a new contract major whose `sig` is over a **fixed-size message**: the digest label, one 0x00 byte and the SHA-256 of the JCS form of the document without `sig.value` (`crypto.DigestSigningMessage`; `sigverify` kinds `…Digest`; a receipt and a verdict use a newline after the label, as they always have, the others a 0x00 byte). Every member and rule is that of the version it follows; only `schema_version` and the form of `sig` change.
+
+| Kind | New major | Follows | Signed message label |
+|---|---|---|---|
+| Decision Grant | `decision-grant.v3.json` | v2 | `noema/decision-grant/v2+sha256` |
+| Confirmation request | `confirmation-request.v2.json` | v1 | `noema/confirmation-request/v1+sha256` |
+| Decision Record | `decision-record.v5.json` | v3 | `noema/decision-record/v3+sha256` |
+| Execution receipt | `execution-receipt.v2.json` | v1 | `noema/receipt/v1+sha256` |
+| Outcome verdict | `outcome-verdict.v2.json` | v1 | `noema/outcome-verdict/v1+sha256` |
+
+- **Migration note.** No old major is edited and every old signature verifies as it did. A writer that signs through a managed signer, or whose kind can exceed the limit, writes the new major; a reader that meets a major 3 grant (2 for a request, 5 for a record, 2 for a receipt, 2 for a verdict) checks the digest form. The receipt's in-database check (migration 0013, never edited, A2014) gains the digest form through a new migration (placeholder number 0105, renumbered at merge, A2008). Until the whole slice merges, the managed signer refuses a message over its configured limit (a typed failure) and signs nothing live.
+- **Tests.** `contracts/fixtures/{valid,invalid}/<name>/` for each, and the generated Go and Pydantic models (`tools/codegen`).
+
+### 2026-12-29 · the Decision Record's digest form is major 5, not 4 (SEC-24, ruling A2382; AGENT-15)
+
+Major 4 of the Decision Record is taken by `decision-record.v4.json` of A2315 (OD-P-326: reason codes of `enums.v6`, signed as v3 is; [#1940](https://github.com/Noemai-org/noema/pull/1940)). The fixed-size form above was named `decision-record.v4.json` while it was unmerged; it is now `decision-record.v5.json`, with `schema_version` major 5 and the same members and rules as before. **Migration note:** nothing published used the old name (the file was never on `main`), so there is nothing to migrate. The signed message label stays `noema/decision-record/v3+sha256` (it names the version whose members are signed). No kind reads a major 4 record as the digest form (`sigverify` lists major 5 only), so a v4 document is refused by the digest verifier, and a v5 document does not validate as v4. Generated Go and Pydantic models are regenerated. **Not carried:** the reason codes of `enums.v6` (`EVALUATION_FAILED`): the digest form reads the list of v3 until a later version follows both; a decision that needs that code is not signed in this form (the Writer refuses it, fail closed).
 ## integration-contract.v3 (PCK-07, D7; A1073, A2384; AGENT-15)
 
 `schemas/integration-contract.v3.json` sits beside `integration-contract.v1.json` and `.v2.json`, neither edited (`tools/contracts/test_con10_part1.py` pins their bytes). Task PCK-07 (finding D7); sources: A1073 (the consequence class of every capability), A1072 (neutral member names), A2309 (no case system), the neutrality register. It reads its shared definitions from `common.v3.json`, and v2 is marked legacy (A1383).
