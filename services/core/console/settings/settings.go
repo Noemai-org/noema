@@ -81,6 +81,9 @@ const (
 	// EnvHeldReasonMax is the most characters of the operator's words on a decision on a held action (UI-08, O9 of docs#485): the enterprise's value, with no default (AGENT-16). It is optional as a whole, as
 	// the ops process's own bound is: without it the console serves no hold route; with a value that is not a whole positive number it does not start.
 	EnvHeldReasonMax = "NOEMA_CONSOLE_HELD_REASON_MAX"
+	// EnvHoldPageSize is how many open holds one page of the operator's list holds (UI-08, R20 of 2 Jan 2027 and the Founder's configuration decision of the same day): the enterprise's value, with no default (AGENT-16). It is
+	// optional as a whole, as EnvHeldReasonMax is: without it the console serves no list of holds; with it, it must be a whole positive number (the parse limit is the setting's own, not a policy value).
+	EnvHoldPageSize = "NOEMA_CONSOLE_HOLD_PAGE_SIZE"
 
 	EnvPackDir              = "NOEMA_CONSOLE_PACK_DIR"
 	EnvPackManifest         = "NOEMA_CONSOLE_PACK_MANIFEST"
@@ -152,6 +155,7 @@ type Settings struct {
 	CoreTimeout                                            time.Duration
 	FreshAllowedAMR, FreshPossessionAMR                    []string
 	HeldReasonMax                                          int // 0 when the control on a held action is off
+	HoldPageSize                                           int // 0 when the list of open holds is off
 }
 
 var (
@@ -290,6 +294,9 @@ func Load(get func(string) string) (Settings, error) {
 	l.core(&s)
 	if l.get(EnvHeldReasonMax) != "" {
 		s.HeldReasonMax = l.whole(EnvHeldReasonMax, 999999)
+	}
+	if l.get(EnvHoldPageSize) != "" {
+		s.HoldPageSize = l.whole(EnvHoldPageSize, 999999)
 	}
 	s.ActionPending = time.Duration(l.whole(EnvActionPendingSeconds, 86400)) * time.Second
 

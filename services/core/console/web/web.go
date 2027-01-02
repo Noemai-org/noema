@@ -106,6 +106,9 @@ type Config struct {
 	// none: without them the routes are the one 404 (AGENT-16: nothing is guessed). HeldReasonMax is the most characters of the operator's reason: the enterprise's value, with no default in code.
 	Held          HeldSource
 	HeldReasonMax int
+	// The operator's list of open holds (UI-08, R20 of 2 Jan 2027): HoldList reads one page and HoldPageSize is the enterprise's own page size, with no default (AGENT-16). Given together: without both the route is the one 404.
+	HoldList     HoldLister
+	HoldPageSize int
 }
 
 const (
@@ -215,6 +218,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.packet(w, r, packetPathRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodGet && h.actionItemsOn() && r.URL.Path == "/console/v1/actions":
 		h.actionItemList(w, r)
+	case r.Method == http.MethodGet && h.holdListOn() && r.URL.Path == "/console/v1/holds":
+		h.holdList(w, r)
 	case r.Method == http.MethodGet && h.heldOn() && holdPathRe.MatchString(r.URL.Path):
 		h.heldOne(w, r, holdPathRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodPost && h.heldOn() && holdStartRe.MatchString(r.URL.Path):
