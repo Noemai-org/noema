@@ -27,6 +27,7 @@ type Config struct {
 	SkewSeconds            int    `json:"skew_seconds"`
 	DPoPWindowSeconds      int    `json:"dpop_window_seconds"`
 	ReplayCacheEntries     int    `json:"replay_cache_entries"`
+	MaxHeld                int    `json:"max_held_requests"`
 	PolicyVersion          string `json:"policy_version"`
 }
 
@@ -57,7 +58,7 @@ func Parse(raw []byte) (Config, error) {
 	}
 	for name, n := range map[string]int{"call_timeout_seconds": c.CallTimeoutSeconds, "consent_lifetime_seconds": c.ConsentLifetimeSeconds, "consent_freshness_seconds": c.ConsentFreshnessSecond,
 		"mismatch_alert_count": c.MismatchAlertCount, "request_lifetime_seconds": c.RequestLifetimeSeconds, "code_lifetime_seconds": c.CodeLifetimeSeconds,
-		"assertion_max_life_seconds": c.AssertionMaxLifeSecond, "skew_seconds": c.SkewSeconds, "dpop_window_seconds": c.DPoPWindowSeconds, "replay_cache_entries": c.ReplayCacheEntries} {
+		"assertion_max_life_seconds": c.AssertionMaxLifeSecond, "skew_seconds": c.SkewSeconds, "dpop_window_seconds": c.DPoPWindowSeconds, "replay_cache_entries": c.ReplayCacheEntries, "max_held_requests": c.MaxHeld} {
 		if n <= 0 {
 			missing = append(missing, name)
 		}

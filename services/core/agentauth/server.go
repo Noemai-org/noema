@@ -20,10 +20,12 @@ var (
 	ErrNotConfigured = errors.New("agentauth: a lifetime is not configured")
 )
 
-// Config holds the lifetimes. They are Founder values; zero refuses.
+// Config holds the lifetimes and the bound on what the server holds. They are Founder values; zero refuses. MaxHeld limits the pushed requests, and separately the codes, held at once: expired ones
+// are swept first, and a server still full refuses (fails closed), so a flood cannot grow it without limit.
 type Config struct {
 	RequestLifetime time.Duration
 	CodeLifetime    time.Duration
+	MaxHeld         int
 }
 
 // Vetting is the caller's check that the enterprise accepts this agent: publisher status, deployment, key validity and revocation, and the allow or block list.
@@ -91,6 +93,27 @@ func NewServer(cfg Config, v Vetting) *Server {
 	return &Server{cfg: cfg, vet: v, reqs: map[string]Pending{}, codes: map[string]codeRec{}}
 }
 
+// sweep drops every expired request and code. The caller holds the lock.
+func (s *Server) sweep(now time.Time) {
+	for k, p := range s.reqs {
+		if !now.Before(p.expires) {
+			delete(s.reqs, k)
+		}
+	}
+	for k, c := range s.codes {
+		if !now.Before(c.expires) {
+			delete(s.codes, k)
+		}
+	}
+}
+
+// Held is the number of pushed requests and of codes the server holds now.
+func (s *Server) Held() (requests, codes int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.reqs), len(s.codes)
+}
+
 func token() string {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -101,7 +124,7 @@ func token() string {
 
 // Push takes a pushed authorization request from an authenticated agent. The agent is vetted here, so a blocked or unreviewed publisher never reaches a sign-in page.
 func (s *Server) Push(c Client, r PushedRequest, now time.Time) (string, error) {
-	if s.cfg.RequestLifetime <= 0 || s.cfg.CodeLifetime <= 0 {
+	if s.cfg.RequestLifetime <= 0 || s.cfg.CodeLifetime <= 0 || s.cfg.MaxHeld <= 0 {
 		return "", ErrNotConfigured
 	}
 	if s.vet.Allow == nil {
@@ -117,6 +140,10 @@ func (s *Server) Push(c Client, r PushedRequest, now time.Time) (string, error) 
 	ref := token()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.sweep(now)
+	if len(s.reqs) >= s.cfg.MaxHeld {
+		return "", ErrRefused
+	}
 	s.reqs[ref] = Pending{ref: ref, ClientID: c.ID, RedirectURI: r.RedirectURI, Scopes: slices.Clone(r.Scopes), State: r.State, KeyThumbprint: r.KeyThumbprint, challenge: r.CodeChallenge, expires: now.Add(s.cfg.RequestLifetime)}
 	return "urn:ietf:params:oauth:request_uri:" + ref, nil
 }
@@ -150,6 +177,10 @@ func (s *Server) IssueCode(p Pending, person string, now time.Time) (string, err
 	defer s.mu.Unlock()
 	cur, found := s.reqs[p.ref]
 	if !found || !now.Before(cur.expires) {
+		return "", ErrRefused
+	}
+	s.sweep(now)
+	if len(s.codes) >= s.cfg.MaxHeld {
 		return "", ErrRefused
 	}
 	delete(s.reqs, p.ref)

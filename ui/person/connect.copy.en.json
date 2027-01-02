@@ -15,6 +15,7 @@
  "confirm.strong.message": "This needs a stronger sign-in.",
  "confirm.strong.nothing": "Nothing was confirmed yet.",
  "confirm.strong.title": "Sign in again to confirm",
+ "connect.act.done": "That is done.",
  "connect.act.failed": "That did not change.",
  "connect.action.always_ask": "Always ask me",
  "connect.action.pause": "Pause this agent for me",
