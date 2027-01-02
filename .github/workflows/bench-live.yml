@@ -1,9 +1,9 @@
 # Live model-selection run (benchmark/decisions/2026-10-27-model-selection.md; REQ-BEN-005, REQ-NFR-007; UND-02).
 # workflow_dispatch only. The job declares `environment: bench-live`, which has a required reviewer, so every run waits for the
-# founder's approval before any step starts and before the key is exposed. The key is the Environment's secret OPENAI_API_KEY; it is
+# founder's approval before any step starts and before the key is exposed (A2482, 31 Dec 2026: no approval is needed; the required reviewer is a repository setting, still set until the Founder removes it). The key is the Environment's secret OPENAI_API_KEY; it is
 # passed to one step as an environment variable and is never printed, written to a file or put in an argument.
 # Inputs are passed through the environment, never expanded into the script. Linux runner only. The run spends real money: the budget
-# guard stops it at $2 (pilot) or $25 (full), or at `hard_stop_usd` if that is lower, counting `prior_spent_micros`, the spending of earlier runs of the same cap, read from
+# guard stops it at $2 (pilot) or $25 (full; logged figures under A2482, not approval gates; the guard is code), or at `hard_stop_usd` if that is lower, counting `prior_spent_micros`, the spending of earlier runs of the same cap, read from
 # their printed summaries. Nothing here reads or mounts benchmark-heldout (INV-22).
 name: bench-live
 on:
