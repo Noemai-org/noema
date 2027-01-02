@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"strings"
 	"testing"
 )
@@ -181,3 +182,46 @@ func TestAProductionDeploymentIsRefusedBeforeAnyPortIsCalled(t *testing.T) {
 		t.Fatalf("decided: %v", err)
 	}
 }
+
+// The route hands the adapter the operator of the session and the words of the body, and maps the adapter's refusals. The proof comes from the session, never the body (INV-12).
+type ctxStub struct {
+	heldStub
+	op  Operator
+	has bool
+}
+
+func (c *ctxStub) Decide(ctx context.Context, d Deployment, id string, dec HeldDecision) error {
+	c.op, c.has = operatorOf(ctx)
+	return c.heldStub.Decide(ctx, d, id, dec)
+}
+
+func TestTheRouteCarriesTheSessionsAccountAndProofAndTheBodysWords(t *testing.T) {
+	h := &ctxStub{heldStub: heldStub{items: []HeldAction{{ID: "hld_1"}}}}
+	s := Session{AccountID: "acc_1", WorkspaceID: "ws_1", Origin: OriginDeveloper, SecondFactor: true, StepUpProof: "proof-1"}
+	hd := New(Config{MaxBodyBytes: 4096, ReadinessTTL: 1}, Deps{Sessions: sessions{&s}, Clock: clockAt(), Ports: Ports{Held: h}, Deployments: testDeployments()})
+	if w := do(hd, "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse","reason":"not what I asked"}`); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if !h.has || h.op != (Operator{AccountID: "acc_1", Proof: "proof-1", Reason: "not what I asked"}) {
+		t.Fatalf("%+v", h.op)
+	}
+	if w := do(hd, "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse","account_id":"acc_2"}`); w.Code != 400 {
+		t.Errorf("a body that names a person: %d", w.Code)
+	}
+}
+
+func TestTheAdaptersRefusalsAreAnsweredAsWhatTheyAre(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		code int
+		word string
+	}{{ErrStepUp, 403, "STEP_UP_REQUIRED"}, {ErrNotAllowed, 403, "NOT_ALLOWED"}, {ErrHoldChanged, 409, "HOLD_CHANGED"}, {ErrReasonInvalid, 400, "REASON_INVALID"}, {ErrHoldNotFound, 404, "NOT_FOUND"}} {
+		h := &heldStub{err: c.err, items: []HeldAction{{ID: "hld_1"}}}
+		w := do(withPorts(Ports{Held: h}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse"}`)
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.word) || strings.Contains(w.Body.String(), `"recorded":true`) {
+			t.Errorf("%v: %d %s", c.err, w.Code, w.Body.String())
+		}
+	}
+}
+
+func clockAt() clock.Clock { return clock.NewManual(t0) }
