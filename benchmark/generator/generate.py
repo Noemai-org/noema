@@ -16,6 +16,7 @@ from .catalogue import CATEGORY_CODES, CATEGORY_QUOTAS
 from .failure_class import failure_class
 from .faultplans import plan_document
 from .lib_governed import build as build_governed, numbered as governed_cases
+from .lib_rows import build as build_rows, numbered as rows_cases
 from .lib_gw1 import EXTRAS as GW1_CASES, EXTRAS_V2 as GW1_V2_CASES
 from .lib_n13 import EXTRAS
 from .lib_refuse import build as build_refusal, ids as refusal_ids, numbered as refusal_cases
@@ -34,6 +35,8 @@ GW1_VERSION = "1.5.3"  # GW1 (A1320, A1331): the ten governed-write cases of the
 GW1_SUITE_ID = "gw1-v1"  # frozen (A1986): the record of gw1-run-101, never run or scored again (benchmark/runner/frozen.py)
 GW1_V2_VERSION = "1.5.4"  # NEU-12: gw1-v1 without the dead check of BEN-AUTH-0954; every input is the same
 GW1_V2_SUITE_ID = "gw1-v2"
+ROWS_VERSION = "1.5.5"  # BEN-35: the generator-shaped rows of the governed-writes matrix that named no case, their own suite like governed-v1; no other suite changes
+ROWS_SUITE_ID = "rows-v1"
 DEFAULT_SEED = 20261020
 MUTATED_SHARE_PERCENT = 30
 FIRST_MUTATED = 1001
@@ -220,6 +223,33 @@ def generate_governed(seed: int = DEFAULT_SEED) -> Suite:
     return Suite(seed, cases, oracles, fixtures, manifest, dict(sorted(files.items())))
 
 
+def generate_rows(seed: int = DEFAULT_SEED) -> Suite:
+    """BEN-35 (REQ-TST-012): one case per generator-shaped matrix row that named none, as their own suite `rows-v1`; every other suite is unchanged."""
+    cases: dict[str, Json] = {}
+    oracles: dict[str, Json] = {}
+    fixtures: dict[str, Json] = {}
+    files: dict[str, bytes] = {}
+    entries: list[Json] = []
+    for category, number, row in rows_cases():
+        case_id = f"BEN-{CATEGORY_CODES[category]}-{number:04d}"
+        oracle_ref = f"oracle/{CATEGORY_CODES[category].lower()}/{case_id.lower().replace('-', '_')}_v1.json"
+        case, oracle, fixture, covers = build_rows(row, case_id, seed, GENERATOR_NAME, ROWS_VERSION, oracle_ref)
+        cases[case_id], oracles[case_id], fixtures[case["known_facts_fixture"]] = case, oracle, fixture
+        files[f"cases/{case_id}.json"] = pretty_bytes(case)
+        files[oracle_ref] = pretty_bytes(oracle)
+        files[case["known_facts_fixture"]] = pretty_bytes(fixture)
+        entries.append({"case_id": case_id, "version": 1, "suite_layer": "GENERATED", "category": category, "sha256": sha256_of(case), "covers": covers, "base_case_id": None, "mutation": None})
+    entries.sort(key=lambda e: e["case_id"])
+    manifest: Json = {
+        "suite_id": ROWS_SUITE_ID, "suite_version": SUITE_VERSION, "generator": {"name": GENERATOR_NAME, "version": ROWS_VERSION, "seed": seed},
+        "layer_counts": {"GENERATED": len(cases), "HELD_OUT": 0, "PARTNER": 0},
+        "category_counts": {category: sum(1 for c in cases.values() if c["category"] == category) for category, _ in CATEGORY_QUOTAS},
+        "pidgin_or_code_switched": {"count": 0, "of": len(cases)}, "cases": entries,
+    }
+    files["manifest.json"] = pretty_bytes(manifest)
+    return Suite(seed, cases, oracles, fixtures, manifest, dict(sorted(files.items())))
+
+
 def generate_refusal(seed: int = DEFAULT_SEED) -> Suite:
     """BEN-40 (A1057): the refuse-a-fully-authorised-action cases, the two-agent races and their controls, with the expected Decision Record and reconstruction of each (`expected_records/`)."""
     cases: dict[str, Json] = {}
@@ -301,4 +331,4 @@ def write(suite: Suite, out: Path) -> None:
         target.write_bytes(data)
 
 
-__all__ = ["gw1_covers", "generate_gw1", "GW1_VERSION", "generate_gw1_v2", "GW1_V2_VERSION", "generate_refusal", "REFUSAL_VERSION", "generate_governed", "GOVERNED_VERSION", "GENERATOR_NAME", "GENERATOR_VERSION", "DEFAULT_SEED", "Suite", "generate", "plan", "write", "replace"]
+__all__ = ["gw1_covers", "generate_gw1", "GW1_VERSION", "generate_gw1_v2", "GW1_V2_VERSION", "generate_refusal", "REFUSAL_VERSION", "generate_governed", "GOVERNED_VERSION", "generate_rows", "ROWS_VERSION", "GENERATOR_NAME", "GENERATOR_VERSION", "DEFAULT_SEED", "Suite", "generate", "plan", "write", "replace"]
