@@ -83,7 +83,7 @@ class StackCheckServices(unittest.TestCase):
     def test_the_stack_holds_the_three_tenants_the_variants_and_the_post_name(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         job_env = wf[wf.index("    env:"):wf.index("    steps:")]
-        self.assertIn('NOEMA_TENANTS: "ten_alpha ten_beta ten_gamma"', job_env)
+        self.assertIn('NOEMA_TENANTS: "ten_alpha ten_beta ten_gamma ten_gwsynbench"', job_env)  # 2 Jan 2027 (Founder approval): ten_gwsynbench only receives the gwsyn qualification post, no case runs in it
         self.assertIn('NOEMA_ENVELOPE_TENANTS: "ten_alpha ten_gamma"', job_env, "ten_beta is case 5's tenant with no envelope")
         self.assertIn('NOEMA_GOVERNED_TENANTS: "ten_alpha ten_beta ten_gamma"', job_env)
 
@@ -94,7 +94,10 @@ class StackCheckServices(unittest.TestCase):
         base = yaml.safe_load((COMPOSE / "bench-stack.yml").read_text())["services"]
         gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
-        tenants = re.search(r'NOEMA_TENANTS: "([^"]*)"', wf).group(1).split()
+        held = re.search(r'NOEMA_TENANTS: "([^"]*)"', wf).group(1).split()
+        self.assertEqual(held, ["ten_alpha", "ten_beta", "ten_gamma", "ten_gwsynbench"])
+        self.assertEqual(held[-1], "ten_gwsynbench", "the qualification-only tenant is last and is the only one that is not a case tenant")
+        tenants = [t for t in held if t != "ten_gwsynbench"]  # it receives a qualification record through the ops route and runs no case, so it has no policy to publish (it is in neither NOEMA_ENVELOPE_TENANTS nor NOEMA_GOVERNED_TENANTS)
         self.assertEqual(tenants, ["ten_alpha", "ten_beta", "ten_gamma"])
 
         def flags(cmd):  # the stand-in tenant is the compose default of the first one-shot: ten_alpha in this stack

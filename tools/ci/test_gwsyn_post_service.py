@@ -49,7 +49,8 @@ class Service(unittest.TestCase):
 
     def test_no_key_secret_or_token_is_named(self) -> None:
         text = OPS.read_text(encoding="utf-8").split(f"  {NAME}:")[1]
-        self.assertNotRegex(text.lower(), r"seed|password|bearer|\.key\b(?!\")")  # only the operator client key FILE path under /tls is named
+        self.assertNotRegex(text.lower(), r"seed|password|bearer|token")
+        self.assertEqual(re.findall(r"[\w./-]*\.key\b", text), ["/tls/operator-client.key"])  # only the operator client key FILE path under /tls is named
 
 
 class Workflow(unittest.TestCase):

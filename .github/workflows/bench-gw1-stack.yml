@@ -71,7 +71,7 @@ jobs:
       CGO_ENABLED: "0"
       # The stack's tenants (A1343, A1368): the variants of case 5 name ten_beta and ten_gamma, and the records are posted to all three, so the stack must hold all three. The envelope is seeded for every tenant but
       # the one that is the case's no-envelope tenant (ten_beta); the governed connector serves each of the three.
-      NOEMA_TENANTS: "ten_alpha ten_beta ten_gamma"
+      NOEMA_TENANTS: "ten_alpha ten_beta ten_gamma ten_gwsynbench"  # ten_gwsynbench (Founder approval of 2 Jan 2027): the tenant of the native gwsyn qualification post
       NOEMA_ENVELOPE_TENANTS: "ten_alpha ten_gamma"
       NOEMA_GOVERNED_TENANTS: "ten_alpha ten_beta ten_gamma"
       NOEMA_SESSION_TENANTS: "ten_alpha,ten_beta,ten_gamma"
@@ -139,6 +139,23 @@ jobs:
           code=$?
           tail -n 12 benchmark/out/joblog/qualify.log
           [ "$code" -eq 0 ] || { echo "::error::the records were not all provisioned through the ops route (exit $code)"; exit 3; }
+      - name: Qualify the native gwsyn connector and post what it measured through the ops route (BEN-36; Founder approval of 2 Jan 2027; the records are posted unsigned, the ops process signs with its ring)
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
+        run: |
+          set -eu
+          mkdir -p benchmark/out/gwsyn
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma ten_gwsynbench"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          set +e
+          /tmp/venv/bin/python -m benchmark.connector_kit.qualify_gwsyn --out benchmark/out/gwsyn/gwsyn-qualification.json > benchmark/out/joblog/qualify-gwsyn.log 2>&1
+          code=$?
+          cat benchmark/out/joblog/qualify-gwsyn.log
+          if [ "$code" -eq 3 ]; then echo "::error::a gwsyn measured tier is below the capability's minimum: nothing was posted (an A1312 stop)"; exit 3; fi
+          [ "$code" -eq 0 ] || { echo "::error::the gwsyn qualification run failed (exit $code)"; exit "$code"; }
+          $compose run --rm --no-deps gwsyn-qualification-post >> benchmark/out/joblog/qualify-gwsyn.log 2>&1
+          code=$?
+          tail -n 12 benchmark/out/joblog/qualify-gwsyn.log
+          [ "$code" -eq 0 ] || { echo "::error::the gwsyn records were not all provisioned through the ops route (exit $code)"; exit 3; }
       - id: run
         name: Run the gw1-v1 suite in the runner container
         timeout-minutes: 25  # A1648: a hang ends this step, not the job (the step timeout is measured on the runner's clock, which the run sets to the synthetic start, so runs 61 and 63 never reached it: the runner call carries its own `timeout`, a relative timer the clock does not move), so the always() steps below still run and show where it stood (run 61 left nothing)
