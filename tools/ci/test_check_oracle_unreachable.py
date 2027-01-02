@@ -99,6 +99,22 @@ class RepositoryRootAndParents(unittest.TestCase):
         self.assertEqual(chk.WHOLE_OUT_ALLOWED, {("deploy/compose/bench-stack.yml", "bench-runner")})
 
 
+class WorkflowDockerRun(unittest.TestCase):
+    """R40: a `docker run` in a workflow that mounts the repository root read-only has an empty directory over benchmark/hidden, or mounts only a subdirectory (INV-22). SYNTHETIC."""
+
+    def test_a_root_mount_with_no_tmpfs_is_a_violation_and_a_covered_or_narrow_one_is_not(self) -> None:
+        bare = '        run: |\n          docker run --rm -v "$PWD:/repo:ro" -w /repo img sh -c x\n'
+        covered = '        run: |\n          docker run --rm --tmpfs /repo/benchmark/hidden:ro -v "$PWD:/repo:ro" -w /repo img sh -c x\n'
+        narrow = '        run: |\n          docker run --rm -v "$PWD/deploy:/repo/deploy:ro" -w /repo img sh -c x\n'
+        self.assertEqual(len(chk.workflow_violations(".github/workflows/x.yml", bare)), 1)
+        self.assertEqual(chk.workflow_violations(".github/workflows/x.yml", covered), [])
+        self.assertEqual(chk.workflow_violations(".github/workflows/x.yml", narrow), [])
+
+    def test_a_continued_command_is_read_as_one(self) -> None:
+        text = '          docker run --rm --user postgres \\\n            --tmpfs /repo/benchmark/hidden:ro -v "$PWD:/repo:ro" img\n'
+        self.assertEqual(chk.workflow_violations(".github/workflows/x.yml", text), [])
+
+
 class Repository(unittest.TestCase):
     def test_the_repository_passes(self) -> None:
         done = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ci/check_oracle_unreachable.py")], cwd=ROOT, capture_output=True, check=False)

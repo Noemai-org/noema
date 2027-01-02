@@ -367,7 +367,8 @@ bench-agent-ingress-up:
 
 # A2253 (as bench-gw1-stack.yml does, A1346, A1351): the kit measures the governed writes against the mocks it starts itself, and the ops route takes what it measured. Before that no governed write is granted. Not as root: PostgreSQL refuses it.
 bench-gw1-qualify:
-	$(or $(BENCH_PYTHON),python3) -m benchmark.connector_kit.qualify_gw1 --out $(BENCH_OUT)/qualification.json
+	mkdir -p $(BENCH_OUT)/qualification
+	$(or $(BENCH_PYTHON),python3) -m benchmark.connector_kit.qualify_gw1 --out $(BENCH_OUT)/qualification/qualification.json
 	$(BENCH_ENV) $(BENCH_COMPOSE) --profile gw1-post run --rm --no-deps gw1-qualification-post
 
 # BEN-39 M2 (A1743, A2114): the same, with the MCP facade (deploy/compose/bench-agent-mcp.yml). The Mode 2 TLS material is made fresh first (deploy/compose/mode2_tls_local.sh: one

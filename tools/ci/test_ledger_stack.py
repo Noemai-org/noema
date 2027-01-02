@@ -147,7 +147,7 @@ class TheScript(unittest.TestCase):
             return done.returncode, (tmp / "calls").read_text().replace(d, "OUT")
 
     def test_the_kit_measures_the_fin_pack_and_only_its_records_are_posted(self) -> None:
-        measured = "kit -m benchmark.connector_kit.qualify_gw1 --pack packs/fintech_v1.json --out OUT/qualification.json\n"
+        measured = "kit -m benchmark.connector_kit.qualify_gw1 --pack packs/fintech_v1.json --out OUT/qualification/qualification.json\n"
         self.assertEqual((0, measured + "compose -f x.yml run --rm --no-deps gw1-qualification-post\n"), self.qualify(0, 0))
         self.assertEqual((3, measured), self.qualify(3, 0), "a tier below the minimum posts nothing")
         self.assertEqual((1, measured), self.qualify(1, 0))

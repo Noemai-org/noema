@@ -359,7 +359,7 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
         self.assertIn("qualify_gw1", leg, "the reset took the posted qualification with the core database")
         # gw1-run-93: the post reads one path; leg B, on its own runner, must measure into it, or its post finds no file (in one job it read leg A's).
         posted = re.search(r"- (/bench-out/qualification\.json)\n", (COMPOSE / "bench-gw1-ops.yml").read_text()).group(1)
-        self.assertIn("qualify_gw1 --out benchmark/out/qualification.json ", leg)
+        self.assertIn("qualify_gw1 --out benchmark/out/qualification/qualification.json ", leg)
         self.assertEqual("/bench-out/qualification.json", posted)
 
     def test_the_result_step_requires_every_part_of_the_pass_definition(self):
