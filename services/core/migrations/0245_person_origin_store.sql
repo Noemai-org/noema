@@ -14,12 +14,8 @@
 
 GRANT CREATE ON SCHEMA public TO record_append;
 
-CREATE FUNCTION public.edge_login_tenant() RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT l.tenant_id FROM public.tenant_login l WHERE l.login_role = session_user::text AND l.power = 'record_emitter' AND l.emitter = 'core-edge'
-$$;
-ALTER FUNCTION public.edge_login_tenant() OWNER TO record_append;
-REVOKE ALL ON FUNCTION public.edge_login_tenant() FROM PUBLIC;
+-- edge_login_tenant() is migration 0240's (the same rule: the calling login, only when it is the edge's emitter login). The functions below are owned by record_append, so it may call it.
+GRANT EXECUTE ON FUNCTION public.edge_login_tenant() TO record_append;
 
 CREATE TABLE public.connection_invitation (
   tenant_id      text NOT NULL REFERENCES public.tenant (tenant_id),
