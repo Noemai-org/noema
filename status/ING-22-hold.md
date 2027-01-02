@@ -6,8 +6,8 @@
 - Tests: `python3 tools/contracts/validate.py` (red: fixtures with no schema; then green), `tools/contracts` unit tests (1274 OK), lint, `make codegen-check`.
 
 ## Not built in this PR (next commits, same PR, in this order)
-1. Writer admission of major 8 for the four types only (`record/chain/types.go`, `version.go`: `^8\.` minor, rules of v6 carried), red test first.
-2. Signing label. Migration 0072 chooses the domain tag by schema_version (`^6\.` uses `noema/record-event/v6`, everything else v1). A v8 row would be checked under the v1 tag and fail. It needs a new forward-only migration (number taken at merge, A2237; EL reads, A685) and the same choice in `execution/signing.RecordEventTagFor`. The tag for major 8 is a decision for the Architect: distinct `noema/record-event/v8` (A1680's rule) is my default.
+1. DONE in this PR: writer admission of major 8 for the four types (`record/chain`), red first (`v8_test.go`).
+2. DONE in this PR: the v8 label (migration 0241, number taken at merge, EL reads; `execution/signing`, `internal/recordsig`, `platform/sigverify`), red first (`signing_label_v8_db_test.go`, `record_label_v8_test.go`). Local note: `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled` fails only on the local pgsodium stand-in (no event trigger), not on CI.
 3. The hold writer (Record-first, EC-E16), the expiry at the configured maximum age (60 minutes approved; config field, no default in code), the reconstruction of hold state.
 
 ## Pre-work for the next agent
