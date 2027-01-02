@@ -1,0 +1,355 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/audit-operation.v1.json",
+  "title": "Audit operation (ING-01)",
+  "description": "ING-01 (design v4.3 §14.2; A2091; REQ-TRU-025): one of the four audit operations and its result. None of them can ever cause an effect: causes_effect is always false. A hash is not the thing it represents: recomputing needs the actual inputs, kept protected for a period the enterprise sets. An operator or auditor path; Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's major and minor version; this file is major 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "audit_id": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/AuditRequestId"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
+    },
+    "kind": {
+      "$ref": "#/$defs/AuditKind"
+    },
+    "subject": {
+      "$ref": "#/$defs/Subject"
+    },
+    "causes_effect": {
+      "const": false
+    },
+    "performed_at": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+    },
+    "verify": {
+      "$ref": "#/$defs/VerifyResult"
+    },
+    "recompute": {
+      "$ref": "#/$defs/RecomputeResult"
+    },
+    "history": {
+      "$ref": "#/$defs/HistoryResult"
+    },
+    "check_again": {
+      "$ref": "#/$defs/CheckAgainResult"
+    }
+  },
+  "required": [
+    "schema_version",
+    "audit_id",
+    "tenant_id",
+    "kind",
+    "subject",
+    "causes_effect",
+    "performed_at"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "VERIFY"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "verify"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "recompute"
+              ]
+            },
+            {
+              "required": [
+                "history"
+              ]
+            },
+            {
+              "required": [
+                "check_again"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "RECOMPUTE_DECISION"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "recompute"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "verify"
+              ]
+            },
+            {
+              "required": [
+                "history"
+              ]
+            },
+            {
+              "required": [
+                "check_again"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "VIEW_HISTORY"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "history"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "verify"
+              ]
+            },
+            {
+              "required": [
+                "recompute"
+              ]
+            },
+            {
+              "required": [
+                "check_again"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "CHECK_AGAIN_NOW"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "check_again"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "verify"
+              ]
+            },
+            {
+              "required": [
+                "recompute"
+              ]
+            },
+            {
+              "required": [
+                "history"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "AuditKind": {
+      "description": "The four audit operations (design §14.2, A2091). Never one 'replay' button.",
+      "type": "string",
+      "enum": [
+        "VERIFY",
+        "RECOMPUTE_DECISION",
+        "VIEW_HISTORY",
+        "CHECK_AGAIN_NOW"
+      ]
+    },
+    "Subject": {
+      "description": "What is audited: exactly one reference.",
+      "type": "object",
+      "properties": {
+        "record_event_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
+        },
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
+        },
+        "receipt_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ReceiptId"
+        },
+        "proposal_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "record_event_id"
+              ]
+            },
+            {
+              "required": [
+                "decision_id"
+              ]
+            },
+            {
+              "required": [
+                "receipt_id"
+              ]
+            },
+            {
+              "required": [
+                "proposal_id"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "VerifyResult": {
+      "description": "Verify: is this entry genuine and unchanged? Needs public keys and checkpoints.",
+      "type": "object",
+      "properties": {
+        "genuine": {
+          "type": "boolean"
+        },
+        "unchanged": {
+          "type": "boolean"
+        },
+        "checkpoint_ref": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        }
+      },
+      "required": [
+        "genuine",
+        "unchanged",
+        "checkpoint_ref"
+      ],
+      "additionalProperties": false
+    },
+    "RecomputeResult": {
+      "description": "Recompute the decision: would the same inputs give the same answer? Needs the full envelope and the same code version (G10).",
+      "type": "object",
+      "properties": {
+        "status": {
+          "description": "After sensitive evidence is deleted, the decision can still be verified but not recomputed, and the tool says so.",
+          "type": "string",
+          "enum": [
+            "SAME_ANSWER",
+            "DIFFERENT_ANSWER",
+            "NOT_RECOMPUTABLE_EVIDENCE_DELETED"
+          ]
+        },
+        "envelope_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+        },
+        "code_version": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "integrity_verified": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "status",
+        "envelope_hash",
+        "code_version",
+        "integrity_verified"
+      ],
+      "additionalProperties": false
+    },
+    "HistoryResult": {
+      "description": "View the history: what happened, step by step, from the Record.",
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "CheckAgainResult": {
+      "description": "Check again now: what does the target say today? A new authorised read; it cannot prove the past.",
+      "type": "object",
+      "properties": {
+        "read_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ReadRef"
+        },
+        "read_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "result": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectResult"
+        },
+        "proves_the_past": {
+          "const": false
+        }
+      },
+      "required": [
+        "read_ref",
+        "read_at",
+        "result",
+        "proves_the_past"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

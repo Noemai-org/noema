@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -31,7 +31,7 @@ func TestARefusedReadIsCircuitOpenAndUnavailableWithNoBytes(t *testing.T) {
 }
 
 func TestWhatAReadSaysAboutItsSource(t *testing.T) {
-	re := func(f adapters.ReadFailure, code string) error { return &adapters.ReadError{Failure: f, RawCode: code} }
+	re := func(f finread.ReadFailure, code string) error { return &finread.ReadError{Failure: f, RawCode: code} }
 	for name, c := range map[string]struct {
 		err         error
 		unavailable bool
@@ -39,15 +39,15 @@ func TestWhatAReadSaysAboutItsSource(t *testing.T) {
 	}{
 		"an answer":                        {nil, false, layer.Healthy},
 		"an answer that says unavailable":  {nil, true, layer.Unhealthy},
-		"a timeout (A1548)":                {re(adapters.ReadUnavailable, "TIMEOUT"), false, layer.Unhealthy},
+		"a timeout (A1548)":                {re(finread.ReadUnavailable, "TIMEOUT"), false, layer.Unhealthy},
 		"a deadline inside the call":       {context.DeadlineExceeded, false, layer.Unhealthy},
-		"a 5xx":                            {re(adapters.ReadUnavailable, "503:UNAVAILABLE"), false, layer.Unhealthy},
-		"a 429":                            {re(adapters.ReadUnavailable, "429:TOO_MANY"), false, layer.Unhealthy},
-		"an answer it could not read":      {re(adapters.ReadMalformed, "FIN:schema"), false, layer.Unhealthy},
+		"a 5xx":                            {re(finread.ReadUnavailable, "503:UNAVAILABLE"), false, layer.Unhealthy},
+		"a 429":                            {re(finread.ReadUnavailable, "429:TOO_MANY"), false, layer.Unhealthy},
+		"an answer it could not read":      {re(finread.ReadMalformed, "FIN:schema"), false, layer.Unhealthy},
 		"an error nobody foresaw":          {errors.New("synthetic: surprise"), false, layer.Unhealthy},
-		"a record not found":               {re(adapters.ReadNotFound, "404:NOT_FOUND"), false, layer.Healthy},
-		"a refused credential":             {re(adapters.ReadUnauthorized, "403:FORBIDDEN"), false, layer.Healthy},
-		"our own invalid request":          {re(adapters.ReadInvalid, "FIN:SCOPE_INCOMPLETE"), false, layer.HealthNotCounted},
+		"a record not found":               {re(finread.ReadNotFound, "404:NOT_FOUND"), false, layer.Healthy},
+		"a refused credential":             {re(finread.ReadUnauthorized, "403:FORBIDDEN"), false, layer.Healthy},
+		"our own invalid request":          {re(finread.ReadInvalid, "FIN:SCOPE_INCOMPLETE"), false, layer.HealthNotCounted},
 		"a read its circuit never allowed": {fmt.Errorf("x: %w", layer.ErrCircuitOpen), false, layer.HealthNotCounted},
 	} {
 		if got := layer.HealthOf(c.err, c.unavailable); got != c.want {

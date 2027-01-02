@@ -15,8 +15,8 @@ Enterprise adapters: one Go interface per logical service, so core powers depend
 
 ## What is done
 
-- `fin.go` (read ports `Transactions`, `Ledger`, `Switch`, `Destination` and `fin.*` payloads, PERD 34.4 [REC]), `readerror.go` (the typed read error), `sourceread_bridge.go`, `tushe_log.go` (neutral types for the transition log and the event feed, delta v1.3, A248/A310).
-- Tests: `fin_test.go`, `tushe_fold_test.go`, `no_case_system_test.go` (no path to a case system comes back). Children: [`synthetic_tushe`](synthetic_tushe/README.md), [`outcome_e2e`](outcome_e2e.md), `exposure_e2e` (tests only, no README: its notes are comments in `boundary_test.go`).
+- The read model of the Tushe-dependent services (`fin.go`: `Transactions`, `Ledger`, `Switch`, `Destination` and the `fin.*` payloads, PERD 34.4 [REC]; `readerror.go`; `sourceread_bridge.go`; `tushe_log.go`) moved to the connector package [`finread`](finread/) in PCK-07 B2 (A1052): a connector's own types, no longer in the core's port layer. The core's generic ports are in [`ports`](../ports/README.md).
+- Tests: `no_case_system_test.go` (no path to a case system comes back); the others moved with their files. Children: [`synthetic_tushe`](synthetic_tushe/README.md), [`outcome_e2e`](outcome_e2e.md), `exposure_e2e` (tests only, no README: its notes are comments in `boundary_test.go`).
 
 ## What is not done
 

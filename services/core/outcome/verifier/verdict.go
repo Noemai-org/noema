@@ -43,7 +43,7 @@ func (r *run) store(d decision) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("verifier: canonical verdict: %w", err)
 	}
-	sig, err := r.v.cfg.Signer.Sign(canonical)
+	sig, err := r.v.cfg.Signer.Sign(r.ctx, canonical)
 	if err != nil {
 		return Result{}, fmt.Errorf("verifier: sign verdict: %w", err)
 	}

@@ -1,7 +1,6 @@
 package reconstruct
 
 import (
-	"reflect"
 	"testing"
 	"time"
 
@@ -41,8 +40,8 @@ func TestAPolicyEvaluationIsServedWithItsRulesWhicheverVersionRecordedIt(t *test
 	for _, version := range []string{"3.0", "4.10"} {
 		res := served(t, policyRow(t, version, stored), "ten_synth01", "corr_pol00001", Options{Payloads: true})
 		b := decodeBody(t, res.Body)
-		if res.Omitted != 0 || res.Dropped != 0 || len(b.Payloads) != 1 || !reflect.DeepEqual(b.Payloads[0].Payload, stored) {
-			t.Errorf("%s: served %+v (omitted %d, dropped %d), want %v", version, b.Payloads, res.Omitted, res.Dropped, stored)
+		if res.Omitted != 0 || res.Dropped != 0 || len(b.Payloads) != 0 { // v5 names no POLICY_EVALUATED payload: its reason codes never reach the client (the ruling of 27 Dec 2026)
+			t.Errorf("%s: served %+v (omitted %d, dropped %d), want no payload (stored %v)", version, b.Payloads, res.Omitted, res.Dropped, stored)
 		}
 	}
 }
@@ -54,8 +53,8 @@ func TestAPolicyEvaluationRecordedBeforeTheMinorStillVerifiesAndTheViewIsServed(
 	if string(res.Body) != string(plain.Body) {
 		t.Errorf("the body with payloads is %s, want the body without: %s", res.Body, plain.Body)
 	}
-	if res.Omitted != 1 { // the payload is not of the contract: it is left out whole and counted, never served short
-		t.Errorf("omitted %d, want 1", res.Omitted)
+	if res.Omitted != 0 { // no POLICY_EVALUATED payload entry is built at all under v5, so nothing is left out and counted
+		t.Errorf("omitted %d, want 0", res.Omitted)
 	}
 }
 

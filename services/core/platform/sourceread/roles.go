@@ -20,7 +20,7 @@ const (
 // Known says whether r is one of the closed list.
 func (r SourceRole) Known() bool {
 	switch r {
-	case RoleQuantityMinor, RoleUnit, RoleOccurredAt, RoleDirection, RolePartyName, RolePartyKnown, RolePartyOrdinal, RoleContainerSuffix:
+	case RoleQuantityMinor, RoleUnit, RoleOccurredAt, RoleDirection, RolePartyName, RolePartyKnown, RolePartyOrdinal, RoleContainerSuffix, RolePartySuffix:
 		return true
 	}
 	return false

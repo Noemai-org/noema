@@ -192,3 +192,11 @@ First try of the three boundary-test mutants survived (the test passed on a clea
 - Open questions: Decisions 1 to 4 above (Founder or Architect).
 - Files to read first: `platform/signer/signer.go`, `execution/signing/signing.go` (`SignWith`, `signCanon`, `tagOwners`), `trust/custody/custody.go`, `docs/security/key-management.md`.
 - Do not touch: migration 0013's verification; `qualsig` until the Architect rules.
+
+# Session 2026-12-28 · SEC-21 (IO, review findings on #1691 and #1692)
+
+## Session summary
+- What changed: #1691 `09acf609f`: `signing.Key` no longer has an exported `Sign` over raw bytes; the ring signs through an unexported `ringSigner`, so a holder of `Ring.Newest()` can sign nothing outside `signCanon`'s tag and owner checks (EL P2, SR2 condition 2). The `tagOwners` comment now says that a Record event has no owner there and that "signer is the emitter" rests on `record/verify` (K1) and the database (EL P3). #1692: the `signing-ring-load` rule and the import-graph test resolve the import path, so an import alias, a dot import and a function value are found (EL P2, SR2 condition 2; canaries `signing-ring-load__alias`, `__dot`, `__value`).
+- Tests: `TestAKeyTheRingHandsOutCannotSignARawMessage` (red `4e6968d7f`, fails at `signer_seam_test.go:257`), `TestTheLoadRingWalkResolvesAnAliasADotImportAndAFunctionValue` and the three canaries (red `3e4c00b1c`; first failing `ring_load_boundary_test.go:82`, "alias: a use of the ring loader was not found"). Both reds were run locally; CI did not run them (A770: red not observed in CI: queue).
+- Not fixable here: the CI result of the three original reds (`e38ebcf03`, `35b42c1fc`, `b1fefb4be`) is IL's or the Steward's to post; CONFLICT 1 (key-ID names) waits for the Founder or Architect; the rotation and revocation procedures for the file-ring identities and the DEBT-01 evidence stay in "Not done" above; `trustkey.Load` is Trust-only and is held by `trust/custody/boundary_test.go`, not by this rule.
+- Debt entries: none.

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/adapters/targetread"
 )
@@ -149,8 +149,8 @@ func TestTheTwoReadPathsGiveTheSameCandidatesAndLedgerForOneFixture(t *testing.T
 	}
 	compared, suffixes := 0, 0
 	for principal := range doc.Standin.Principals {
-		who := adapters.Scope{TenantID: "ten_aa", PrincipalID: principal}
-		q := adapters.TransactionQuery{Limit: adapters.MaxCandidatePage}
+		who := finread.Scope{TenantID: "ten_aa", PrincipalID: principal}
+		q := finread.TransactionQuery{Limit: finread.MaxCandidatePage}
 		a, err1 := standin.FindCandidates(deadline(t), who, q)
 		b, err2 := target.FindCandidates(deadline(t), who, q)
 		for i := range b.Items {

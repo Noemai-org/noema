@@ -16,6 +16,7 @@
     "approval-packet-view.v1.json",
     "approval-packet.v1.json",
     "clarification.v1.json",
+    "clarification.v2.json",
     "confirmation-request.v1.json",
     "errors.v2.json",
     "noema-resolution.v1.json",

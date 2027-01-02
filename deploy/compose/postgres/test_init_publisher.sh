@@ -6,13 +6,14 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/bin" "$work/secrets/emitter_logins" "$work/secrets/policy_publisher_logins"
+mkdir -p "$work/bin" "$work/secrets/emitter_logins" "$work/secrets/policy_publisher_logins" "$work/secrets/power_logins"
 cat > "$work/bin/psql" <<'EOF'
 #!/bin/sh
 { printf 'ARGS %s\n' "$*"; cat; } >> "$PSQL_LOG"
 EOF
 chmod +x "$work/bin/psql"
-for n in noema_core_password temporal_password noema_migrator_password noema_verify_password noema_verify_result_password evidence_verify_password noema_tenant_login_password; do echo "synthetic-$n" > "$work/secrets/$n"; done
+for n in noema_core_password temporal_password noema_migrator_password noema_verify_password noema_verify_result_password evidence_verify_password; do echo "synthetic-$n" > "$work/secrets/$n"; done
+for t in ten_aa ten_bb; do for g in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do echo "synthetic-power-${g}__${t}" > "$work/secrets/power_logins/${g}__${t}"; done; done
 echo "synthetic-emitter-ten_aa" > "$work/secrets/emitter_logins/ten_aa__core-edge"
 echo "synthetic-emitter-ten_bb" > "$work/secrets/emitter_logins/ten_bb__core-edge"
 echo "synthetic-publisher-ten_aa" > "$work/secrets/policy_publisher_logins/ten_aa"
@@ -30,7 +31,10 @@ bad() { rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; }
 bad; rm "$work/bad/policy_publisher_logins/ten_bb"; refuses "a missing publisher secret"
 bad; : > "$work/bad/policy_publisher_logins/ten_aa"; refuses "an empty publisher secret"
 bad; cp "$work/bad/noema_core_password" "$work/bad/policy_publisher_logins/ten_aa"; refuses "a publisher secret equal to the core's password"
-bad; cp "$work/bad/noema_tenant_login_password" "$work/bad/policy_publisher_logins/ten_bb"; refuses "a publisher secret equal to the shared tenant password"
+bad; rm "$work/bad/power_logins/record_read__ten_bb"; refuses "a missing power login secret (SEC-15)"
+bad; cp "$work/bad/power_logins/trust_rw__ten_aa" "$work/bad/power_logins/execution_rw__ten_bb"; refuses "one secret for two power logins (SEC-15)"
+bad; cp "$work/bad/noema_core_password" "$work/bad/power_logins/outcome_rw__ten_aa"; refuses "a power login secret equal to the core's password (SEC-15)"
+bad; cp "$work/bad/power_logins/trust_rw__ten_aa" "$work/bad/policy_publisher_logins/ten_bb"; refuses "a publisher secret equal to a power login's secret (SEC-15)"
 bad; cp "$work/bad/emitter_logins/ten_aa__core-edge" "$work/bad/policy_publisher_logins/ten_aa"; refuses "a publisher secret equal to an emitter secret"
 bad; cp "$work/bad/policy_publisher_logins/ten_aa" "$work/bad/policy_publisher_logins/ten_bb"; refuses "two publisher logins with one secret"
 

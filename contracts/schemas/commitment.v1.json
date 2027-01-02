@@ -1,0 +1,279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/commitment.v1.json",
+  "title": "Commitment (ING-01)",
+  "description": "ING-01 (design v4.3 §11; A2079 to A2084; REQ-EXE-014; INV-37 gains the send-by time): the point of no return. One transaction checks the grant (valid, unexpired, unused) and uses it, checks policy and every switch at their current versions, checks again every authority fact that can change, reserves the effect identity and every limit, fixes the exact command, target, values and send-by time, and appends the Record entries. No outside call happens inside it. Every commitment carries a send-by time; the time remaining, on a clock that never goes backwards, is the network call's own deadline. An automatic second attempt needs a target fence; without one a person decides and is told a late send is possible. Noema sends at most once: no worker redelivers, and no client, proxy or gateway resends (A2081). The connector checks the grant again before calling, as a second lock, not a second decision-maker (A2083). Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's major and minor version; this file is major 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "commitment_id": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/CommitmentId"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
+    },
+    "decision_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
+    },
+    "grant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/GrantId"
+    },
+    "envelope_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+    },
+    "effect_id": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectId"
+    },
+    "attempt_id": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/AttemptId"
+    },
+    "checks": {
+      "$ref": "#/$defs/Checks"
+    },
+    "command": {
+      "$ref": "#/$defs/Command"
+    },
+    "send_by": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+    },
+    "absence": {
+      "$ref": "#/$defs/AbsenceRule"
+    },
+    "target_fences": {
+      "description": "The fences the target offers for this operation, from the connector's qualification record (design §11.2, §11.5).",
+      "type": "array",
+      "items": {
+        "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetFence"
+      },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "automatic_second_attempt": {
+      "description": "Whether an automatic second attempt may follow a proven absence. False whenever target_fences is empty (design §11.2 point 3; G6).",
+      "type": "boolean"
+    },
+    "committed_at": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "commitment_id",
+    "tenant_id",
+    "decision_id",
+    "grant_id",
+    "envelope_hash",
+    "effect_id",
+    "attempt_id",
+    "checks",
+    "command",
+    "send_by",
+    "absence",
+    "target_fences",
+    "automatic_second_attempt",
+    "committed_at"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "target_fences": {
+            "maxItems": 0
+          }
+        },
+        "required": [
+          "target_fences"
+        ]
+      },
+      "then": {
+        "properties": {
+          "automatic_second_attempt": {
+            "const": false
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "EnterpriseFact": {
+      "description": "An authority fact held by the enterprise (design §11.1). The gap between a revocation in the enterprise and Noema learning of it is stated, never hidden.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "const": "PASSED"
+        },
+        "as_of": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "learned_by": {
+          "description": "How Noema learned the enterprise fact: by the enterprise's signal or by its own read within the operation's freshness limit; older means a fresh read before commitment (design §11.1).",
+          "type": "string",
+          "enum": [
+            "SIGNAL",
+            "READ"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "as_of",
+        "learned_by"
+      ],
+      "additionalProperties": false
+    },
+    "AuthorityRecheck": {
+      "description": "Every authority fact that can change, checked again inside the commitment transaction (design §11.1 table, A2079). Held by Noema: exact, read inside the transaction.",
+      "type": "object",
+      "properties": {
+        "deployment_active_key_unrevoked": {
+          "const": "PASSED"
+        },
+        "permission_active_at_version": {
+          "const": "PASSED"
+        },
+        "delegation_links_valid": {
+          "enum": [
+            "PASSED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "confirmation_unused_for_this_action": {
+          "enum": [
+            "PASSED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "attestation_pass_valid_same_interaction": {
+          "enum": [
+            "PASSED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "acting_principal_active": {
+          "$ref": "#/$defs/EnterpriseFact"
+        }
+      },
+      "required": [
+        "deployment_active_key_unrevoked",
+        "permission_active_at_version",
+        "delegation_links_valid",
+        "confirmation_unused_for_this_action",
+        "attestation_pass_valid_same_interaction",
+        "acting_principal_active"
+      ],
+      "additionalProperties": false
+    },
+    "Checks": {
+      "description": "The six steps of design §11.1, done by one database transaction, all or none. A commitment exists only when every step passed, so each reads PASSED; a failed step commits and sends nothing.",
+      "type": "object",
+      "properties": {
+        "grant_valid_unexpired_unused": {
+          "const": "PASSED"
+        },
+        "policy_and_switches_current": {
+          "const": "PASSED"
+        },
+        "authority_rechecked": {
+          "$ref": "#/$defs/AuthorityRecheck"
+        },
+        "effect_and_limits_reserved": {
+          "const": "PASSED"
+        },
+        "command_fixed": {
+          "const": "PASSED"
+        },
+        "record_appended": {
+          "const": "PASSED"
+        }
+      },
+      "required": [
+        "grant_valid_unexpired_unused",
+        "policy_and_switches_current",
+        "authority_rechecked",
+        "effect_and_limits_reserved",
+        "command_fixed",
+        "record_appended"
+      ],
+      "additionalProperties": false
+    },
+    "Command": {
+      "description": "The exact command, target and values, fixed at commitment (design §11.1 step 5).",
+      "type": "object",
+      "properties": {
+        "operation": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationRef"
+        },
+        "records": {
+          "description": "Exactly one record per action in the first release (design §11.7, A2084). The format holds a list; the list can never grow after the grant.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecordTarget"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "values_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+        }
+      },
+      "required": [
+        "operation",
+        "records",
+        "values_hash"
+      ],
+      "additionalProperties": false
+    },
+    "RecordTarget": {
+      "description": "One record and the version decided.",
+      "type": "object",
+      "properties": {
+        "target_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetRef"
+        },
+        "target_version": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        }
+      },
+      "required": [
+        "target_ref",
+        "target_version"
+      ],
+      "additionalProperties": false
+    },
+    "AbsenceRule": {
+      "description": "'Did not happen' is counted from the send-by time, plus the target's processing and settling time, plus the largest clock difference allowed between Noema's machines (design §11.2, A2080). Each is a required setting with no value in this contract (A2101).",
+      "type": "object",
+      "properties": {
+        "send_by": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "target_processing_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "target_settle_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "allowed_clock_difference_seconds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "send_by",
+        "target_processing_seconds",
+        "target_settle_seconds",
+        "allowed_clock_difference_seconds"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

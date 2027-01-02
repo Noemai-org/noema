@@ -2,6 +2,7 @@ package grants
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"encoding/hex"
 	"encoding/json"
@@ -161,7 +162,10 @@ func (i *Issuer) begin(d decide.Decision, s Step) (parts, error) {
 
 // Issue builds, signs and returns the grant for one write plan step of an ALLOW decision. It issues nothing for any other outcome or for
 // a decision without a complete basis, and it checks the result against the grant contract before returning it.
-func (i *Issuer) Issue(d decide.Decision, s Step) (contracts.DecisionGrantV1, error) {
+func (i *Issuer) Issue(ctx context.Context, d decide.Decision, s Step) (contracts.DecisionGrantV1, error) {
+	if err := ctx.Err(); err != nil {
+		return contracts.DecisionGrantV1{}, fmt.Errorf("grants: no grant: %w", err)
+	}
 	if s.Agent != nil {
 		return contracts.DecisionGrantV1{}, fmt.Errorf("%w: an agent's step is issued a v2 grant, which carries the actor (BEN-39 P5b)", ErrStep)
 	}
@@ -188,7 +192,7 @@ func (i *Issuer) Issue(d decide.Decision, s Step) (contracts.DecisionGrantV1, er
 		return contracts.DecisionGrantV1{}, fmt.Errorf("%w: %v", ErrStep, err)
 	}
 	// the signature covers the domain label, a 0x00 byte and the JCS bytes (ruling of 8 Nov 2026 on noema#292)
-	sig, err := i.signer.Sign(crypto.GrantSigningMessage(canon))
+	sig, err := i.signer.Sign(ctx, crypto.GrantSigningMessage(canon))
 	if err != nil {
 		return contracts.DecisionGrantV1{}, fmt.Errorf("grants: sign: %w", err)
 	}

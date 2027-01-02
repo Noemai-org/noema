@@ -32,7 +32,7 @@ func renamed(t *testing.T) candidatefields.Table {
 }
 
 func TestTheReaderFillsTheFieldsByRoleWhateverTheyAreCalled(t *testing.T) {
-	r, err := candidates_api.New(candidates_api.Config{Source: world(), Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: renamed(t)})
+	r, err := candidates_api.New(candidates_api.Config{Source: via(world()), SourceID: tSource, Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: renamed(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestADeclaredFilterTheReaderHasNoWayToApplyIsRefused(t *testing.T) {
 		t.Fatalf("the table: %v", err)
 	}
 	s := world()
-	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: tb})
+	r, err := candidates_api.New(candidates_api.Config{Source: via(s), SourceID: tSource, Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: tb})
 	if err != nil {
 		t.Fatal(err)
 	}

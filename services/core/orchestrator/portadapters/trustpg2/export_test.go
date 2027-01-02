@@ -69,7 +69,7 @@ func (r Requests) Open(ctx context.Context, n NewRequest) (string, error) {
 		if n.Forge != nil {
 			n.Forge(&body)
 		}
-		s, err := grants.SignConfirmationRequestBody(n.Signer, body)
+		s, err := grants.SignConfirmationRequestBody(ctx, n.Signer, body)
 		if err != nil {
 			return "", fmt.Errorf("trustpg2: sign: %w", err)
 		}

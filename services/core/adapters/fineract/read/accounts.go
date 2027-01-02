@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/adapters/targetread"
 )
 
@@ -35,7 +35,7 @@ type AccountsConfig struct {
 	HTTP                          *http.Client
 }
 
-// Accounts answers adapters.Transactions, adapters.Ledger and Owner. The principal's accounts are the identity service's answer for the session's
+// Accounts answers finread.Transactions, finread.Ledger and Owner. The principal's accounts are the identity service's answer for the session's
 // principal, and no other account is read (INV-12).
 type Accounts struct {
 	tenant, prefix, label string
@@ -57,14 +57,14 @@ var (
 	preRe = regexp.MustCompile(`\A[a-z]+\.[a-z_]+:\z`)
 )
 
-func fail(f adapters.ReadFailure, code, hash string) error {
-	return &adapters.ReadError{Failure: f, RawCode: code, RawHash: hash}
+func fail(f finread.ReadFailure, code, hash string) error {
+	return &finread.ReadError{Failure: f, RawCode: code, RawHash: hash}
 }
 
 var (
-	_ adapters.Transactions = (*Accounts)(nil)
-	_ adapters.Ledger       = (*Accounts)(nil)
-	_ targetread.Owner      = (*Accounts)(nil)
+	_ finread.Transactions = (*Accounts)(nil)
+	_ finread.Ledger       = (*Accounts)(nil)
+	_ targetread.Owner     = (*Accounts)(nil)
 )
 
 const maxStatement = 1 << 20
@@ -110,52 +110,52 @@ func (a *Accounts) get(req *http.Request) ([]byte, http.Header, error) {
 	req.Header.Set("Accept", "application/json")
 	res, err := a.http.Do(req)
 	if err != nil {
-		return nil, nil, fail(adapters.ReadUnavailable, "ADAPTER:TRANSPORT", "")
+		return nil, nil, fail(finread.ReadUnavailable, "ADAPTER:TRANSPORT", "")
 	}
 	defer func() { _ = res.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxStatement+1))
 	if err != nil {
-		return nil, nil, fail(adapters.ReadUnavailable, "ADAPTER:TRANSPORT", "")
+		return nil, nil, fail(finread.ReadUnavailable, "ADAPTER:TRANSPORT", "")
 	}
 	code := strconv.Itoa(res.StatusCode)
 	switch res.StatusCode {
 	case http.StatusOK:
 		if len(raw) > maxStatement {
-			return nil, nil, fail(adapters.ReadMalformed, code, "")
+			return nil, nil, fail(finread.ReadMalformed, code, "")
 		}
 		return raw, res.Header, nil
 	case http.StatusNotFound:
-		return nil, nil, fail(adapters.ReadNotFound, code, "")
+		return nil, nil, fail(finread.ReadNotFound, code, "")
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return nil, nil, fail(adapters.ReadUnauthorized, code, "")
+		return nil, nil, fail(finread.ReadUnauthorized, code, "")
 	default:
-		return nil, nil, fail(adapters.ReadUnavailable, code, "")
+		return nil, nil, fail(finread.ReadUnavailable, code, "")
 	}
 }
 
 // own returns the account references of the session's principal, from the identity service.
-func (a *Accounts) own(ctx context.Context, scope adapters.Scope) ([]string, error) {
+func (a *Accounts) own(ctx context.Context, scope finread.Scope) ([]string, error) {
 	if _, ok := ctx.Deadline(); !ok {
-		return nil, fail(adapters.ReadInvalid, "ADAPTER:NO_DEADLINE", "")
+		return nil, fail(finread.ReadInvalid, "ADAPTER:NO_DEADLINE", "")
 	}
 	if err := scope.Validate(); err != nil {
 		return nil, err
 	}
 	if scope.TenantID != a.tenant {
-		return nil, fail(adapters.ReadUnauthorized, "ADAPTER:TENANT", "")
+		return nil, fail(finread.ReadUnauthorized, "ADAPTER:TENANT", "")
 	}
 	if !refRe.MatchString(scope.PrincipalID) {
-		return nil, fail(adapters.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
+		return nil, fail(finread.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.identity.BaseURL+"/v1/principals/"+scope.PrincipalID+"?"+url.Values{"tenant_id": {a.tenant}}.Encode(), nil)
 	if err != nil {
-		return nil, fail(adapters.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
+		return nil, fail(finread.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
 	}
 	req.Header.Set("Authorization", "Bearer "+a.identity.token)
 	raw, header, err := a.get(req)
-	var re *adapters.ReadError
-	if errors.As(err, &re) && re.Failure == adapters.ReadNotFound {
-		return nil, fail(adapters.ReadUnauthorized, "ADAPTER:UNKNOWN_PRINCIPAL", "") // a principal the identity service does not hold may read nothing
+	var re *finread.ReadError
+	if errors.As(err, &re) && re.Failure == finread.ReadNotFound {
+		return nil, fail(finread.ReadUnauthorized, "ADAPTER:UNKNOWN_PRINCIPAL", "") // a principal the identity service does not hold may read nothing
 	}
 	if err != nil {
 		return nil, err
@@ -167,7 +167,7 @@ func (a *Accounts) own(ctx context.Context, scope adapters.Scope) ([]string, err
 		} `json:"principal"`
 	}
 	if header.Get(a.identity.SyntheticHeader) != "true" || json.Unmarshal(raw, &got) != nil || got.Principal.PrincipalID != scope.PrincipalID || got.Principal.AccountRefs == nil {
-		return nil, fail(adapters.ReadMalformed, "200", "")
+		return nil, fail(finread.ReadMalformed, "200", "")
 	}
 	return got.Principal.AccountRefs, nil
 }
@@ -191,23 +191,23 @@ type statement struct {
 }
 
 // statements reads each named account once. Every account must be mapped, and must say it is the one asked for.
-func (a *Accounts) statements(ctx context.Context, accountRefs []string) ([]statement, adapters.Provenance, error) {
+func (a *Accounts) statements(ctx context.Context, accountRefs []string) ([]statement, finread.Provenance, error) {
 	hash := sha256.New()
 	var out []statement
 	for _, ref := range accountRefs {
 		id, mapped := a.ids[ref]
 		if !mapped {
-			return nil, adapters.Provenance{}, fail(adapters.ReadUnavailable, "ADAPTER:ACCOUNT_UNMAPPED", "")
+			return nil, finread.Provenance{}, fail(finread.ReadUnavailable, "ADAPTER:ACCOUNT_UNMAPPED", "")
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.core.BaseURL+"/v1/savingsaccounts/"+strconv.FormatInt(id, 10)+"?associations=transactions", nil)
 		if err != nil {
-			return nil, adapters.Provenance{}, fail(adapters.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
+			return nil, finread.Provenance{}, fail(finread.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
 		}
 		req.SetBasicAuth(a.core.User, a.password)
 		req.Header.Set("Fineract-Platform-TenantId", a.core.Tenant)
 		raw, _, err := a.get(req)
 		if err != nil {
-			return nil, adapters.Provenance{}, err
+			return nil, finread.Provenance{}, err
 		}
 		var got struct {
 			ExternalID string `json:"externalId"`
@@ -218,12 +218,12 @@ func (a *Accounts) statements(ctx context.Context, accountRefs []string) ([]stat
 			Transactions []bankRow `json:"transactions"`
 		}
 		if json.Unmarshal(raw, &got) != nil || got.ExternalID != ref || got.Currency.Code == "" || got.Currency.Decimals < 0 || got.Currency.Decimals > 6 {
-			return nil, adapters.Provenance{}, fail(adapters.ReadMalformed, "200", "")
+			return nil, finread.Provenance{}, fail(finread.ReadMalformed, "200", "")
 		}
 		_, _ = hash.Write(raw)
 		out = append(out, statement{accountRef: ref, currency: got.Currency.Code, decimals: got.Currency.Decimals, rows: got.Transactions})
 	}
-	return out, adapters.Provenance{RawHash: "sha256:" + hex.EncodeToString(hash.Sum(nil)), DataSource: a.label, Synthetic: true}, nil
+	return out, finread.Provenance{RawHash: "sha256:" + hex.EncodeToString(hash.Sum(nil)), DataSource: a.label, Synthetic: true}, nil
 }
 
 // postingNote is the one form of the text the seed writes on a posting (A989): the account system keeps only a day and names no counterparty. The field
@@ -273,29 +273,29 @@ func minorUnits(n json.Number, decimals int) (int64, bool) {
 	return r.Num().Int64(), true
 }
 
-// FindCandidates implements adapters.Transactions. A row that cannot be read as a transaction leaves the page incomplete: it proves no absence (A989).
-func (a *Accounts) FindCandidates(ctx context.Context, scope adapters.Scope, q adapters.TransactionQuery) (adapters.CandidatePage, error) {
+// FindCandidates implements finread.Transactions. A row that cannot be read as a transaction leaves the page incomplete: it proves no absence (A989).
+func (a *Accounts) FindCandidates(ctx context.Context, scope finread.Scope, q finread.TransactionQuery) (finread.CandidatePage, error) {
 	if err := q.Validate(); err != nil {
-		return adapters.CandidatePage{}, err
+		return finread.CandidatePage{}, err
 	}
 	if q.Cursor != "" {
-		return adapters.CandidatePage{}, &adapters.ReadError{Failure: adapters.ReadInvalid, RawCode: "FIN:CURSOR_UNSUPPORTED"}
+		return finread.CandidatePage{}, &finread.ReadError{Failure: finread.ReadInvalid, RawCode: "FIN:CURSOR_UNSUPPORTED"}
 	}
 	accounts, err := a.own(ctx, scope)
 	if err != nil {
-		return adapters.CandidatePage{}, err
+		return finread.CandidatePage{}, err
 	}
 	if q.AccountRef != "" {
 		if !slices.Contains(accounts, q.AccountRef) {
-			return adapters.CandidatePage{}, fail(adapters.ReadNotFound, "ADAPTER:NOT_IN_SCOPE", "")
+			return finread.CandidatePage{}, fail(finread.ReadNotFound, "ADAPTER:NOT_IN_SCOPE", "")
 		}
 		accounts = []string{q.AccountRef}
 	}
 	statements, provenance, err := a.statements(ctx, accounts)
 	if err != nil {
-		return adapters.CandidatePage{}, err
+		return finread.CandidatePage{}, err
 	}
-	page := adapters.CandidatePage{Complete: true, Provenance: provenance}
+	page := finread.CandidatePage{Complete: true, Provenance: provenance}
 	at := map[string]time.Time{}
 	from, _ := time.Parse(time.RFC3339, q.From) // Validate has parsed both
 	to, _ := time.Parse(time.RFC3339, q.To)
@@ -313,10 +313,10 @@ func (a *Accounts) FindCandidates(ctx context.Context, scope adapters.Scope, q a
 				page.Complete = false
 				continue
 			}
-			c := adapters.Candidate{TransactionRef: a.prefix + row.ExternalID, AccountRef: s.accountRef, Direction: adapters.DirectionIncoming,
+			c := finread.Candidate{TransactionRef: a.prefix + row.ExternalID, AccountRef: s.accountRef, Direction: finread.DirectionIncoming,
 				AmountMinor: amount, Currency: s.currency, Counterparty: *n.Counterparty, OccurredAt: n.At}
 			if row.Type.Withdrawal {
-				c.Direction = adapters.DirectionOutgoing
+				c.Direction = finread.DirectionOutgoing
 			}
 			when, _ := time.Parse(time.RFC3339, n.At) // readNote has parsed it
 			if c.Validate() != nil {
@@ -332,7 +332,7 @@ func (a *Accounts) FindCandidates(ctx context.Context, scope adapters.Scope, q a
 		}
 	}
 	if len(page.Items) > q.Limit {
-		return adapters.CandidatePage{}, fail(adapters.ReadMalformed, "200", provenance.RawHash) // never cut: that would hide some
+		return finread.CandidatePage{}, fail(finread.ReadMalformed, "200", provenance.RawHash) // never cut: that would hide some
 	}
 	sort.SliceStable(page.Items, func(i, j int) bool {
 		x, y := page.Items[i].TransactionRef, page.Items[j].TransactionRef
@@ -345,18 +345,18 @@ func (a *Accounts) FindCandidates(ctx context.Context, scope adapters.Scope, q a
 }
 
 // posting finds the principal's one posting of a transaction. A transaction of another principal and one that does not exist are the same answer.
-func (a *Accounts) posting(ctx context.Context, scope adapters.Scope, ref string) (statement, bankRow, adapters.Provenance, error) {
+func (a *Accounts) posting(ctx context.Context, scope finread.Scope, ref string) (statement, bankRow, finread.Provenance, error) {
 	id, prefixed := strings.CutPrefix(ref, a.prefix)
 	if !prefixed || !refRe.MatchString(id) {
-		return statement{}, bankRow{}, adapters.Provenance{}, fail(adapters.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
+		return statement{}, bankRow{}, finread.Provenance{}, fail(finread.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
 	}
 	accounts, err := a.own(ctx, scope)
 	if err != nil {
-		return statement{}, bankRow{}, adapters.Provenance{}, err
+		return statement{}, bankRow{}, finread.Provenance{}, err
 	}
 	statements, provenance, err := a.statements(ctx, accounts)
 	if err != nil {
-		return statement{}, bankRow{}, adapters.Provenance{}, err
+		return statement{}, bankRow{}, finread.Provenance{}, err
 	}
 	var in statement
 	var found []bankRow
@@ -369,48 +369,48 @@ func (a *Accounts) posting(ctx context.Context, scope adapters.Scope, ref string
 	}
 	switch len(found) {
 	case 0:
-		return statement{}, bankRow{}, adapters.Provenance{}, fail(adapters.ReadNotFound, "ADAPTER:NOT_IN_SCOPE", "")
+		return statement{}, bankRow{}, finread.Provenance{}, fail(finread.ReadNotFound, "ADAPTER:NOT_IN_SCOPE", "")
 	case 1:
 		return in, found[0], provenance, nil
 	default:
-		return statement{}, bankRow{}, adapters.Provenance{}, fail(adapters.ReadMalformed, "200", provenance.RawHash)
+		return statement{}, bankRow{}, finread.Provenance{}, fail(finread.ReadMalformed, "200", provenance.RawHash)
 	}
 }
 
 // Owns implements Owner, for the reads of the services that know no principal.
-func (a *Accounts) Owns(ctx context.Context, scope adapters.Scope, transactionRef string) (bool, error) {
+func (a *Accounts) Owns(ctx context.Context, scope finread.Scope, transactionRef string) (bool, error) {
 	_, _, _, err := a.posting(ctx, scope, transactionRef)
-	var re *adapters.ReadError
-	if errors.As(err, &re) && re.Failure == adapters.ReadNotFound {
+	var re *finread.ReadError
+	if errors.As(err, &re) && re.Failure == finread.ReadNotFound {
 		return false, nil
 	}
 	return err == nil, err
 }
 
-// LedgerEntries implements adapters.Ledger. What the posting does not say is unavailable, never guessed: a note that cannot be read, and a reversal
+// LedgerEntries implements finread.Ledger. What the posting does not say is unavailable, never guessed: a note that cannot be read, and a reversal
 // whose time is not known.
-func (a *Accounts) LedgerEntries(ctx context.Context, scope adapters.Scope, transactionRef string) (adapters.LedgerRead, error) {
+func (a *Accounts) LedgerEntries(ctx context.Context, scope finread.Scope, transactionRef string) (finread.LedgerRead, error) {
 	s, row, provenance, err := a.posting(ctx, scope, transactionRef)
 	if err != nil {
-		return adapters.LedgerRead{}, err
+		return finread.LedgerRead{}, err
 	}
-	unknown := adapters.LedgerRead{Unavailable: true, Provenance: provenance}
+	unknown := finread.LedgerRead{Unavailable: true, Provenance: provenance}
 	n, readable := readNote(row.Note)
 	amount, exact := minorUnits(row.Amount, s.decimals)
 	if !readable || n.Opening || !exact || row.Type.Deposit == row.Type.Withdrawal || (row.Reversed && n.ReversedAt == "") {
 		return unknown, nil
 	}
 	id := strings.TrimPrefix(transactionRef, a.prefix)
-	entry := adapters.LedgerEntry{EntryID: "le_" + id + "_1", AccountRef: s.accountRef, TransactionRef: transactionRef, EntryType: adapters.EntryCredit,
-		AmountMinor: amount, Currency: s.currency, PostingStatus: adapters.PostingPosted, PostedAt: n.At, Version: 1}
+	entry := finread.LedgerEntry{EntryID: "le_" + id + "_1", AccountRef: s.accountRef, TransactionRef: transactionRef, EntryType: finread.EntryCredit,
+		AmountMinor: amount, Currency: s.currency, PostingStatus: finread.PostingPosted, PostedAt: n.At, Version: 1}
 	if row.Type.Withdrawal {
-		entry.EntryType = adapters.EntryDebit
+		entry.EntryType = finread.EntryDebit
 	}
-	out := adapters.LedgerRead{Provenance: provenance, Entries: []adapters.LedgerEntry{entry}}
+	out := finread.LedgerRead{Provenance: provenance, Entries: []finread.LedgerEntry{entry}}
 	if row.Reversed {
-		out.Entries[0].PostingStatus, out.Entries[0].Version = adapters.PostingReversed, 2
+		out.Entries[0].PostingStatus, out.Entries[0].Version = finread.PostingReversed, 2
 		reversal := entry
-		reversal.EntryID, reversal.EntryType, reversal.PostedAt = "le_"+id+"_2", adapters.EntryReversal, n.ReversedAt
+		reversal.EntryID, reversal.EntryType, reversal.PostedAt = "le_"+id+"_2", finread.EntryReversal, n.ReversedAt
 		out.Entries = append(out.Entries, reversal)
 	}
 	for _, e := range out.Entries {

@@ -88,7 +88,7 @@ func (w *world) makeRemedySlot(t *testing.T, exec *pgxpool.Pool, state string) {
 // executionSigner signs as core-execution with the world's own SYNTHETIC key, the one this database already holds for that identity (the receipts are signed with it).
 type executionSigner struct{ k sigfixture.Key }
 
-func (e executionSigner) SignRecordEvent(body map[string]any) (string, string, []byte, error) {
+func (e executionSigner) SignRecordEvent(ctx context.Context, body map[string]any) (string, string, []byte, error) {
 	jcs, err := crypto.CanonicalJSON(body)
 	if err != nil {
 		return "", "", nil, err
