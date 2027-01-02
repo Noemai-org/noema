@@ -67,7 +67,7 @@ class Overlay(unittest.TestCase):
         text = (COMPOSE / OVERLAY).read_text(encoding="utf-8")
         for var in required - self.rule.FIXED:
             self.assertRegex(text, rf"\$\{{{var}:\?")
-        for host_path in ("NOEMA_SANDBOX_SESSIONS_FILE", self.rule.CREDENTIAL_VAR, self.rule.SCENARIOS_VAR):
+        for host_path in ("NOEMA_SANDBOX_SESSIONS_FILE", self.rule.CREDENTIAL_VAR, self.rule.READ_VAR, self.rule.WRITE_VAR, self.rule.SCENARIOS_VAR):
             self.assertRegex(text, rf"\$\{{{host_path}:\?")
 
     def test_the_mounted_benchmark_files_are_the_imports_of_the_job_and_nothing_of_the_oracle(self) -> None:

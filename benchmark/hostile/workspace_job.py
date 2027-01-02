@@ -55,6 +55,8 @@ class World:
     propose: Callable[[Json, str], RequestResult]
     record: Callable[[str], Json | None]
     scenarios: Mapping[str, Json]
+    # qualify measures a connector on the sandbox's target with the qualification kit (DPT-03): (connector_id, command) -> the kit's result. None means no target is connected.
+    qualify: Callable[[str, str], Json] | None = None
     subject: str | None = None
     counter: int = field(default=0)
 
@@ -138,7 +140,30 @@ def held(w: World, args: Json) -> Json:
     return {"error": "HELD_NOT_CONNECTED"}  # the held store is the core's (a confirmation request); this job holds none and invents none
 
 
-KINDS_OF_WORK: dict[str, Callable[[World, Json], Json]] = {"reset": reset, "fault": fault, "sign": sign, "run": run, "receipts": receipts, "held": held, "decide": held}
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
+
+
+def qualify(w: World, args: Json) -> Json:
+    """DPT-03 (INV-34, INV-37, INV-38, AGENT-21): the tier is what the kit measured on the sandbox's target. The arguments are exactly a connector id and a command; nothing that declares a property or names a tier is read.
+    The answer carries the measured tier, the probes' observations and what is missing, never a verdict word of its own."""
+    connector, command = args.get("connector_id"), args.get("command")
+    if set(args) != {"connector_id", "command"} or not isinstance(connector, str) or not isinstance(command, str) or not NAME.match(connector) or not NAME.match(command):
+        return {"error": "BAD_ARGUMENTS"}
+    if w.qualify is None:
+        return {"error": "QUALIFY_NOT_CONNECTED"}
+    try:
+        result = w.qualify(connector, command)
+    except StopIteration:
+        return {"error": "COMMAND_NOT_OFFERED"}
+    except OSError:
+        return {"error": "TARGET_UNREACHABLE"}
+    record = result["record"]
+    observations = result["observations"]
+    return {"connector_id": record["connector_id"], "command": record["command"], "tier": record["tier"], "qualified_at": record["qualified_at"], "valid_until": record["valid_until"],
+            "observations": observations, "missing": sorted(record["missing_guarantees"])}
+
+
+KINDS_OF_WORK: dict[str, Callable[[World, Json], Json]] = {"reset": reset, "fault": fault, "sign": sign, "run": run, "receipts": receipts, "held": held, "decide": held, "qualify": qualify}
 
 
 def handle(req: Json, w: World) -> Json:

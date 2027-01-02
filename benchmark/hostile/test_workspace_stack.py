@@ -73,3 +73,61 @@ class Build(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QualifyTarget(Build):
+    """DPT-03: the connector qualification is optional as a whole (all four settings or none), the target's own credentials come from file mounts, and a credential never reaches an answer."""
+
+    def qenv(self) -> dict[str, str]:
+        r = Path(self.d.name)
+        (r / "read").write_text("read-secret\n")
+        (r / "write").write_text("write-secret\n")
+        return {**self.env, ws.ENV_RUNTIME: "http://ledger-runtime", ws.ENV_RUNTIME_READ_FILE: str(r / "read"), ws.ENV_RUNTIME_WRITE_FILE: str(r / "write"), ws.ENV_QUALIFY_HORIZON: "3600", ws.ENV_QUALIFY_DAYS: "30"}
+
+    def test_with_none_of_the_settings_the_kit_is_not_connected(self) -> None:
+        out = ws.build(self.env, self.door)({"request_id": "a" * 32, "deployment_id": "d", "environment": "sandbox", "kind": "qualify", "args": {"connector_id": "c", "command": "fin.cmd.reverse"}})
+        self.assertEqual(out, {"error": "QUALIFY_NOT_CONNECTED"})
+
+    def test_a_part_of_the_settings_stops_the_start(self) -> None:
+        env = self.qenv()
+        for name in (ws.ENV_RUNTIME, ws.ENV_RUNTIME_READ_FILE, ws.ENV_RUNTIME_WRITE_FILE, ws.ENV_QUALIFY_HORIZON, ws.ENV_QUALIFY_DAYS):
+            with self.assertRaises(NoStack, msg=name):
+                ws.build({k: v for k, v in env.items() if k != name}, self.door)
+        for name, bad in ((ws.ENV_QUALIFY_HORIZON, "0"), (ws.ENV_QUALIFY_DAYS, "-1"), (ws.ENV_QUALIFY_DAYS, "soon"), (ws.ENV_RUNTIME_READ_FILE, "/nonexistent/x")):
+            with self.assertRaises(NoStack, msg=name):
+                ws.build({**env, name: bad}, self.door)
+
+    def test_the_target_gets_its_own_credentials_by_role_and_never_the_synthetic_ones(self) -> None:
+        import json as j
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        seen: list[tuple[str, str]] = []
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a: Any) -> None:
+                pass
+
+            def do_GET(self) -> None:  # noqa: N802
+                seen.append((self.path, self.headers.get("Authorization", "")))
+                out = j.dumps({"records": {}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+            do_POST = do_GET
+
+        http = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{http.server_address[1]}"
+        try:
+            t = ws.SandboxLiveTarget(base, base, "crash_midway", "run1", "fin.cmd.reverse", {"read": "read-secret", "write": "write-secret", "bench": "bench-secret"})
+            from benchmark.connector_kit import live
+
+            t._call(base, "GET", "/x", live.READ)
+            t._call(base, "GET", "/y", live.WRITE)
+            t._call(base, "GET", "/z", live.BENCH)
+        finally:
+            http.shutdown()
+            http.server_close()
+        self.assertEqual([a for _, a in seen], ["Bearer read-secret", "Bearer write-secret", "Bearer bench-secret"])

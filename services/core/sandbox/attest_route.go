@@ -43,5 +43,14 @@ func (s *server) attestReadiness(w http.ResponseWriter, r *http.Request, sess Se
 		unavailable(w, "The readiness test could not run.")
 		return
 	}
-	write(w, 200, map[string]any{"deployment_id": dep.ID, "config_hash": dep.ConfigHash, "rehearsal": false, "parts": parts, "issued_at": at.IssuedAt.UTC().Format(time.RFC3339), "expires_at": at.ExpiresAt.UTC().Format(time.RFC3339), "sufficient_to_act_alone": at.SufficientToActAlone()})
+	out := map[string]any{"deployment_id": dep.ID, "config_hash": dep.ConfigHash, "rehearsal": false, "parts": parts, "issued_at": at.IssuedAt.UTC().Format(time.RFC3339), "expires_at": at.ExpiresAt.UTC().Format(time.RFC3339), "sufficient_to_act_alone": at.SufficientToActAlone(), "signed": false}
+	if s.d.Attestations.ready() {
+		signed, serr := s.storeAttestation(r.Context(), dep, at, run)
+		if serr != nil {
+			unavailable(w, "The attestation could not be stored and signed, so none was issued.")
+			return
+		}
+		out["signed"], out["attestation_id"], out["kid"] = true, signed.Body.ID, signed.KID
+	}
+	write(w, 200, out)
 }

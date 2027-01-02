@@ -203,3 +203,58 @@ class Held(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Qualify(unittest.TestCase):
+    """DPT-03 (REQ-ENV-001, REQ-API-001; INV-34, INV-37, INV-38, AGENT-21): the sandbox measures a connector with the qualification kit. The tier is what the kit measured on the sandbox's target; no argument can name one,
+    and a description of the connector can lower a result and never raise it. SYNTHETIC."""
+
+    @staticmethod
+    def kit(defects: set[str]) -> Any:
+        from datetime import datetime, timezone
+
+        from benchmark.connector_kit.kit import qualify
+        from benchmark.connector_kit.reference import ReferenceTarget
+
+        def run(connector_id: str, command: str) -> dict[str, Any]:
+            return qualify(ReferenceTarget(defects), connector_id=connector_id, command=command, retry_horizon_seconds=3600, valid_days=30, now=datetime(2027, 1, 1, tzinfo=timezone.utc), synthetic_target=True)
+        return run
+
+    def w(self, q: Any) -> wj.World:
+        w = world("http://127.0.0.1:1")
+        w.qualify = q
+        return w
+
+    def test_a_sound_connector_is_measured_and_the_answer_carries_only_what_was_measured(self) -> None:
+        out = wj.handle({"kind": "qualify", "args": {"connector_id": "my-connector", "command": "fin.cmd.reverse"}}, self.w(self.kit(set())))
+        self.assertEqual(out["tier"], "A")
+        self.assertEqual(out["connector_id"], "my-connector")
+        self.assertEqual(out["observations"]["atomic"], "held")
+        self.assertEqual(out["missing"], [])
+        self.assertNotIn("passed", out)
+
+    def test_a_defect_the_kit_measures_lowers_the_tier_and_is_named(self) -> None:
+        out = wj.handle({"kind": "qualify", "args": {"connector_id": "c1", "command": "fin.cmd.reverse"}}, self.w(self.kit({"not_atomic"})))
+        self.assertNotEqual(out["tier"], "A")
+        self.assertIn("NO_ATOMIC_APPLY", out["missing"])
+        self.assertEqual(out["observations"]["atomic"], "broken")
+
+    def test_no_argument_can_name_a_tier_or_a_description_and_a_bad_name_is_refused(self) -> None:
+        w = self.w(self.kit(set()))
+        for args in ({"connector_id": "c", "command": "fin.cmd.reverse", "tier": "A"}, {"connector_id": "c", "command": "fin.cmd.reverse", "declared": {"atomic": True}}, {"connector_id": "", "command": "x"},
+                     {"connector_id": "a b", "command": "x"}, {"connector_id": "c"}, {"connector_id": "c", "command": "../x"}, {}):
+            self.assertEqual(wj.handle({"kind": "qualify", "args": args}, w), {"error": "BAD_ARGUMENTS"}, args)
+
+    def test_an_unknown_command_and_a_target_that_fails_are_errors_and_never_a_tier(self) -> None:
+        def unknown(c: str, cmd: str) -> dict[str, Any]:
+            raise StopIteration
+
+        def down(c: str, cmd: str) -> dict[str, Any]:
+            raise OSError("target down")
+        for q, want in ((unknown, "COMMAND_NOT_OFFERED"), (down, "TARGET_UNREACHABLE")):
+            out = wj.handle({"kind": "qualify", "args": {"connector_id": "c", "command": "fin.cmd.reverse"}}, self.w(q))
+            self.assertEqual(out, {"error": want})
+
+    def test_with_no_target_connected_it_says_so(self) -> None:
+        w = world("http://127.0.0.1:1")
+        self.assertEqual(wj.handle({"kind": "qualify", "args": {"connector_id": "c", "command": "fin.cmd.reverse"}}, w), {"error": "QUALIFY_NOT_CONNECTED"})

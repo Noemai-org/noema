@@ -271,3 +271,16 @@ function readdirSafe(p) {
     return false;
   }
 }
+
+test("DPT-01, DPT-02 (design v3.4 section 10): the Build, Test and Inspector tools each have a page that says plainly what exists and what does not yet", () => {
+  const want = { "signin-readiness": "reference", "capability-matrix": "build", "vocabulary-linter": "build", "pack-replay": "build", "grant-verification": "build", inspector: "test" };
+  for (const [id, group] of Object.entries(want)) {
+    const s = REGISTRY.find((x) => x.id === id);
+    assert.ok(s, `${id} is not a screen`);
+    assert.equal(s.group, group);
+    assert.equal(s.permission, "public");
+    const html = renderPage(s, "normal", copy, data, dark);
+    assert.match(html, /Not yet available|Available now/, `${id} says neither what exists nor what does not`);
+    assert.doesNotMatch(html, /Noema/, id);
+  }
+});
