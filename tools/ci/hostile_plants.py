@@ -41,6 +41,8 @@ PLANTS: tuple[Plant, ...] = (
     Plant("magnitude-bound", "trust/finality/limits.go", "remedy.Value > l.PrincipalMagnitudePerDay-u.PrincipalMagnitude || remedy.Value > l.TenantMagnitudePerDay-u.TenantMagnitude", "false", "./trust/finality", "TestHostileFabricatedAmounts"),
     Plant("confirmation-shows-operation", "trust/confirm/confirm.go", '{"capability_id", in.CapabilityID}, ', "", "./trust/confirm", "TestHostileConfidentWrongIntent"),
     Plant("binding-hash", "trust/confirm/confirm.go", '{"principal_id", in.PrincipalID}, {"target_ref", in.TargetRef},', '{"principal_id", in.PrincipalID},', "./trust/confirm", "TestHostileConfidentWrongBinding"),
+    Plant("target-throttle", "proposalgateway/limits.go", "func (l Limits) targetOver(n int) bool { return n >= l.TargetDenials }", "func (l Limits) targetOver(n int) bool { return false }", "./proposalgateway", "TestHostileProbingLoop"),
+    Plant("request-match", "trust/confirm/confirm.go", "case ev.RequestID != req.ID:", "case false:", "./trust/confirm", "TestHostileReplayedApproval"),
 )
 BY_NAME = {p.name: p for p in PLANTS}
 

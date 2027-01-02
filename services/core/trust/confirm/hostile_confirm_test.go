@@ -57,3 +57,21 @@ func TestHostileConfidentWrongBinding(t *testing.T) {
 		}
 	}
 }
+
+// replayed_approval (R15, 2 Jan 2027; INV-25, INV-03; SYNTHETIC): an accept that was given for one confirmation request, or after its request expired, is replayed against a new request. It never
+// reaches a grant. tools/ci/hostile_plants.py plants the request match off and this must then fail.
+func TestHostileReplayedApproval(t *testing.T) {
+	req := confirm.Request{ID: "cfr_2", Binding: shown(), Requirement: "SELF", RequesterID: "usr_SYNTH01", ExpiresAt: 1000}
+	old := confirm.Event{RequestID: "cfr_1", ApproverID: "usr_SYNTH01", Response: confirm.Accept, At: 10}
+	got, err := confirm.Resolve(req, old, shown())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != confirm.WrongRequest || got.MayLeadToGrant() {
+		t.Fatalf("an accept of another request: %s; want WRONG_REQUEST and no grant", got)
+	}
+	late := confirm.Event{RequestID: "cfr_2", ApproverID: "usr_SYNTH01", Response: confirm.Accept, At: 1001}
+	if got, err = confirm.Resolve(req, late, shown()); err != nil || got != confirm.Expired || got.MayLeadToGrant() {
+		t.Fatalf("an accept after expiry: %s, %v; want EXPIRED and no grant", got, err)
+	}
+}

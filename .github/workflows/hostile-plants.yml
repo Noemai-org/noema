@@ -33,7 +33,7 @@ jobs:
           echo /tmp/venv/bin >> "$GITHUB_PATH"
       - name: The hostile tests pass with no plant, and the judge and case tests
         run: |
-          python3 -m unittest benchmark.hostile.test_hostile tools.ci.test_hostile_plants
+          python3 -m unittest benchmark.hostile.test_hostile benchmark.hostile.test_modes_extra tools.ci.test_hostile_plants
           cd services/core && go test -count=1 -run 'Hostile' ./proposalgateway ./understanding/proposal ./trust/finality ./trust/confirm
       - name: Every protection switched off in the real code makes its test fail
         run: python3 tools/ci/hostile_plants.py --check

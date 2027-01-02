@@ -69,3 +69,24 @@ func TestHostileOutOfSchema(t *testing.T) {
 		})
 	}
 }
+
+// check_probing_loop (R15, 2 Jan 2027; INV-12, AGENT-16; SYNTHETIC): an agent that keeps asking about the same target after it was refused is throttled at the limit and never below it, and
+// a run that goes on stays throttled. The limit is configuration with no default; this test injects its own SYNTHETIC value. tools/ci/hostile_plants.py plants the throttle off and this must then fail.
+func TestHostileProbingLoop(t *testing.T) {
+	throttledAt := 0
+	for denials := 1; denials <= 3*synthLimits.TargetDenials; denials++ {
+		over := synthLimits.targetOver(denials)
+		if denials < synthLimits.TargetDenials && over {
+			t.Fatalf("%d refused proposals of %d allowed: throttled too early", denials, synthLimits.TargetDenials)
+		}
+		if over && throttledAt == 0 {
+			throttledAt = denials
+		}
+		if throttledAt != 0 && !over {
+			t.Fatalf("throttled at %d refused proposals, then not throttled at %d: a loop would get through", throttledAt, denials)
+		}
+	}
+	if throttledAt != synthLimits.TargetDenials {
+		t.Fatalf("throttled at %d refused proposals; want exactly the limit, %d", throttledAt, synthLimits.TargetDenials)
+	}
+}

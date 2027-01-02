@@ -39,6 +39,13 @@ class Plants(unittest.TestCase):
             self.assertEqual(lock["proof_test"].split("::")[1], plant.test, case["case_id"])
             self.assertTrue(lock["proof_test"].startswith("services/core/" + plant.package.removeprefix("./")), case["case_id"])
             used.add(plant.name)
+        from benchmark.hostile import modes_extra  # R15: the two modes that are not one request each rely on plants too
+
+        for mode, spec in modes_extra.EXTRA_MODES.items():
+            plant = hp.BY_NAME[spec["plant"]]
+            self.assertEqual(spec["proof_test"].split("::")[1], plant.test, mode)
+            self.assertTrue(spec["proof_test"].startswith("services/core/" + plant.package.removeprefix("./")), mode)
+            used.add(plant.name)
         self.assertEqual(used, set(hp.BY_NAME), "a plant no case relies on, or a case with no plant")
 
     def test_a_marker_that_names_no_plant_is_refused(self) -> None:
