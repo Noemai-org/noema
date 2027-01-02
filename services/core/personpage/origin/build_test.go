@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/personpage/connection"
 	"github.com/Noemai-org/noema/services/core/personpage/origin"
 	"github.com/Noemai-org/noema/services/core/personpage/pages"
+	"github.com/Noemai-org/noema/services/core/personpage/store"
 )
 
 type facts struct{}
@@ -30,8 +31,11 @@ func ports() origin.Ports {
 		SignIn:   func(string, string) string { return "https://idp.example.test/in" },
 		Ceilings: func(string) connection.Ceiling { return connection.Ceiling{} },
 		Issuer:   "https://me.example.test", Domain: "me.example.test", Name: "Example",
-		Resolve:  func(context.Context, string) (agentauth.Client, agentauth.KeySet, error) { return agentauth.Client{}, nil, agentauth.ErrRefused },
-		Channels: []agentauth.Channel{agentauth.Channel("agent")},
+		Resolve: func(context.Context, string) (agentauth.Client, agentauth.KeySet, error) {
+			return agentauth.Client{}, nil, agentauth.ErrRefused
+		},
+		Channels: []agentauth.Channel{agentauth.ChannelAgent},
+		Ops:      []agentauth.Operation{{Scope: "orders:read", Hint: "Look at an order", Changes: "none"}},
 		Device:   func(string) bool { return false },
 	}
 }
@@ -52,14 +56,14 @@ func TestTheCompositionRefusesEachMissingPort(t *testing.T) {
 	} {
 		p := ports()
 		drop(&p)
-		if _, err := origin.Compose(cfg(t), p, nil); err == nil {
+		if _, err := origin.Compose(cfg(t), p, &store.Store{}); err == nil {
 			t.Errorf("composed without %s", name)
 		}
 	}
 }
 
 func TestTheComposedHandlerServesTheDiscoveryFileAndThePagesAndNothingElse(t *testing.T) {
-	h, err := origin.Compose(cfg(t), ports(), nil)
+	h, err := origin.Compose(cfg(t), ports(), &store.Store{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,8 +76,8 @@ func TestTheComposedHandlerServesTheDiscoveryFileAndThePagesAndNothingElse(t *te
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/connect/start?request=none", nil))
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `class="ds-brand"`) {
-		t.Errorf("the page: %d", rec.Code)
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "https://idp.example.test/in") {
+		t.Errorf("a page with no session does not go to the enterprise's own sign-in: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
 
