@@ -53,7 +53,8 @@
         "record_append_failed",
         "approval_withdrawn",
         "agent_never_redeemed",
-        "browser_closed"
+        "browser_closed",
+        "device_sign_in_off"
       ]
     }
   },
