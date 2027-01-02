@@ -1,5 +1,5 @@
--- 0247: the console's list of open holds, one page at a time (UI-08; R20 of 2 Jan 2027 and the Founder's configuration decision of the same day; REQ-UI-003, REQ-SEC-004; INV-11, INV-12; AGENT-16). Forward-only: never edited after merge.
--- Number: the next above the highest claimed (0246 is the rotation alert day); the first to merge keeps it, the later renumbers (A2237). No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
+-- 0243: the console's list of open holds, one page at a time (UI-08; R20 of 2 Jan 2027 and the Founder's configuration decision of the same day; REQ-UI-003, REQ-SEC-004; INV-11, INV-12; AGENT-16). Forward-only: never edited after merge.
+-- Number: main's highest (0240) plus one in chain order, after the held-action pair 0241 and 0242 (R47); the later pull request to merge renumbers (A2237). No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --
 -- console_holds_page_t: the open holds of the calling console login's own tenant, newest first, one page. A hold is open when no closing decision stands on it (a re-check closes nothing, as console_held_t reads it)
 -- and it has not expired at p_now. The page is keyed by the position of the last hold read (p_after_created, p_after_ref: created_at then hold_ref, descending), so no page repeats or skips a hold, and a cursor is a
