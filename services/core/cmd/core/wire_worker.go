@@ -29,14 +29,20 @@ var (
 )
 
 // activityGate is the door of a worker's activities (REQ-EXE-006, INV-07, AGENT-08): every call enters and leaves it, no call enters once it is shut (ErrWorkerStopping), and shut
-// waits for the calls inside for at most the drain bound (NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS, no default, AGENT-16). The live worker (buildComposedWorker) holds it.
+// waits for the calls inside for at most the drain bound (NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS, no default, AGENT-16). A call that is still inside then is ended through its context: the
+// process is about to close the pools it records with, so it must not send a write it could no longer record. What it had sent is unknown and is read back (INV-07), never sent again.
+// The live worker (buildComposedWorker) holds it.
 type activityGate struct {
 	drain time.Duration
 	clk   clock.Clock // times the drain
 
 	mu       sync.Mutex
 	stopping bool // guarded by mu: no activity starts once set
+	running  int  // guarded by mu: the calls inside
 	inflight sync.WaitGroup
+
+	over   context.Context // ends when the drain gave up
+	giveUp context.CancelCauseFunc
 }
 
 // newActivityGate is the one way a gate is made: without a clock its stop would panic, and without a positive drain bound it would wait for nothing (REQ-EXE-006, INV-16, AGENT-16).
@@ -44,7 +50,8 @@ func newActivityGate(drain time.Duration, clk clock.Clock) (*activityGate, error
 	if clk == nil || drain <= 0 {
 		return nil, errors.New("cmd/core: the worker's activity gate needs a clock and a positive drain bound")
 	}
-	return &activityGate{drain: drain, clk: clk}, nil
+	over, giveUp := context.WithCancelCause(context.Background())
+	return &activityGate{drain: drain, clk: clk, over: over, giveUp: giveUp}, nil
 }
 
 // enter registers one activity call. After the gate was shut it refuses (ErrWorkerStopping): nothing is written while the worker goes down. The returned func ends the call.
@@ -54,11 +61,26 @@ func (g *activityGate) enter() (func(), error) {
 	if g.stopping {
 		return nil, ErrWorkerStopping
 	}
+	g.running++
 	g.inflight.Add(1)
-	return g.inflight.Done, nil
+	return g.leave, nil
 }
 
-// shut refuses every later call and waits for the calls inside for at most the drain bound. It returns ErrWorkerDrainTimeout when the bound passed with a call still running.
+func (g *activityGate) leave() {
+	g.mu.Lock()
+	g.running--
+	g.mu.Unlock()
+	g.inflight.Done()
+}
+
+// drainTimeout is ErrWorkerDrainTimeout with the number of calls that were ended.
+type drainTimeout struct{ ended int }
+
+func (drainTimeout) Error() string { return ErrWorkerDrainTimeout.Error() }
+func (drainTimeout) Unwrap() error { return ErrWorkerDrainTimeout }
+
+// shut refuses every later call and waits for the calls inside for at most the drain bound. When the bound passes with a call still inside it ends that call's context and returns
+// ErrWorkerDrainTimeout; it does not wait for the call to leave.
 func (g *activityGate) shut() error {
 	g.mu.Lock()
 	g.stopping = true
@@ -69,12 +91,19 @@ func (g *activityGate) shut() error {
 	case <-idle:
 		return nil
 	case <-g.clk.After(g.drain):
-		return ErrWorkerDrainTimeout
+		g.mu.Lock()
+		n := g.running
+		g.mu.Unlock()
+		if n == 0 { // the last call left as the limit passed
+			return nil
+		}
+		g.giveUp(ErrWorkerDrainTimeout)
+		return drainTimeout{ended: n}
 	}
 }
 
 // activityBound puts one activity port call behind the gate and under one deadline: the configured activity timeout (a context deadline on every call, AGENT-16; no default). It adds
-// nothing else, and a call is made once.
+// nothing else but the end the gate gives a call when its drain gave up, and a call is made once.
 type activityBound struct {
 	g *activityGate
 	d time.Duration
@@ -86,6 +115,9 @@ func (b activityBound) call(ctx context.Context, f func(context.Context) error) 
 		return err
 	}
 	defer done()
+	ctx, end := context.WithCancelCause(ctx)
+	defer end(nil)
+	defer context.AfterFunc(b.g.over, func() { end(context.Cause(b.g.over)) })()
 	ctx, cancel := context.WithTimeout(ctx, b.d)
 	defer cancel()
 	return f(ctx)

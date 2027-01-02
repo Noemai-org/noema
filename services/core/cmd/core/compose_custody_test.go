@@ -360,3 +360,41 @@ func TestARotationDueIsAlertedOnceAndThenOnceForEachUTCDayWhileItIsStillDue(t *t
 		t.Fatalf("%d alerts on the next UTC day, want 3 (one more)", n)
 	}
 }
+
+// The Architect's ruling of 31 Dec 2026 (item 26), made persistent (1 Jan 2027): the once-for-each-UTC-day rule survives a restart. A process that starts afresh on the same UTC day, with no memory, does not alert again;
+// the next UTC day it does. The day is kept in the database, in the Trust login's own tenant, and a write that failed is not kept.
+func TestARestartDoesNotRepeatTodaysRotationAlertButTheNextUTCDayDoes(t *testing.T) {
+	admin, dsn := migratedDatabase(t)
+	if _, err := admin.Exec(tiDeadline(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_cust', 'Synthetic')`); err != nil {
+		t.Fatal(err)
+	}
+	clk := clock.NewManual(time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC))
+	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, admin, "custody-alert-restart", nil, "core-trust")}
+	logins := trustBegin{"ten_cust": testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_cust")}
+	read := testpg.TenantLogin(t, admin, dsn, "record_read", "ten_cust")
+	count := func() int {
+		rows, err := chain.ReadChain(tiDeadline(t), read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(rows)
+	}
+	process := func() custodyAlerts { // a new process: no memory of any earlier alert
+		a, err := newCustodyAlerts(custodyAlertsIn{Begin: logins, Appender: app, Timeout: 5 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	process().RotationDue(tiDeadline(t), "ten_cust", "cap.synthetic_write")
+	clk.Advance(time.Hour)
+	process().RotationDue(tiDeadline(t), "ten_cust", "cap.synthetic_write") // restarted, the same UTC day
+	if n := count(); n != 1 {
+		t.Fatalf("%d alerts after a restart on the same UTC day, want 1", n)
+	}
+	clk.Advance(24 * time.Hour)
+	process().RotationDue(tiDeadline(t), "ten_cust", "cap.synthetic_write") // restarted, the next UTC day
+	if n := count(); n != 2 {
+		t.Fatalf("%d alerts on the next UTC day after a restart, want 2", n)
+	}
+}
