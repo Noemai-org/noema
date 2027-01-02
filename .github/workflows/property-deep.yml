@@ -1,0 +1,77 @@
+# TST-03 (REQ-TST-002, G3; A2323, A2326): the invariant property tests in deep mode, and the proof that each can fail.
+# It reads tools/ci/inv_map.json (INV-01..INV-38 of the SoT): every TESTED invariant's rapid property test runs unmutated and must pass (a `--- PASS` for each name, never a run that matched nothing),
+# then each planted fault (tools/ci/inv_mutants.py) is applied to the real code and the named test must go red. A pull request that touches the map, a mutant or a property test runs it at 100 checks;
+# the nightly run and a dispatch run at the deep default of 10000 (mutants at 1000). Invariants that are GAP or NOT_APPLICABLE are listed, and the nightly and dispatch runs fail while a GAP exists.
+name: property-deep
+on:
+  pull_request:
+    paths:
+      - "tools/ci/inv_map.json"
+      - "tools/ci/inv_mutants.py"
+      - "tools/ci/check_inv_map.py"
+      - "tools/ci/test_inv_static_proofs.py"
+      - "deploy/spike/pgsodium/**"
+      - "tools/lint/**"
+      - ".github/workflows/property-deep.yml"
+      - "services/core/**/inv*_property_test.go"
+      - "services/core/**/property*_test.go"
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      checks:
+        description: "rapid checks per property test (at least 100)"
+        required: false
+        default: "10000"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  deep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CHECKS: ${{ github.event_name == 'pull_request' && '100' || (inputs.checks || '10000') }}
+      MUTANT_CHECKS: ${{ github.event_name == 'pull_request' && '100' || '1000' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      # The database-backed property tests (INV-11) run against the pinned PostgreSQL 17.11 with pgsodium image, as core.yml builds it. Trust authentication is for this throwaway, job-local container only; it holds synthetic data.
+      - name: Database for the database-backed property tests
+        run: |
+          set -eu
+          docker build -q -t noema-pg-sig:ci deploy/spike/pgsodium
+          docker run -d --name noema-pg-sig -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 noema-pg-sig:ci
+          for _ in $(seq 1 60); do docker exec noema-pg-sig pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          sleep 2
+          docker exec noema-pg-sig pg_isready -U postgres
+          echo "NOEMA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+      - name: The map is whole and every named test and fault exists
+        run: python3 -I tools/ci/check_inv_map.py check
+      - name: The static rows refuse a planted violation
+        run: python3 -I tools/ci/test_inv_static_proofs.py
+      - name: Which invariants are tested, static, not applicable or a gap
+        run: python3 -I tools/ci/check_inv_map.py report | tee "$RUNNER_TEMP/inv-report.txt"
+      - name: Every deep test passes unmutated at the deep default
+        run: |
+          case "$CHECKS" in ''|*[!0-9]*) echo "checks must be a whole number"; exit 2;; esac
+          python3 -I tools/ci/inv_mutants.py unmutated --checks "$CHECKS"
+      - name: Every planted fault turns its test red
+        run: python3 -I tools/ci/inv_mutants.py run --checks "$MUTANT_CHECKS"
+      - name: No counterexample file was written
+        run: |
+          python3 -I tools/ci/check_no_rapid_files.py
+          ! git status --porcelain | grep -q 'testdata/'
+      - name: No invariant is left a gap (nightly and dispatch)
+        if: github.event_name != 'pull_request'
+        run: python3 -I tools/ci/check_inv_map.py gaps
