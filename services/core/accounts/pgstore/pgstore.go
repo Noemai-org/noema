@@ -307,3 +307,46 @@ func (s *Store) SpendCounter(ctx context.Context, accountID string, counter uint
 	}
 	return first, nil
 }
+
+// Latest is the newest failure since a time and how many there are, for one account and one source.
+func (s *Store) Latest(ctx context.Context, accountID, source string, since time.Time) (time.Time, int, error) {
+	var last *time.Time
+	var n int64
+	if err := s.db.QueryRow(ctx, `SELECT last_at, n FROM accounts_failure_latest($1, $2, $3)`, accountID, source, since).Scan(&last, &n); err != nil {
+		return time.Time{}, 0, fmt.Errorf("pgstore: failure latest: %w", err)
+	}
+	if last == nil {
+		return time.Time{}, 0, nil
+	}
+	return *last, int(n), nil
+}
+
+// PutCode stores the hash of an emailed recovery code for an account, replacing the one before it.
+func (s *Store) PutCode(ctx context.Context, accountID, codeHash string, expires time.Time) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_code_put($1, $2, $3)`, accountID, codeHash, expires); err != nil {
+		return fmt.Errorf("pgstore: code put: %w", err)
+	}
+	return nil
+}
+
+// VerifyCode checks a code hash in one locked step: it counts the attempt, burns the code at the limit and uses a right code up.
+func (s *Store) VerifyCode(ctx context.Context, accountID, codeHash string, now time.Time, maxAttempts int) (bool, error) {
+	var ok bool
+	if err := s.db.QueryRow(ctx, `SELECT accounts_code_verify($1, $2, $3, $4)`, accountID, codeHash, now, maxAttempts).Scan(&ok); err != nil {
+		return false, fmt.Errorf("pgstore: code verify: %w", err)
+	}
+	return ok, nil
+}
+
+// SetRoles changes an account's roles, ends its sessions and writes the audit row, in one transaction. The database refuses it unless the actor is an administrator of the
+// target's workspace and is not the target.
+func (s *Store) SetRoles(ctx context.Context, actorID, accountID string, roles []accounts.Role, at time.Time) error {
+	names := make([]string, len(roles))
+	for i, r := range roles {
+		names[i] = string(r)
+	}
+	if _, err := s.db.Exec(ctx, `SELECT accounts_set_roles($1, $2, $3, $4)`, actorID, accountID, names, at); err != nil {
+		return fmt.Errorf("pgstore: set roles: %w", err)
+	}
+	return nil
+}

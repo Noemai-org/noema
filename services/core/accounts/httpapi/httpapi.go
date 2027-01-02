@@ -37,6 +37,15 @@ type Accounts interface {
 	AcceptInvite(ctx context.Context, token, password string) error
 }
 
+// Extra is what the later routes need of the service. They are mounted only when the service has these methods.
+type Extra interface {
+	SignUp(ctx context.Context, email string) error
+	CompleteRecoveryByCode(ctx context.Context, email, code, newPassword string) error
+	BeginSecondFactor(ctx context.Context, token string, origin accounts.Origin) (accounts.SecondFactorStart, error)
+	ConfirmSecondFactor(ctx context.Context, token string, origin accounts.Origin, code string) error
+	ChangeRoles(ctx context.Context, c accounts.RolesChange) error
+}
+
 // Limiter says whether one more request under a key may go ahead now.
 type Limiter interface {
 	Allow(key string) bool
@@ -56,6 +65,8 @@ type Config struct {
 	// EmailLimiters cap the recovery emails one address may be sent (the Founder's per-hour and per-day caps): each is asked once for each request, keyed by a digest of the address.
 	// Over a cap the reply is the same and nothing is sent.
 	EmailLimiters []Limiter
+	// SignUpLimiter is asked once for each open sign-up request, keyed by the caller's address (the Founder's 5 an hour). It is required to mount the sign-up route.
+	SignUpLimiter Limiter
 	// TrustedProxyHeader names a header that carries the client address set by a proxy we control, or is empty to use the connection's address.
 	TrustedProxyHeader string
 	Clock              clock.Clock
@@ -88,6 +99,7 @@ const (
 
 type handler struct {
 	a   Accounts
+	x   Extra
 	cfg Config
 }
 
@@ -109,6 +121,16 @@ func New(a Accounts, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /accounts/v1/recovery/complete", h.recoveryComplete)
 	mux.HandleFunc("POST /accounts/v1/invitations", h.invite)
 	mux.HandleFunc("POST /accounts/v1/invitations/accept", h.acceptInvite)
+	if x, ok := a.(Extra); ok {
+		h.x = x
+		mux.HandleFunc("POST /accounts/v1/recovery/complete-code", h.recoveryCompleteCode)
+		mux.HandleFunc("POST /accounts/v1/second-factor/begin", h.secondBegin)
+		mux.HandleFunc("POST /accounts/v1/second-factor/confirm", h.secondConfirm)
+		mux.HandleFunc("POST /accounts/v1/roles", h.rolesChange)
+		if cfg.SignUpLimiter != nil {
+			mux.HandleFunc("POST /accounts/v1/sign-up", h.signUp)
+		}
+	}
 	return noStore(mux), nil
 }
 
@@ -423,4 +445,114 @@ func sessionLimit(e *accounts.SessionLimitError) map[string]any {
 		out = append(out, sessionChoice{SessionID: s.ID, Origin: string(s.Origin), SignedIn: s.AuthTime.UTC().Format(time.RFC3339), LastSeen: s.LastSeen.UTC().Format(time.RFC3339)})
 	}
 	return map[string]any{"error": "session_limit", "sessions": out}
+}
+
+func (h *handler) recoveryCompleteCode(w http.ResponseWriter, r *http.Request) {
+	if !h.checkOrigin(w, r) {
+		return
+	}
+	if !h.cfg.RecoveryLimiter.Allow(h.clientKey(r, "recovery-complete-code")) {
+		write(w, http.StatusTooManyRequests, refusal{"rate"})
+		return
+	}
+	var in struct {
+		Email    string `json:"email"`
+		Code     string `json:"code"`
+		Password string `json:"password"`
+	}
+	if !h.decode(w, r, &in) {
+		return
+	}
+	switch err := h.x.CompleteRecoveryByCode(r.Context(), in.Email, in.Code, in.Password); {
+	case err == nil:
+		clearCookies(w)
+		write(w, http.StatusNoContent, nil)
+	case errors.Is(err, accounts.ErrPasswordLength):
+		write(w, http.StatusUnprocessableEntity, refusal{"password_length"})
+	default:
+		refuse(w)
+	}
+}
+
+// signUp is open sign-up. The reply is the same for an address with an account and one without; the service refuses when the Founder's flag is off.
+func (h *handler) signUp(w http.ResponseWriter, r *http.Request) {
+	if !h.checkOrigin(w, r) {
+		return
+	}
+	if !h.cfg.SignUpLimiter.Allow(h.clientKey(r, "sign-up")) {
+		write(w, http.StatusTooManyRequests, refusal{"rate"})
+		return
+	}
+	var in struct {
+		Email string `json:"email"`
+	}
+	if !h.decode(w, r, &in) {
+		return
+	}
+	if err := h.x.SignUp(r.Context(), in.Email); err != nil {
+		refuse(w)
+		return
+	}
+	write(w, http.StatusAccepted, struct{}{})
+}
+
+func (h *handler) secondBegin(w http.ResponseWriter, r *http.Request) {
+	if !h.checkOrigin(w, r) || !h.checkCSRF(w, r) {
+		return
+	}
+	var in struct{}
+	if !h.decode(w, r, &in) {
+		return
+	}
+	st, err := h.x.BeginSecondFactor(r.Context(), h.token(r), h.cfg.Origin)
+	if err != nil {
+		refuse(w)
+		return
+	}
+	write(w, http.StatusOK, map[string]string{"secret": st.Secret, "uri": st.URI})
+}
+
+func (h *handler) secondConfirm(w http.ResponseWriter, r *http.Request) {
+	if !h.checkOrigin(w, r) || !h.checkCSRF(w, r) {
+		return
+	}
+	if !h.cfg.SignInLimiter.Allow(h.clientKey(r, "second-confirm")) {
+		write(w, http.StatusTooManyRequests, refusal{"rate"})
+		return
+	}
+	var in struct {
+		Code string `json:"code"`
+	}
+	if !h.decode(w, r, &in) {
+		return
+	}
+	if err := h.x.ConfirmSecondFactor(r.Context(), h.token(r), h.cfg.Origin, in.Code); err != nil {
+		refuse(w)
+		return
+	}
+	write(w, http.StatusNoContent, nil)
+}
+
+// rolesChange takes the workspace and the actor from the session, never from the body: the body names only the target, the roles and the fresh sign-in proof of this change.
+func (h *handler) rolesChange(w http.ResponseWriter, r *http.Request) {
+	if !h.checkOrigin(w, r) || !h.checkCSRF(w, r) {
+		return
+	}
+	var in struct {
+		TargetAccountID string                       `json:"target_account_id"`
+		Roles           []string                     `json:"roles"`
+		Proof           contracts.FreshSignInProofV1 `json:"proof"`
+	}
+	if !h.decode(w, r, &in) {
+		return
+	}
+	roles := make([]accounts.Role, len(in.Roles))
+	for i, v := range in.Roles {
+		roles[i] = accounts.Role(v)
+	}
+	if err := h.x.ChangeRoles(r.Context(), accounts.RolesChange{Token: h.token(r), Origin: h.cfg.Origin, Proof: in.Proof, TargetAccountID: in.TargetAccountID, Roles: roles}); err != nil {
+		refuse(w)
+		return
+	}
+	write(w, http.StatusNoContent, nil)
 }

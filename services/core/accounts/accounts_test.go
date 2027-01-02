@@ -111,6 +111,7 @@ func TestSecondFactor(t *testing.T) {
 		if !errors.Is(err, accounts.ErrRefused) {
 			t.Fatalf("code %q: %v", code, err)
 		}
+		k.Clock.Advance(values().DelayCap) // past the progressive delay after a failure
 	}
 	a := k.Store.Accounts[AccountID]
 	a.SecondFactorEnrolled = false

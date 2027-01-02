@@ -72,6 +72,28 @@ CREATE TABLE account_totp_used (
   PRIMARY KEY (account_id, counter)
 );
 
+-- The emailed recovery code: only a hash, one row for each account (a newer code replaces the older), and `attempts` counts the wrong tries so that the code is burned at the limit.
+CREATE TABLE account_reset_code (
+  account_id text PRIMARY KEY REFERENCES account (account_id),
+  tenant_id  text NOT NULL REFERENCES tenant (tenant_id),
+  code_hash  text NOT NULL CHECK (code_hash <> ''),
+  attempts   integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  expires_at timestamptz NOT NULL
+);
+
+-- Every roles change: who changed whose roles, from what to what, and when. Append-only for the accounts login, which has no table privilege at all and reaches it only through
+-- accounts_set_roles.
+CREATE TABLE account_role_audit (
+  audit_id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tenant_id         text NOT NULL REFERENCES tenant (tenant_id),
+  actor_account_id  text NOT NULL REFERENCES account (account_id),
+  target_account_id text NOT NULL REFERENCES account (account_id),
+  old_roles         text[] NOT NULL,
+  new_roles         text[] NOT NULL,
+  at                timestamptz NOT NULL
+);
+CREATE INDEX account_role_audit_target_idx ON account_role_audit (target_account_id, at);
+
 CREATE TABLE account_proof_spent (
   proof_id     text PRIMARY KEY CHECK (proof_id <> ''),
   spent_at     timestamptz NOT NULL,
@@ -95,7 +117,7 @@ CREATE TABLE account_invite (
 );
 CREATE INDEX account_invite_tenant_idx ON account_invite (tenant_id);
 
-REVOKE ALL ON account, account_totp, account_totp_used, account_session, account_failure, account_proof_spent, account_reset, account_invite FROM PUBLIC;
+REVOKE ALL ON account, account_role_audit, account_reset_code, account_totp, account_totp_used, account_session, account_failure, account_proof_spent, account_reset, account_invite FROM PUBLIC;
 REVOKE ALL ON SEQUENCE account_failure_failure_id_seq FROM PUBLIC;
 
 -- Functions. Each is SECURITY DEFINER, owned by the migrating role that owns the tables, pins search_path and is executable by accounts_rw alone.
@@ -220,6 +242,61 @@ BEGIN
   RETURN n = 1;
 END $$;
 
+CREATE FUNCTION accounts_code_put(p_account_id text, p_code_hash text, p_expires_at timestamptz)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  INSERT INTO public.account_reset_code (account_id, tenant_id, code_hash, attempts, expires_at)
+  SELECT account_id, tenant_id, p_code_hash, 0, p_expires_at FROM public.account WHERE account_id = p_account_id
+  ON CONFLICT (account_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, attempts = 0, expires_at = EXCLUDED.expires_at
+$$;
+
+-- One atomic step: the row is locked, an expired code is removed, a right code is used up, a wrong one counts an attempt and is removed at the limit. A code that was burned reads as
+-- not found, so the right code after the limit is refused.
+CREATE FUNCTION accounts_code_verify(p_account_id text, p_code_hash text, p_now timestamptz, p_max_attempts integer)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE r public.account_reset_code%ROWTYPE;
+BEGIN
+  SELECT * INTO r FROM public.account_reset_code WHERE account_id = p_account_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF p_now >= r.expires_at THEN
+    DELETE FROM public.account_reset_code WHERE account_id = p_account_id;
+    RETURN false;
+  END IF;
+  IF r.code_hash = p_code_hash THEN
+    DELETE FROM public.account_reset_code WHERE account_id = p_account_id;
+    RETURN true;
+  END IF;
+  IF r.attempts + 1 >= p_max_attempts THEN
+    DELETE FROM public.account_reset_code WHERE account_id = p_account_id;
+  ELSE
+    UPDATE public.account_reset_code SET attempts = attempts + 1 WHERE account_id = p_account_id;
+  END IF;
+  RETURN false;
+END $$;
+
+-- The newest failure since a time and how many there are, for the progressive delay and the cooling-off.
+CREATE FUNCTION accounts_failure_latest(p_account_id text, p_source text, p_since timestamptz)
+RETURNS TABLE (last_at timestamptz, n bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT max(f.at), count(*) FROM public.account_failure f WHERE f.account_id = p_account_id AND f.source_hash = p_source AND f.at >= p_since
+$$;
+
+-- The actor must be an administrator of the same workspace as the target, and not the target. The roles, the end of the target's sessions and the audit row are one transaction.
+CREATE FUNCTION accounts_set_roles(p_actor_id text, p_account_id text, p_roles text[], p_at timestamptz)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE actor public.account%ROWTYPE; target public.account%ROWTYPE;
+BEGIN
+  SELECT * INTO actor FROM public.account WHERE account_id = p_actor_id;
+  SELECT * INTO target FROM public.account WHERE account_id = p_account_id FOR UPDATE;
+  IF actor.account_id IS NULL OR target.account_id IS NULL OR actor.tenant_id <> target.tenant_id OR actor.account_id = target.account_id
+     OR NOT ('administrator' = ANY (actor.roles)) THEN
+    RAISE EXCEPTION 'accounts: roles change refused' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  INSERT INTO public.account_role_audit (tenant_id, actor_account_id, target_account_id, old_roles, new_roles, at)
+    VALUES (target.tenant_id, actor.account_id, target.account_id, target.roles, p_roles, p_at);
+  UPDATE public.account SET roles = p_roles WHERE account_id = p_account_id;
+  UPDATE public.account_session SET revoked = true WHERE account_id = p_account_id;
+END $$;
+
 CREATE FUNCTION accounts_session_revoke_all(p_account_id text)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   UPDATE public.account_session SET revoked = true WHERE account_id = p_account_id
@@ -268,6 +345,7 @@ $$;
 
 REVOKE ALL ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_create(text, text, text, text, text[], boolean), accounts_replace_password(text, text),
   accounts_failure_record(text, text, timestamptz), accounts_failure_count_since(text, text, timestamptz), accounts_failure_clear(text, text),
+  accounts_set_roles(text, text, text[], timestamptz), accounts_code_put(text, text, timestamptz), accounts_code_verify(text, text, timestamptz, integer), accounts_failure_latest(text, text, timestamptz),
   accounts_totp_stage(text, text, text, timestamptz), accounts_totp_get(text), accounts_totp_confirm(text), accounts_totp_spend(text, bigint),
   accounts_session_touch(text, timestamptz), accounts_session_live(text, timestamptz), accounts_upgrade_hash(text, text, text),
   accounts_session_put(text, text, text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
@@ -277,6 +355,7 @@ REVOKE ALL ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_c
 GRANT USAGE ON SCHEMA public TO accounts_rw;
 GRANT EXECUTE ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_create(text, text, text, text, text[], boolean), accounts_replace_password(text, text),
   accounts_failure_record(text, text, timestamptz), accounts_failure_count_since(text, text, timestamptz), accounts_failure_clear(text, text),
+  accounts_set_roles(text, text, text[], timestamptz), accounts_code_put(text, text, timestamptz), accounts_code_verify(text, text, timestamptz, integer), accounts_failure_latest(text, text, timestamptz),
   accounts_totp_stage(text, text, text, timestamptz), accounts_totp_get(text), accounts_totp_confirm(text), accounts_totp_spend(text, bigint),
   accounts_session_touch(text, timestamptz), accounts_session_live(text, timestamptz), accounts_upgrade_hash(text, text, text),
   accounts_session_put(text, text, text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),

@@ -13,6 +13,9 @@ type AccountStore interface {
 	ReplacePassword(ctx context.Context, accountID, hash string) error
 	// Create makes an account. An address already in use is an error.
 	Create(ctx context.Context, a Account) error
+	// SetRoles replaces an account's roles, ends every session of the account (a session holds the roles it was made with) and writes the audit row, in one transaction. The
+	// actor is the administrator who made the change.
+	SetRoles(ctx context.Context, actorID, accountID string, roles []Role, at time.Time) error
 	// UpgradeHash replaces a password hash with one of the current cost, only if the stored hash is still `from`. It ends no session and clears no failure.
 	UpgradeHash(ctx context.Context, accountID, from, to string) error
 }
@@ -21,6 +24,8 @@ type AccountStore interface {
 type FailureStore interface {
 	Record(ctx context.Context, accountID, source string, at time.Time) error
 	CountSince(ctx context.Context, accountID, source string, since time.Time) (int, error)
+	// Latest is the time of the newest failure since the given time for one account and source, and how many there are since it.
+	Latest(ctx context.Context, accountID, source string, since time.Time) (last time.Time, n int, err error)
 	// Clear forgets the failures of one account from one source, after a sign-in from it succeeded.
 	Clear(ctx context.Context, accountID, source string) error
 }
@@ -51,6 +56,13 @@ type ResetStore interface {
 	TakeReset(ctx context.Context, tokenHash string) (ResetRecord, bool, error)
 }
 
+// CodeStore keeps the emailed recovery code of an account as a hash. One code for each account: a new one replaces the old. VerifyCode must be atomic: it counts the attempt, burns
+// the code at the limit, and uses the code up when it is right.
+type CodeStore interface {
+	PutCode(ctx context.Context, accountID, codeHash string, expires time.Time) error
+	VerifyCode(ctx context.Context, accountID, codeHash string, now time.Time, maxAttempts int) (bool, error)
+}
+
 // InviteStore keeps invitations by the hash of their link. TakeInvite uses the invitation up as it reads it.
 type InviteStore interface {
 	PutInvite(ctx context.Context, r InviteRecord) error
@@ -78,4 +90,21 @@ type SecondFactor interface {
 type Mailer interface {
 	Queue(ctx context.Context, m RecoveryMessage) error
 	QueueInvite(ctx context.Context, m InviteMessage) error
+}
+
+// WorkspaceProvisioner makes a new workspace for an open sign-up and returns its ID. It is what the sandbox provisioning (SBX) supplies; without one, open sign-up refuses.
+type WorkspaceProvisioner interface {
+	NewWorkspace(ctx context.Context) (string, error)
+}
+
+// SecondFactorStart is what a person's authenticator app needs: the secret, typed once, and the otpauth URI for a QR code. It is shown once and never logged.
+type SecondFactorStart struct {
+	Secret string
+	URI    string
+}
+
+// SecondFactorSetup sets a second factor up for one account. Begin stages a secret that is not in force; Confirm puts it in force when a code from the person's app is right.
+type SecondFactorSetup interface {
+	Begin(ctx context.Context, accountID, label string) (SecondFactorStart, error)
+	Confirm(ctx context.Context, accountID, code string, at time.Time) (bool, error)
 }

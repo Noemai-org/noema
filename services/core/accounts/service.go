@@ -37,7 +37,12 @@ type Deps struct {
 	Resets   ResetStore
 	// Invites is optional: without it no invitation can be made or accepted.
 	Invites InviteStore
-	Hasher  PasswordHasher
+	// Provisioner and SecondSetup are optional: without the first open sign-up refuses, and without the second no second factor can be set up.
+	Provisioner WorkspaceProvisioner
+	SecondSetup SecondFactorSetup
+	// Codes is optional: without it no recovery code is made or accepted and only the link works.
+	Codes  CodeStore
+	Hasher PasswordHasher
 	// Breached is optional: a local list of breached passwords. With none, no breached check is made.
 	Breached  BreachList
 	Second    SecondFactor
@@ -109,14 +114,17 @@ func stamp(t time.Time) contracts.CommonV2Timestamp {
 // not the account exists, and a locked account gets the same answer as a wrong password. It returns the methods that were proved.
 func (s *Service) authenticate(ctx context.Context, acc Account, found bool, source, password, code string, now time.Time) ([]contracts.FreshSignInProofV1AuthMethodsItem, bool, error) {
 	hash := s.dummyHash
-	locked := false
+	locked, delayed := false, false
 	if found {
 		hash = acc.PasswordHash
-		n, err := s.d.Failures.CountSince(ctx, acc.ID, source, now.Add(-s.d.Settings.LockoutDuration))
+		last, n, err := s.d.Failures.Latest(ctx, acc.ID, source, now.Add(-s.d.Settings.LockoutDuration))
 		if err != nil {
 			return nil, false, fmt.Errorf("accounts: failures: %w", err)
 		}
 		locked = n >= s.d.Settings.LockoutThreshold
+		if n > 0 && now.Sub(last) < s.delay(n) {
+			locked, delayed = true, true
+		}
 	}
 	passwordOK, err := s.d.Hasher.Verify(hash, password)
 	if err != nil {
@@ -129,7 +137,7 @@ func (s *Service) authenticate(ctx context.Context, acc Account, found bool, sou
 		}
 	}
 	if !found || locked || !passwordOK || !secondOK || !acc.Verified {
-		if found && !locked {
+		if found && !locked && !delayed {
 			if err := s.d.Failures.Record(ctx, acc.ID, source, now); err != nil {
 				return nil, false, fmt.Errorf("accounts: failures: %w", err)
 			}
@@ -149,4 +157,20 @@ func (s *Service) SignUpOpen() bool { return s.d.Settings.OpenSignUp }
 // breached is true when a new password is on the local breached list.
 func (s *Service) breached(password string) bool {
 	return s.d.Breached != nil && s.d.Breached.Known(password)
+}
+
+// delay is the wait after n failures: DelayBase, doubled for each further failure, never past DelayCap. An attempt made inside it is refused as a wrong password is, is not counted
+// as a failure and so does not lengthen the wait, and is refused even when its password is right.
+func (s *Service) delay(n int) time.Duration {
+	d := s.d.Settings.DelayBase
+	for i := 1; i < n; i++ {
+		d *= 2
+		if d >= s.d.Settings.DelayCap {
+			return s.d.Settings.DelayCap
+		}
+	}
+	if d > s.d.Settings.DelayCap {
+		return s.d.Settings.DelayCap
+	}
+	return d
 }

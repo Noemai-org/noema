@@ -33,7 +33,7 @@ func with(t *testing.T, edit func(*accounts.Deps)) (*kit, *events) {
 	ev := &events{}
 	_, priv, _ := ed25519.GenerateKey(nil)
 	d := accounts.Deps{
-		Settings: values(), Clock: k.Clock, IDs: ids.New(k.Clock, nil), Accounts: k.Store, Failures: k.Store, Sessions: k.Store, Spent: k.Store, Resets: k.Store, Invites: k.Store,
+		Settings: values(), Clock: k.Clock, IDs: ids.New(k.Clock, nil), Accounts: k.Store, Failures: k.Store, Sessions: k.Store, Spent: k.Store, Resets: k.Store, Invites: k.Store, Codes: k.Store,
 		Hasher: k.Hasher, Second: Second{}, Mailer: k.Mail, Signer: Signer{ID: accountsKey, key: priv}, ProofKeys: map[string]ed25519.PublicKey{accountsKey: priv.Public().(ed25519.PublicKey)},
 		MailFailed: func(string) {}, Event: ev.note,
 	}
@@ -101,6 +101,7 @@ func TestTheSessionLimitRefusesWithAChoiceAndNeverEvictsSilently(t *testing.T) {
 	if _, err := k.Service.SignIn(ctx, accounts.SignInRequest{Email: Email, Password: "wrong-wrong-wrong", Code: SecondCode, Origin: accounts.OriginConsole}); errors.Is(err, accounts.ErrSessionLimit) {
 		t.Fatal("the session list was shown for a wrong password")
 	}
+	k.Clock.Advance(values().DelayCap) // past the progressive delay after that failure
 	end := string(a.Session.SessionId)
 	if _, err := k.Service.SignIn(ctx, accounts.SignInRequest{Email: Email, Password: Password, Code: SecondCode, Origin: accounts.OriginConsole, EndSessionID: end}); err != nil {
 		t.Fatalf("a chosen end: %v", err)

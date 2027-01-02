@@ -32,6 +32,8 @@ var ownerRegistry = map[string]string{
 	"account_invite":      "invitations by the link's hash (migration 0241)",
 	"account_totp":        "the sealed second-factor secret of an account (R55) (migration 0241)",
 	"account_totp_used":   "second-factor codes used once (migration 0241)",
+	"account_reset_code":  "emailed recovery codes by account (hash only) (migration 0241)",
+	"account_role_audit":  "the audit of roles changes (migration 0241)",
 }
 
 // reviewedGrants: every tenant table, and for each role the privileges it holds (S select, I insert, U update, D delete, T truncate, R references, G trigger). The owner roles
@@ -98,6 +100,8 @@ var reviewedGrants = map[string]map[string]string{
 	"account_invite":             {},
 	"account_totp":               {},
 	"account_totp_used":          {},
+	"account_role_audit":         {},
+	"account_reset_code":         {},
 	"tenant_login":               {"record_append": "SIUDTRG"},
 	"tenant_pack_set":            {"record_append": "S"}, // the console's dashboard reads which packs a tenant runs (UI-08 CONSOLE-5, migration 0235)
 	"wait_time":                  {"orchestrator_rw": "SI"},
@@ -185,6 +189,7 @@ var reviewedSessionStatements = map[string][]string{
 
 // reviewedPoolOpeners: the only non-test files that open a database connection, and the login each connects as.
 var reviewedPoolOpeners = map[string]string{
+	"cmd/core/compose_accounts.go":      "the accounts service: one pool from the DSN file of the accounts_rw login, which holds no table privilege and reaches only the SECURITY DEFINER accounts_* functions of migration 0241 (OD-P-419)",
 	"platform/db/db.go":                 "Open and OpenAsRole: the DSN names the login; OpenAsRole's SET ROLE moves to a group role and session_user stays the login",
 	"cmd/core/recordpools.go":           "loginPools: one pool per tenant, from the DSN file of that tenant's own login (trust, execution, outcome, evidence, orchestrator, record_read)",
 	"cmd/ops/main.go":                   "one pool per tenant, that tenant's admin emitter login (A699)",

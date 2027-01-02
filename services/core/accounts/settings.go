@@ -30,6 +30,14 @@ type Settings struct {
 	SessionIdle time.Duration
 	// MaxSessions is the most live sessions one account may hold. The next sign-in is refused with a choice of which to end; nothing is ended silently.
 	MaxSessions int
+	// CodeDigits is the length of an emailed recovery code (the Founder chose 8). CodeAttempts is how many wrong tries a code allows before it is burned (5). A code lives as
+	// long as a recovery link, RecoveryLifetime.
+	CodeDigits   int
+	CodeAttempts int
+	// DelayBase and DelayCap are the progressive delay after a failed sign-in from one account and source: DelayBase after the first, twice that after the second, and so on,
+	// never more than DelayCap. It is short of the lockout and is never a hard lock (the Founder chose 1 s and 30 s).
+	DelayBase time.Duration
+	DelayCap  time.Duration
 	// OpenSignUp lets a stranger create a workspace without an invitation (OD-P-367). The zero value is closed. No open sign-up path is built yet: the flag is read by SignUpOpen.
 	OpenSignUp bool
 }
@@ -57,6 +65,14 @@ func (s Settings) Validate() error {
 		return errors.New("accounts: SessionIdle is a Founder value and has no default")
 	case s.MaxSessions <= 0:
 		return errors.New("accounts: MaxSessions is a Founder value and has no default")
+	case s.CodeDigits < 6 || s.CodeDigits > 12:
+		return errors.New("accounts: CodeDigits is a Founder value with no default (6 to 12)")
+	case s.CodeAttempts <= 0:
+		return errors.New("accounts: CodeAttempts is a Founder value and has no default")
+	case s.DelayBase <= 0:
+		return errors.New("accounts: DelayBase is a Founder value and has no default")
+	case s.DelayCap < s.DelayBase:
+		return errors.New("accounts: DelayCap is a Founder value, has no default and must not be below DelayBase")
 	case s.MaxEmailLength <= 0:
 		return errors.New("accounts: MaxEmailLength is a Founder value and has no default")
 	}

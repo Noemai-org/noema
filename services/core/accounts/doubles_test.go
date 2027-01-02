@@ -46,6 +46,10 @@ func values() accounts.Settings {
 		MaxEmailLength:    254,
 		SessionIdle:       30 * time.Minute,
 		MaxSessions:       2,
+		CodeDigits:        8,
+		CodeAttempts:      5,
+		DelayBase:         time.Second,
+		DelayCap:          30 * time.Second,
 	}
 }
 
@@ -78,10 +82,13 @@ type Mail struct {
 	Sent    []Sent
 	Invites []Sent
 	Fail    error
+	// LastCode and LastDecoy are the code and the decoy flag of the latest message, decoys included.
+	LastCode  string
+	LastDecoy bool
 }
 
 // Sent is one real message the mailer was given.
-type Sent struct{ Email, Token string }
+type Sent struct{ Email, Token, Code string }
 
 func (m *Mail) Queue(_ context.Context, msg accounts.RecoveryMessage) error {
 	m.mu.Lock()
@@ -90,8 +97,9 @@ func (m *Mail) Queue(_ context.Context, msg accounts.RecoveryMessage) error {
 		return m.Fail
 	}
 	m.Queued++
+	m.LastCode, m.LastDecoy = msg.Code, msg.Decoy
 	if !msg.Decoy {
-		m.Sent = append(m.Sent, Sent{msg.Email, msg.Token})
+		m.Sent = append(m.Sent, Sent{msg.Email, msg.Token, msg.Code})
 	}
 	return nil
 }
@@ -101,6 +109,7 @@ type Store struct {
 	mu       sync.Mutex
 	Accounts map[string]accounts.Account
 	failures map[string][]time.Time
+	codes    map[string]*codeRow
 	sessions map[string]accounts.SessionRecord
 	spent    map[string]bool
 	resets   map[string]accounts.ResetRecord
@@ -111,7 +120,7 @@ type Store struct {
 }
 
 func newStore() *Store {
-	return &Store{Accounts: map[string]accounts.Account{}, failures: map[string][]time.Time{}, sessions: map[string]accounts.SessionRecord{}, spent: map[string]bool{}, resets: map[string]accounts.ResetRecord{}, invites: map[string]accounts.InviteRecord{}}
+	return &Store{Accounts: map[string]accounts.Account{}, failures: map[string][]time.Time{}, codes: map[string]*codeRow{}, sessions: map[string]accounts.SessionRecord{}, spent: map[string]bool{}, resets: map[string]accounts.ResetRecord{}, invites: map[string]accounts.InviteRecord{}}
 }
 
 func (s *Store) ByEmail(_ context.Context, email string) (accounts.Account, bool, error) {
@@ -324,7 +333,7 @@ func build(keyID string) (*kit, error) {
 	hash, _ := k.Hasher.Hash(Password)
 	k.Store.Accounts[AccountID] = accounts.Account{ID: AccountID, WorkspaceID: Workspace, Email: Email, PasswordHash: hash, Roles: []accounts.Role{accounts.RoleOps, accounts.RoleApprover}, Verified: true, SecondFactorEnrolled: true}
 	svc, err := accounts.New(accounts.Deps{
-		Settings: values(), Clock: k.Clock, IDs: ids.New(k.Clock, nil), Accounts: k.Store, Failures: k.Store, Sessions: k.Store, Spent: k.Store, Resets: k.Store, Invites: k.Store,
+		Settings: values(), Clock: k.Clock, IDs: ids.New(k.Clock, nil), Accounts: k.Store, Failures: k.Store, Sessions: k.Store, Spent: k.Store, Resets: k.Store, Invites: k.Store, Codes: k.Store,
 		Hasher: k.Hasher, Second: Second{}, Mailer: k.Mail, Signer: Signer{ID: keyID, key: priv}, ProofKeys: map[string]ed25519.PublicKey{keyID: k.Public},
 		MailFailed: func(id string) { k.MailFailed = append(k.MailFailed, id) },
 	})
@@ -378,6 +387,75 @@ func (s *Store) TakeInvite(_ context.Context, tokenHash string) (accounts.Invite
 func (m *Mail) QueueInvite(_ context.Context, msg accounts.InviteMessage) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.Invites = append(m.Invites, Sent{msg.Email, msg.Token})
+	m.Invites = append(m.Invites, Sent{msg.Email, msg.Token, ""})
+	return nil
+}
+
+// PutCode, VerifyCode and Latest are the code and delay ports in memory.
+func (s *Store) PutCode(_ context.Context, accountID, codeHash string, expires time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.codes[accountID] = &codeRow{hash: codeHash, expires: expires}
+	return nil
+}
+
+func (s *Store) VerifyCode(_ context.Context, accountID, codeHash string, now time.Time, maxAttempts int) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.codes[accountID]
+	if !ok || !now.Before(r.expires) {
+		delete(s.codes, accountID)
+		return false, nil
+	}
+	if r.hash == codeHash {
+		delete(s.codes, accountID)
+		return true, nil
+	}
+	r.attempts++
+	if r.attempts >= maxAttempts {
+		delete(s.codes, accountID)
+	}
+	return false, nil
+}
+
+func (s *Store) Latest(_ context.Context, id, source string, since time.Time) (time.Time, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var last time.Time
+	n := 0
+	for _, at := range s.failures[id+"|"+source] {
+		if at.Before(since) {
+			continue
+		}
+		n++
+		if at.After(last) {
+			last = at
+		}
+	}
+	return last, n, nil
+}
+
+type codeRow struct {
+	hash     string
+	expires  time.Time
+	attempts int
+}
+
+func (s *Store) SetRoles(_ context.Context, _, accountID string, roles []accounts.Role, _ time.Time) error {
+	s.mu.Lock()
+	a, ok := s.Accounts[accountID]
+	if !ok {
+		s.mu.Unlock()
+		return errors.New("no such account")
+	}
+	a.Roles = roles
+	s.Accounts[accountID] = a
+	for h, r := range s.sessions {
+		if r.AccountID == accountID {
+			r.Revoked = true
+			s.sessions[h] = r
+		}
+	}
+	s.mu.Unlock()
 	return nil
 }

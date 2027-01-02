@@ -417,3 +417,85 @@ func TestTOTPRowsStageConfirmAndSpend(t *testing.T) {
 		t.Fatal("an unknown account has a secret")
 	}
 }
+
+// Founder values: a code allows 5 tries and is burned; it is single use; a newer code replaces the older; it expires. The progressive delay reads the newest failure.
+func TestRecoveryCodeRowsBurnUseUpAndExpire(t *testing.T) {
+	s, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := s.Create(ctx, account("acc_cc1", "ten_aa", "cc@example.invalid")); err != nil {
+		t.Fatal(err)
+	}
+	exp := at.Add(15 * time.Minute)
+	_ = s.PutCode(ctx, "acc_cc1", "h1", exp)
+	for i := 0; i < 5; i++ {
+		if ok, _ := s.VerifyCode(ctx, "acc_cc1", "bad", at, 5); ok {
+			t.Fatal("a wrong code verified")
+		}
+	}
+	if ok, _ := s.VerifyCode(ctx, "acc_cc1", "h1", at, 5); ok {
+		t.Fatal("the right code worked after five wrong tries")
+	}
+	_ = s.PutCode(ctx, "acc_cc1", "h2", exp)
+	for i := 0; i < 4; i++ {
+		_, _ = s.VerifyCode(ctx, "acc_cc1", "bad", at, 5)
+	}
+	if ok, _ := s.VerifyCode(ctx, "acc_cc1", "h2", at, 5); !ok {
+		t.Fatal("the right code was refused on the fifth try")
+	}
+	if ok, _ := s.VerifyCode(ctx, "acc_cc1", "h2", at, 5); ok {
+		t.Fatal("a code worked twice")
+	}
+	_ = s.PutCode(ctx, "acc_cc1", "h3", exp)
+	_ = s.PutCode(ctx, "acc_cc1", "h4", exp)
+	if ok, _ := s.VerifyCode(ctx, "acc_cc1", "h3", at, 5); ok {
+		t.Fatal("a replaced code worked")
+	}
+	_ = s.PutCode(ctx, "acc_cc1", "h5", exp)
+	if ok, _ := s.VerifyCode(ctx, "acc_cc1", "h5", exp, 5); ok {
+		t.Fatal("an expired code worked")
+	}
+	if ok, _ := s.VerifyCode(ctx, "acc_zz9", "h", at, 5); ok {
+		t.Fatal("an unknown account verified")
+	}
+	_ = s.Record(ctx, "acc_cc1", "src", at)
+	_ = s.Record(ctx, "acc_cc1", "src", at.Add(3*time.Second))
+	if last, n, _ := s.Latest(ctx, "acc_cc1", "src", at.Add(-time.Minute)); n != 2 || !last.Equal(at.Add(3*time.Second)) {
+		t.Fatalf("latest: %v %d", last, n)
+	}
+	if _, n, _ := s.Latest(ctx, "acc_cc1", "other", at.Add(-time.Minute)); n != 0 {
+		t.Fatal("another source's failures counted")
+	}
+}
+
+// A roles change is one transaction the database itself guards: the actor must be an administrator of the same workspace and not the target; the target's sessions end; the change is
+// audited.
+func TestSetRolesIsGuardedByTheDatabaseAndAudited(t *testing.T) {
+	s, _, admin := fixture(t)
+	ctx := context.Background()
+	adminAcc := account("acc_rr1", "ten_aa", "boss@example.invalid")
+	adminAcc.Roles = []accounts.Role{accounts.RoleAdministrator}
+	_ = s.Create(ctx, adminAcc)
+	_ = s.Create(ctx, account("acc_rr2", "ten_aa", "worker@example.invalid"))
+	_ = s.Create(ctx, account("acc_rr3", "ten_bb", "away@example.invalid"))
+	if err := s.Put(ctx, accounts.SessionRecord{ID: "ses_rr2", AccountID: "acc_rr2", WorkspaceID: "ten_aa", Roles: []accounts.Role{accounts.RoleOps}, Origin: accounts.OriginConsole, TokenHash: "th_rr2", AuthTime: at, ExpiresAt: at.Add(time.Hour), LastSeen: at}); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string][2]string{"not an administrator": {"acc_rr2", "acc_rr1"}, "self": {"acc_rr1", "acc_rr1"}, "another workspace": {"acc_rr1", "acc_rr3"}, "unknown": {"acc_rr1", "acc_none"}} {
+		if err := s.SetRoles(ctx, c[0], c[1], []accounts.Role{accounts.RoleAudit}, at); err == nil {
+			t.Errorf("%s: the database allowed it", name)
+		}
+	}
+	if err := s.SetRoles(ctx, "acc_rr1", "acc_rr2", []accounts.Role{accounts.RoleAudit}, at); err != nil {
+		t.Fatal(err)
+	}
+	if a, _, _ := s.ByID(ctx, "acc_rr2"); len(a.Roles) != 1 || a.Roles[0] != accounts.RoleAudit {
+		t.Fatalf("roles: %v", a.Roles)
+	}
+	if rec, ok, _ := s.ByTokenHash(ctx, "th_rr2"); ok && !rec.Revoked {
+		t.Fatal("the target's session is still live")
+	}
+	var n int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM account_role_audit WHERE actor_account_id = 'acc_rr1' AND target_account_id = 'acc_rr2' AND old_roles = '{ops}' AND new_roles = '{audit}'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("audit rows: %d %v", n, err)
+	}
+}

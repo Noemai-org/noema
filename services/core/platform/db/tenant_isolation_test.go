@@ -25,6 +25,8 @@ var registryTables = map[string]string{
 	"account_invite":      "see account",
 	"account_totp":        "see account",
 	"account_totp_used":   "see account",
+	"account_reset_code":  "see account",
+	"account_role_audit":  "see account",
 	"tenant_class":        "whether a tenant is real or synthetic (TRU-22, migration 0203): written by tenant_class_set(), which only the migrating role may call, and read by capability_mode_tenant_class_t(), SECURITY DEFINER, which answers the admin login's own tenant; no power role holds a privilege on it",
 }
 

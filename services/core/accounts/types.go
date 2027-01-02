@@ -67,6 +67,8 @@ type ResetRecord struct {
 type RecoveryMessage struct {
 	Email string
 	Token string
+	// Code is the emailed code of the same request: the second way to prove the address. A decoy carries one of the same shape.
+	Code  string
 	Decoy bool
 }
 
