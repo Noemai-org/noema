@@ -396,3 +396,15 @@ The second kind named here before, a later step refused before the policy, is re
 
 ## Pre-work for the next agent
 - Exact next step: `hold.Admit` (R16, R20), the operator stop (R21), NO_AUTHORITY_ROUTE (R18), the O9 override (R19).
+
+# Session 2027-01-02 03:00 WAT · TRU-14 (hold.Admit over the Record, R16 and R20; stacked on noema#2140)
+
+## Session summary
+- What changed: `orchestrator/portadapters/trust/holds` (package `holds`): `Admit` writes ACTION_HELD (major 8, actor `end_user:<principal>`, written by `core-trust`) Record-first in the same transaction as the ceiling check, under a per-tenant advisory lock, so simultaneous asks never exceed a ceiling; the counts are read from the Record (R20: an open hold is an ACTION_HELD with no HOLD_RELEASED, HOLD_REFUSED or HOLD_EXPIRED that names it); `ExpireDue` writes HOLD_EXPIRED once per hold; `List` is the operator's page of open holds with a cursor. The ceilings (`trust/hold.Limits`) and the page size are `Config` fields: `New` refuses a missing one, no default exists in code. Migration `0243_record_read_open_holds.sql` (the number a claim; EL reads it): two tenant-bound read functions and two partial indexes, EXECUTE for `record_read` only; `platform/db/record_paths_test.go` lists them.
+- A proposal is held once: the event ID comes from tenant and proposal, so a second ask returns the same hold and writes nothing (O4). A later hold of the same proposal after it closed is therefore a new proposal.
+- Tests (REQ-TRU-010, REQ-STM-001, REQ-AUD-001; INV-03, INV-11, INV-21; EC-E16; real PostgreSQL): `holds/holds_test.go`, `holds/reasons_test.go` (the words are the contract's own). Hand mutants run and caught: no lock (simultaneous test fails), counts forced to zero, expiry always true.
+- For BO2: the ACTION_HELD actor is `end_user:usr_...` and its object_ref is the proposal; HOLD_EXPIRED is written by `core-trust` with actor `core-trust`. IO's release writes HOLD_RELEASED and HOLD_REFUSED with `held_event_id` of the ACTION_HELD; the counts and the list treat any of the three as closing.
+- Not built, with cause: the HTTP route that serves `List` (needs a response contract and a path in the authorization matrix, and a public area is an Architect decision, `edge.publicAreas`); wiring `Admit` into the intake's HOLD outcomes (needs that route's decision for the over-ceiling reason, `hold_ceiling_full`, which is not a core reason code); OPERATOR_STOP scopes (R21), NO_AUTHORITY_ROUTE (R18) and the O9 override on the Trust side (R19): each adds a core reason code or a contract major (enums.v8, decision-record.v6, record-event.v9) or a permission, and none was started.
+
+## Pre-work for the next agent
+- Exact next step: `enums.v8` with NO_AUTHORITY_ROUTE and OPERATOR_STOP, then decision-record.v6, then the O5 guard.

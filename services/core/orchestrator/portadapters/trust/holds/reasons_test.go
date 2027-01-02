@@ -13,7 +13,7 @@ import (
 )
 
 func TestTheReasonsAreTheContractsOwn(t *testing.T) {
-	raw, err := os.ReadFile("../../../../../contracts/schemas/hold-reason.v1.json")
+	raw, err := os.ReadFile("../../../../../../contracts/schemas/hold-reason.v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
