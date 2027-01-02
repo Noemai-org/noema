@@ -33,9 +33,11 @@ import (
 // Refusal is a request the gateway does not take further. Class is all the agent is shown; Code is the internal reason, one of the codes errors.v5's
 // AgentReasonClassCodes partition, for the metric and the log, never the reply. The class is the contract's partition of the code (classOf), never chosen here.
 type Refusal struct {
-	Status int
-	Class  contracts.ErrorsV5AgentReasonClass
-	Code   string
+	Status     int
+	Class      contracts.ErrorsV5AgentReasonClass
+	Code       string
+	RetryAfter time.Duration // sent as Retry-After, in whole seconds, when positive
+	Message    string        // replaces the class's fixed message when set; always a fixed text, never built from the request
 }
 
 func (r *Refusal) Error() string { return "proposalgateway: refused: " + r.Code }

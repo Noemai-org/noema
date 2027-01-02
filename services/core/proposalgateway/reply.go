@@ -87,7 +87,11 @@ func classes(codes []string, write bool) []contracts.ErrorsV5AgentReasonClass {
 
 // Envelope is the agent's error body (errors.v5 AgentErrorEnvelope): the class and a fixed message per class, never the internal code.
 func Envelope(r *Refusal, correlationID string) contracts.ErrorsV5AgentErrorEnvelope {
-	return contracts.ErrorsV5AgentErrorEnvelope{Error: contracts.ErrorsV5AgentErrorBody{ReasonClass: r.Class, Message: messages[r.Class],
+	msg := messages[r.Class]
+	if r.Message != "" {
+		msg = r.Message
+	}
+	return contracts.ErrorsV5AgentErrorEnvelope{Error: contracts.ErrorsV5AgentErrorBody{ReasonClass: r.Class, Message: msg,
 		CorrelationId: contracts.CommonV3CorrelationId(correlationID)}}
 }
 

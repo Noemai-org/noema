@@ -157,6 +157,8 @@ type Config struct {
 	Run      Runner
 	IDs      IDs
 	Now      func() time.Time
+	// Reads are the status read's token buckets (ING-24, R27). Required for a status read: without them every status read is refused (fail closed, AGENT-16).
+	Reads *ReadLimiter
 }
 
 // Gateway is the proposal path.
@@ -284,6 +286,9 @@ func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID, correlatio
 	if r := g.settle(ctx, in, v, f, correlationID); r != nil {
 		return contracts.ProposalReplyV1{}, r
 	}
+	if r := g.readAllowed(v); r != nil {
+		return contracts.ProposalReplyV1{}, r
+	}
 	if !proposalIDRe.MatchString(proposalID) {
 		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, g.c.Journal, in, v, correlationID, kindCrossScope, notAvailable, "")
 	}
@@ -307,6 +312,24 @@ func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID, correlatio
 	}
 	got.Deduplicated = false
 	return reply(got, view)
+}
+
+// readRateLimited is the words of a status read over its limit: the read was refused before any state was read, so the action is as it was (R27).
+const readRateLimited = "The read was rate-limited. The action's state is unchanged."
+
+// readAllowed spends one token of the session's, the agent's and the tenant's bucket. Without a limiter the read is refused (fail closed); over a bucket it is a 429 with
+// Retry-After, answered before the Journal or the Runner is read.
+func (g *Gateway) readAllowed(v Verified) *Refusal {
+	if g.c.Reads == nil {
+		return undetermined("INTERNAL_ERROR")
+	}
+	ok, wait := g.c.Reads.Allow(v.Session.TenantID, v.Session.AgentID, v.Session.AuthnRef, 1)
+	if ok {
+		return nil
+	}
+	r := refuse(http.StatusTooManyRequests, "REQUEST_RATE_LIMITED")
+	r.Class, r.Message, r.RetryAfter = contracts.ErrorsV5AgentReasonClassTRYLATER, readRateLimited, wait
+	return r
 }
 
 var notAvailable = refuse(http.StatusNotFound, "NOT_FOUND_OR_NOT_AUTHORIZED")

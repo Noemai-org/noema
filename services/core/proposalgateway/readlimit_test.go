@@ -18,6 +18,17 @@ import (
 // testReads are SYNTHETIC test values, not the Founder's: a small session burst makes the tests short.
 var testReads = ReadLimits{SessionPerMinute: 60, SessionBurst: 3, AgentPerMinute: 120, AgentBurst: 5, TenantPerMinute: 1200, TenantBurst: 8}
 
+// roomyReads is a limiter no test of another subject can reach: SYNTHETIC values far above what any of them sends.
+func roomyReads(t *testing.T, now func() time.Time) *ReadLimiter {
+	t.Helper()
+	const room = 1 << 20
+	rl, err := NewReadLimiter(ReadLimits{SessionPerMinute: room, SessionBurst: room, AgentPerMinute: room, AgentBurst: room, TenantPerMinute: room, TenantBurst: room}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rl
+}
+
 func newReadLimiter(t *testing.T, l ReadLimits) (*ReadLimiter, *time.Time) {
 	t.Helper()
 	now := time.Date(2027, 1, 3, 9, 0, 0, 0, time.UTC)
@@ -130,11 +141,11 @@ func TestNoDefaultsForTheReadLimits(t *testing.T) {
 	} {
 		l := testReads
 		m(&l)
-		if _, err := NewReadLimiter(l, time.Now); !errors.Is(err, ErrReadLimitsNotSet) {
+		if _, err := NewReadLimiter(l, func() time.Time { return time.Time{} }); !errors.Is(err, ErrReadLimitsNotSet) {
 			t.Errorf("limits %+v: err = %v, want ErrReadLimitsNotSet", l, err)
 		}
 	}
-	if _, err := NewReadLimiter(ReadLimits{}, time.Now); !errors.Is(err, ErrReadLimitsNotSet) {
+	if _, err := NewReadLimiter(ReadLimits{}, func() time.Time { return time.Time{} }); !errors.Is(err, ErrReadLimitsNotSet) {
 		t.Error("the zero limits were accepted")
 	}
 	if _, err := NewReadLimiter(testReads, nil); err == nil {
@@ -207,7 +218,7 @@ func TestAGatewayWithoutReadLimitsAnswersNoStatusRead(t *testing.T) {
 	}
 	w := newWorld(t, true)
 	w.g.c.Reads = nil
-	if _, r := w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_SYNTH01", nil), "prp_SYNTH01", "corr_SYNTH01"); r == nil {
-		t.Error("a status read was answered without read limits")
+	if _, r := w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_SYNTH01", nil), "prp_SYNTH01", "corr_SYNTH01"); r == nil || r.Status != http.StatusServiceUnavailable || r.Code != "INTERNAL_ERROR" {
+		t.Errorf("a status read without read limits: %+v; want the fail-closed 503", r)
 	}
 }

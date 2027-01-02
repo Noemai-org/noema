@@ -362,3 +362,31 @@ func TestTheMountReadsTheAgentEdgeLimitsFileAsGiven(t *testing.T) {
 		t.Fatalf("read %+v, %v; want %+v", l, err, want)
 	}
 }
+
+// ING-24 (R27; AGENT-16): the status read's limits are the deployment's file; there is no default, and a core without the file does not start Mode 2.
+func TestTheMountReadsTheAgentReadLimitsFileAsGivenAndHasNoDefault(t *testing.T) {
+	dir := t.TempDir()
+	write := func(body string) string {
+		p := filepath.Join(dir, "reads.json")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	// SYNTHETIC test values, not the Founder's.
+	ok := write(`{"session_per_minute":6,"session_burst":2,"agent_per_minute":12,"agent_burst":3,"tenant_per_minute":120,"tenant_burst":9}`)
+	l, err := agentReadLimitsOf(Env{Getenv: envMap{EnvAgentReadLimits: ok}.get, ReadFile: os.ReadFile})
+	want := proposalgateway.ReadLimits{SessionPerMinute: 6, SessionBurst: 2, AgentPerMinute: 12, AgentBurst: 3, TenantPerMinute: 120, TenantBurst: 9}
+	if err != nil || l != want {
+		t.Fatalf("read %+v, %v; want %+v", l, err, want)
+	}
+	for name, e := range map[string]envMap{
+		"unset":   {},
+		"missing": {EnvAgentReadLimits: filepath.Join(dir, "absent.json")},
+		"zero":    {EnvAgentReadLimits: write(`{"session_per_minute":0,"session_burst":2,"agent_per_minute":12,"agent_burst":3,"tenant_per_minute":120,"tenant_burst":9}`)},
+	} {
+		if _, err := agentReadLimitsOf(Env{Getenv: e.get, ReadFile: os.ReadFile}); err == nil || !strings.Contains(err.Error(), EnvAgentReadLimits) {
+			t.Errorf("%s: err %v, want an error naming %s", name, err, EnvAgentReadLimits)
+		}
+	}
+}
