@@ -41,3 +41,46 @@ services:
     depends_on:
       ops:
         condition: service_started
+
+  # BEN-36 (SEC-21, EXE-15; Founder approval of 2 Jan 2027): the same post for the native `gwsyn` qualification. A copy of gw1-qualification-post with its own entrypoint and command, and it mounts only what it needs (noema#2135,
+  # INV-22): the four files of the kit's import chain, the gwsyn pack file, the operator client certificates and its own output directory, never the repository root or benchmark/hidden. It reads the UNSIGNED records that
+  # `qualify_gwsyn` wrote and posts each once; the ops process signs with its ring. No key, seed or secret is named here; the operator client key FILE is the throwaway `tls_local.sh` mints for the run.
+  gwsyn-qualification-post:
+    image: noema-bench-runner:dev
+    profiles: [gwsyn-post]
+    networks: [data_net]
+    user: "${NOEMA_BENCH_UID:?set by the workflow}:${NOEMA_BENCH_GID:?set by the workflow}"
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    working_dir: /repo
+    environment:
+      PYTHONPATH: /repo
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../../benchmark/__init__.py:/repo/benchmark/__init__.py:ro
+      - ../../benchmark/contracts.py:/repo/benchmark/contracts.py:ro
+      - ../../benchmark/connector_kit:/repo/benchmark/connector_kit:ro
+      - ../../packs/benchmark/gwsyn_v1.json:/repo/packs/benchmark/gwsyn_v1.json:ro
+      - ./secrets/tls:/tls:ro
+      - ${NOEMA_BENCH_OUT:?set by the workflow}/gwsyn:/bench-out
+    entrypoint: ["python", "-m", "benchmark.connector_kit.post_gwsyn"]
+    command:
+      - --records
+      - /bench-out/gwsyn-qualification.json
+      - --out
+      - /bench-out/gwsyn-posted.json
+      - --ops-url
+      - https://ops:8443
+      - --tenant
+      - ten_gwsynbench
+      - --ops-ca
+      - /tls/operator-ca.crt
+      - --operator-cert
+      - /tls/operator-client.crt
+      - --operator-key
+      - /tls/operator-client.key
+    depends_on:
+      ops:
+        condition: service_started
