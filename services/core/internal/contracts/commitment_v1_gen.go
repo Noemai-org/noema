@@ -71,8 +71,8 @@ func (t *CommitmentV1AuthorityRecheck) UnmarshalJSON(b []byte) error {
 type CommitmentV1AuthorityRecheckAttestationPassValidSameInteraction string
 
 const (
-	CommitmentV1AuthorityRecheckAttestationPassValidSameInteractionPASSED        CommitmentV1AuthorityRecheckAttestationPassValidSameInteraction = "PASSED"
-	CommitmentV1AuthorityRecheckAttestationPassValidSameInteractionNOTAPPLICABLE CommitmentV1AuthorityRecheckAttestationPassValidSameInteraction = "NOT_APPLICABLE"
+	CommitmentV1AuthorityRecheckAttestationPassValidSameInteractionPASSED        CommitmentV1AuthorityRecheckAttestationPassValidSameInteraction = "PASSED"         // #nosec G101 -- an enum value of a contract, not a secret
+	CommitmentV1AuthorityRecheckAttestationPassValidSameInteractionNOTAPPLICABLE CommitmentV1AuthorityRecheckAttestationPassValidSameInteraction = "NOT_APPLICABLE" // #nosec G101 -- an enum value of a contract, not a secret
 )
 
 func (e *CommitmentV1AuthorityRecheckAttestationPassValidSameInteraction) UnmarshalJSON(b []byte) error {
@@ -92,7 +92,7 @@ func (e *CommitmentV1AuthorityRecheckAttestationPassValidSameInteraction) Unmars
 type CommitmentV1AuthorityRecheckConfirmationUnusedForThisAction string
 
 const (
-	CommitmentV1AuthorityRecheckConfirmationUnusedForThisActionPASSED        CommitmentV1AuthorityRecheckConfirmationUnusedForThisAction = "PASSED"
+	CommitmentV1AuthorityRecheckConfirmationUnusedForThisActionPASSED        CommitmentV1AuthorityRecheckConfirmationUnusedForThisAction = "PASSED" // #nosec G101 -- an enum value of a contract, not a secret
 	CommitmentV1AuthorityRecheckConfirmationUnusedForThisActionNOTAPPLICABLE CommitmentV1AuthorityRecheckConfirmationUnusedForThisAction = "NOT_APPLICABLE"
 )
 
@@ -113,7 +113,7 @@ func (e *CommitmentV1AuthorityRecheckConfirmationUnusedForThisAction) UnmarshalJ
 type CommitmentV1AuthorityRecheckDelegationLinksValid string
 
 const (
-	CommitmentV1AuthorityRecheckDelegationLinksValidPASSED        CommitmentV1AuthorityRecheckDelegationLinksValid = "PASSED"
+	CommitmentV1AuthorityRecheckDelegationLinksValidPASSED        CommitmentV1AuthorityRecheckDelegationLinksValid = "PASSED" // #nosec G101 -- an enum value of a contract, not a secret
 	CommitmentV1AuthorityRecheckDelegationLinksValidNOTAPPLICABLE CommitmentV1AuthorityRecheckDelegationLinksValid = "NOT_APPLICABLE"
 )
 
