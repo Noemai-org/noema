@@ -39,7 +39,7 @@ Four forms post to the real routes of [noema#2078](https://github.com/Noemai-org
 - `ui/developer/data/api-fixtures.json` is the routes' own output. `services/core/sandbox/fixtures_test.go` fails when a route's answer drifts from it (regenerate with `WRITE_PORTAL_FIXTURES=1`); the portal tests and a real-browser test read the same file.
 - A form never sends who ran a readiness test; a page never claims an attestation; an answer that cannot be read is never a pass (E29); production refusal shows all five parts of an error.
 - Hand mutants caught: 5xx read as ok; empty run passes; `run_by` sent; 413 mapped wrong; attestation claimed; unknown suite sent.
-- Not built: runs, reset, signature helper, fault application, receipt viewer, override popup (no routes exist for them).
+- Built 1 Jan 2027: forms for runs, reset, fault application, the signature helper, the receipt viewer, the held list and Override / Refuse (DPT-03), reading the routes' own fixtures; the endpoint table equals the registered routes (test). Not built: the adapters behind those routes (see status/SBX-01.md).
 - Founder values: none new.
 ## Rulings of 31 Dec 2026, applied (2026-12-31)
 

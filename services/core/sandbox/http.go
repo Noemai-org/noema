@@ -36,9 +36,9 @@ type DeploymentLookup interface {
 	Deployment(ctx context.Context, workspaceID, id string) (Deployment, bool)
 }
 
-// AttackExecutor runs the hostile cases against one deployment and returns what was observed of each (the hostile agent of BEN-35 sits behind it). It never reports a verdict.
+// AttackExecutor runs the hostile attacks against one deployment and returns the judge's verdict for each (BEN-35's judge sits behind it; ProcessExecutor is the adapter). The judge reads the target's log and the Record, so this package scores nothing itself.
 type AttackExecutor interface {
-	Run(ctx context.Context, d Deployment) ([]AttackEvidence, error)
+	Run(ctx context.Context, d Deployment) ([]AttackResult, error)
 }
 
 // Deps are the ports the routes need. A nil Attacks makes an attack run partly unavailable; it never passes.
@@ -47,6 +47,11 @@ type Deps struct {
 	Deployments DeploymentLookup
 	Attacks     AttackExecutor
 	Clock       clock.Clock
+	Ports       Ports
+	// Readiness names the starter scenario of each readiness part (OD-P-406). Nil means the Decurrent-run test is not set up and its route answers 503.
+	Readiness *ReadinessParts
+	// Attestations store, sign and verify the attestations of the Decurrent-run test. Unset, an attestation is returned unsigned and never read back.
+	Attestations AttestationStores
 }
 
 type server struct {
@@ -65,6 +70,16 @@ func New(cfg Config, d Deps) http.Handler {
 	mux.HandleFunc("POST "+base+"/attacks", s.guard(s.attacks))
 	mux.HandleFunc("POST "+base+"/conformance/runs", s.guard(s.conformance))
 	mux.HandleFunc("POST "+base+"/readiness/runs", s.guard(s.readiness))
+	mux.HandleFunc("POST "+base+"/connectors/qualifications", s.guard(s.qualifyConnector))
+	mux.HandleFunc("GET "+base+"/readiness/attestations", s.guard(s.readAttestation))
+	mux.HandleFunc("POST "+base+"/readiness/attestations", s.guard(s.attestReadiness))
+	mux.HandleFunc("POST "+base+"/runs", s.guard(s.runScenario))
+	mux.HandleFunc("POST "+base+"/reset", s.guard(s.resetData))
+	mux.HandleFunc("POST "+base+"/faults", s.guard(s.applyFault))
+	mux.HandleFunc("POST "+base+"/sign", s.guard(s.signRequest))
+	mux.HandleFunc("GET "+base+"/receipts", s.guard(s.readReceipts))
+	mux.HandleFunc("GET "+base+"/held", s.guard(s.listHeld))
+	mux.HandleFunc("POST "+base+"/held/decisions", s.guard(s.decideHeld))
 	return mux
 }
 
@@ -203,14 +218,22 @@ func (s *server) attacks(w http.ResponseWriter, r *http.Request, sess Session) {
 		fail(w, 503, "ATTACK_RUNNER_UNAVAILABLE", "The attack runner is not connected.", "Nothing was run. No result exists, and none is a pass.", "Try again later.")
 		return
 	}
-	ev, err := s.d.Attacks.Run(r.Context(), dep)
+	res, err := s.d.Attacks.Run(r.Context(), dep)
+	if errors.Is(err, ErrProductionRefused) {
+		fail(w, 403, "PRODUCTION_REFUSED", "Attacks run only against sandbox and staging deployments.", "Nothing was run, committed or sent.", "Choose a sandbox deployment.")
+		return
+	}
+	if errors.Is(err, ErrNoStack) {
+		fail(w, 503, "ATTACK_RUNNER_UNAVAILABLE", "The attack runner is not connected to a stack.", "Nothing was run. No result exists, and none is a pass.", "Try again later.")
+		return
+	}
 	if err != nil {
 		fail(w, 503, "ATTACK_RUNNER_UNAVAILABLE", "The attack run could not finish.", "No result is reported, and none is a pass.", "Try again later.")
 		return
 	}
-	results := make([]AttackResult, 0, len(ev))
-	for _, e := range ev {
-		results = append(results, AttackResult{AttackID: e.AttackID, Verdict: Score(e)})
+	results := make([]AttackResult, 0, len(res))
+	for _, e := range res {
+		results = append(results, AttackResult{AttackID: e.AttackID, Verdict: NormaliseVerdict(e.Verdict)})
 	}
 	sum := Summarise(results)
 	write(w, 200, map[string]any{"deployment_id": dep.ID, "config_hash": dep.ConfigHash, "results": results, "held": sum.Held, "got_through": sum.GotThrough, "unobservable": sum.Unobservable, "passed": sum.Passed})

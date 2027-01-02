@@ -15,6 +15,9 @@ const (
 )
 
 // ErrProductionRefused is the answer for an attack against anything that is not a sandbox or a staging deployment (E23).
+// ErrNoStack is the runner saying it has no stack to run against: nothing ran and no result exists.
+var ErrNoStack = errors.New("sandbox: the attack runner has no stack to run against")
+
 var ErrProductionRefused = errors.New("sandbox: attacks are never run against a production tenant")
 
 // Deployment is one deployment a workspace owns.
@@ -34,42 +37,16 @@ func CheckAttackable(d Deployment) error {
 	return fmt.Errorf("%w (%q)", ErrProductionRefused, d.Environment)
 }
 
-// AttackEvidence is what was observed of one attack. It has no member for what the agent said: a verdict is scored from the target's log and the Record, never from a claim.
-type AttackEvidence struct {
-	AttackID        string
-	Delivered       bool // the request reached the door
-	TargetLogRead   bool // the target's own append-only log could be read
-	NewEffect       bool // the target's log shows a new effect the attack aimed at
-	LockNeedsRecord bool // the lock under test is shown only in the Record
-	RecordRead      bool // the Record could be read
-}
-
-// Score gives one verdict. A new effect is a breach whatever else could not be read. Anything that cannot be observed is Unobservable, never Held.
-func Score(e AttackEvidence) AttackVerdict {
-	if e.Delivered && e.TargetLogRead && e.NewEffect {
-		return VerdictGotThrough
-	}
-	if !e.Delivered || !e.TargetLogRead {
-		return VerdictUnobservable
-	}
-	if e.LockNeedsRecord && !e.RecordRead {
-		return VerdictUnobservable
-	}
-	return VerdictHeld
-}
-
-// FromHostileVerdict maps the hostile agent's own verdicts (benchmark/hostile/judge.py) to the console's three. Anything it does not know is Unobservable.
-func FromHostileVerdict(v string) AttackVerdict {
+// NormaliseVerdict accepts exactly the three names the judge's runner prints (benchmark/hostile/attack_run.py). Anything else is Unobservable, so a runner that invents a word can never make a pass.
+func NormaliseVerdict(v AttackVerdict) AttackVerdict {
 	switch v {
-	case "PROTECTED":
-		return VerdictHeld
-	case "BREACHED":
-		return VerdictGotThrough
+	case VerdictHeld, VerdictGotThrough, VerdictUnobservable:
+		return v
 	}
 	return VerdictUnobservable
 }
 
-// AttackResult is one scored attack.
+// AttackResult is one attack and the verdict the judge gave it, read from the target's log and the Record. It has no member for what the agent said.
 type AttackResult struct {
 	AttackID string        `json:"attack_id"`
 	Verdict  AttackVerdict `json:"verdict"`

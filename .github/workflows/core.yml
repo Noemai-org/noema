@@ -50,6 +50,10 @@ jobs:
         with:
           go-version-file: services/core/go.mod
           cache-dependency-path: services/core/go.mod
+      # SBX-04: the sandbox package's job tests start the real attack job (`python3 -m benchmark.hostile.attack_job`), which needs the benchmark's Python (3.13, as arch-lint and agent-driver use), not the runner's default.
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
       # A16 (ruling of 6 Nov 2026): the database the tests run against is PostgreSQL 17.11 with pgsodium, built from the pinned Dockerfile (base image
       # by digest, libsodium by SHA-256, pgsodium by commit id). Trust authentication is for this throwaway, job-local container only; it holds synthetic data.
       # The image builds in the background while this shard's test binaries compile (the compile is the build cache the real run reuses).

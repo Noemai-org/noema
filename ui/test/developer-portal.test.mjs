@@ -241,6 +241,16 @@ test("DPT-01: the customer image builds only what it ships (the developer portal
   for (const line of docker.split("\n").filter((l) => /^COPY\s/.test(l) && !/--from/.test(l))) assert.doesNotMatch(line, /\.\.\//, "a COPY never leaves the context");
 });
 
+// SBX-02: every route the sandbox package registers is in the API reference's table, and the table names no route the package does not register (design v3.4 section 9: a doc that lists a route that is not there is wrong).
+test("the endpoint table and the sandbox routes are the same list", async () => {
+  const { readFileSync } = await import("node:fs");
+  const go = readFileSync(new URL("../../services/core/sandbox/http.go", import.meta.url), "utf8");
+  const routes = [...go.matchAll(/mux\.HandleFunc\("(GET|POST) "\+base\+"([^"]+)"/g)].map((m) => `${m[1]} /sandbox/api/v1${m[2]}`).sort();
+  const copy = JSON.parse(readFileSync(new URL("../developer/copy/developer.json", import.meta.url), "utf8"));
+  const sandboxRoutes = Object.entries(copy).filter(([k, v]) => /^endpoint\..*\.route$/.test(k) && String(v).includes("/sandbox/api/v1")).map(([, v]) => String(v)).sort();
+  assert.deepEqual(sandboxRoutes, routes);
+});
+
 test("DPT-01 (SR on noema#2076): every image a page names is a file of the static build, at the same root as the style sheets (served from dist/developer, not from a prefix)", () => {
   const { existsSync } = await_fs();
   for (const { s, st, html } of everyPage()) {
@@ -261,3 +271,16 @@ function readdirSafe(p) {
     return false;
   }
 }
+
+test("DPT-01, DPT-02 (design v3.4 section 10): the Build, Test and Inspector tools each have a page that says plainly what exists and what does not yet", () => {
+  const want = { "signin-readiness": "reference", "capability-matrix": "build", "vocabulary-linter": "build", "pack-replay": "build", "grant-verification": "build", inspector: "test" };
+  for (const [id, group] of Object.entries(want)) {
+    const s = REGISTRY.find((x) => x.id === id);
+    assert.ok(s, `${id} is not a screen`);
+    assert.equal(s.group, group);
+    assert.equal(s.permission, "public");
+    const html = renderPage(s, "normal", copy, data, dark);
+    assert.match(html, /Not yet available|Available now/, `${id} says neither what exists nor what does not`);
+    assert.doesNotMatch(html, /Noema/, id);
+  }
+});

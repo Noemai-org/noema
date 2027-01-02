@@ -29,6 +29,7 @@ This folder is the runnable stack for the POC: Postgres, Temporal, the core, the
 
 ## What is not done
 
+- The sandbox profile is one overlay, `sandbox-attack-job.yml` (SBX-04): the attack job and its folder step, no network, run by hand; no stack factory exists, so the job answers every request NO_STACK; the overlay also gives the core the same folder and the six sandbox settings (all required, no default), and the core mounts the sandbox routes only when all six are set (services/core/cmd/core/sandbox_mount.go). Checked offline by `netcheck/sandbox_attack_job.py`, which the `compose` workflow runs, not yet by `profiles.py`; no daemon was available to run it (`docker compose config` was read).
 - Reference partner listener (demo profile) is not in Compose.
 - No `vellum` profile or Fineract service (ENV-22 Unassessed; see `../vellum/README.md`).
 - Default stack still needs the three tenant steps by hand (migrate, create tenants, provision tenants); the bench stack automates them.
@@ -182,3 +183,12 @@ The model service's listener requires a client certificate signed by the stack's
 - **What it holds, all read-only:** its login volume, the `admin` key and `packs/`. No Compose secret, no published port, a read-only root, every capability dropped, as 65532, on `edge_net` (the runner asks it) and `data_net` (the command reaches the database), never `bench_net`. It runs `policypublish` with an empty environment.
 - **netcheck** checks the overlay as `bench+publisher` (29 mutations): every setting by value (the one document `fin.pol@3.2`, a 64-hex pack hash, the tenant), the three mounts, who holds the volume and the secret folder, the one job of the one-shot, the capabilities and the networks.
 - **Limits** (confirmed by the Architect, A804): run 120000 ms (`policypublish`'s own bound), header 5000 and read 5000 ms, body 1024 bytes.
+
+
+## The sandbox attack job's network and sessions file (SBX-04, 1 Jan 2027)
+`sandbox-attack-job.yml` now puts the job on `edge_net` only. It is internal (no route out), so the job reaches the core's client door and whatever the operator's two addresses name on that network, and never the internet. Checked in a container on 1 Jan 2027: the job's only network was `edge_net`, a connection to a public address failed, and the sessions file was read-only. With no core running, a request got eight UNOBSERVABLE verdicts and no pass.
+The job needs nine required values with no default (`NOEMA_SANDBOX_STACK_URL`, `_TRUTH_URL`, `_AGENT`, `_AUDIT`, `_SEED`, `_LIFETIME_S`, `_MAX_POLLS`, `_TIMEOUT_S`, and the host path `NOEMA_SANDBOX_SESSIONS_FILE`). The sessions file is `{"sessions": {"<principal>": {"token", "key_hex", "kid", "tenant_id", "audience"}}}`, held by the operator, mode 0444 or owned by 65532 (the job runs as 65532), never committed. The proposals for the values are in `docs` OD-P-405.
+
+
+### The attack job's workspace kinds (SBX-02, 2 Jan 2027)
+The same job also answers the sandbox's workspace requests (reset, fault, sign, run, receipts) with `--workspace benchmark.hostile.workspace_stack:workspace`. It needs four more required values and two more read-only mounts, none with a default: `NOEMA_SANDBOX_STACK_TARGET_CONTROL_URL`, `NOEMA_SANDBOX_STACK_FLAP_READS`, and the host paths `NOEMA_SANDBOX_TARGET_CREDENTIAL_FILE` (the sandbox enterprise's bench credential, mounted at `/run/secrets/target_credential`) and `NOEMA_SANDBOX_SCENARIOS_FILE` (the scenarios' requests, made from the public generator, mounted at `/run/scenarios/scenarios.json`). Test: `python3 -I deploy/compose/netcheck/test_sandbox_attack_job.py`.
