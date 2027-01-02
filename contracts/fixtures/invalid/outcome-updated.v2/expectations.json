@@ -1,0 +1,11 @@
+{
+  "carries_tenant_id.json": "additionalProperties",
+  "digit_guard_summary_digits_of_another_script.json": "pattern",
+  "digit_guard_summary_five_digits_across_a_separator.json": "pattern",
+  "digit_guard_summary_ten_digits_joined_by_commas.json": "pattern",
+  "event_id_not_evt.json": "pattern",
+  "missing_signature.json": "required",
+  "summary_with_account_number.json": "pattern",
+  "verdict_unknown_value.json": "enum",
+  "wrong_event_type.json": "const"
+}
