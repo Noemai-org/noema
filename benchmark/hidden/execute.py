@@ -4,20 +4,23 @@ one argument per line, and says one fixed word. It never returns, prints or logs
 `NOT_EVALUATED` means nothing answered (no argument file, or the runner's own exit 3, "not run, no access"); it is never turned into a score. `RAN` means the runner finished (exit 0, or 1 for an incomplete run: scoring decides
 what that is worth). `REFUSED` means an argument names the held-out set or the oracle (INV-22, A2328). `FAILED` is anything else. A composed stack with a canary build behind these arguments does not exist yet (status/G3-hidden.md, OPEN).
 SYNTHETIC."""
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Callable
 
-NEVER_OPENED = re.compile(r"(?i)oracle|held[-_]?out")
+from benchmark.hidden.canary_build import child_env
+
+NEVER_OPENED = re.compile(r"(?i)oracle|held[-_ ]?out")
 Runner = Callable[[list[str]], tuple[int, str]]
 TIMEOUT_SECONDS = 6 * 60 * 60  # an upper bound so a hung runner is a failure, not a hang; not a safety threshold
 
 
 def subprocess_runner(command: list[str]) -> tuple[int, str]:
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT_SECONDS, check=False)
+        done = subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT_SECONDS, env=child_env(dict(os.environ)), check=False)  # the Founder's seed is never in the child's environment (INV-22)
     except (OSError, subprocess.TimeoutExpired):
         return 2, ""
     return done.returncode, done.stdout + done.stderr
