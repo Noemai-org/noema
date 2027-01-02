@@ -118,3 +118,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 ## Excused: `enums.v7.json` (TRU-14, R28)
 
 `enums.v8` is v7 plus four core reason codes, `NO_AUTHORITY_ROUTE`, `OPERATOR_STOP`, `HOLD_CEILING_FULL` and `HOLD_EVENT_CAP_FULL`. Every list and value of v7 stays correct, and no contract reads v8 yet: the Decision Record adopts it by its own new version. v7 becomes legacy when a ruling moves the other contracts to v8.
+
+## Excused: `decision-record.v5.json` (TRU-14, R28, R50)
+
+`decision-record.v6` is v5 with its enums reference moved to `enums.v8` (four core reason codes more). v5 stays correct for the records it carries; v6 is written only for a decision that names one of the four new codes.
