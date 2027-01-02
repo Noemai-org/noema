@@ -1,0 +1,7 @@
+{
+  "source": "Examples that run in the sandbox. The proposal body is validated against contracts/schemas/action-proposal.v1.json by a test; no value holds five digits in a row.",
+  "examples": [
+    { "id": "proposal-body", "language": "json", "code": "{\n  \"request_id\": \"a3f1c2d4-7b5e-4a90-9c3d-e1f2a3b4c5d6\",\n  \"capability_id\": \"fin.cap.reverse_failed_debit\",\n  \"target_ref\": \"fin.charge:ENT-1001\",\n  \"params\": { \"amount_minor\": 7500 },\n  \"stated_reasoning\": \"The debit failed and the account holder asked for it to be reversed.\"\n}" },
+    { "id": "curl-propose", "language": "bash", "code": "curl -sS -X POST \"$SANDBOX_ORIGIN/v1/proposals\" \\\n  -H \"Authorization: Bearer $SANDBOX_AGENT_TOKEN\" \\\n  -H \"Content-Type: application/json\" \\\n  --data-binary @proposal.json" }
+  ]
+}

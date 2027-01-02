@@ -108,6 +108,11 @@ func main() {
 		os.Exit(1)
 	}
 	defer p.Close()
+	if p.Handler, err = mountSandbox(env, clk, p.Handler); err != nil { // SBX-04: the sandbox routes, only when every sandbox setting is given
+		logger.Error("configuration", "error", err.Error())
+		p.Close()
+		os.Exit(1)
+	}
 	srv := p.server(addr)
 	internal, err := newInternalServer(env, p.Components.EvidenceRead)
 	if err != nil {

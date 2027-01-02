@@ -1,0 +1,70 @@
+/* Developer portal tokens (DPT-01). Layer 3 of design v3.2 section 11A: every colour, size and distance comes from here.
+   Names are the unified spec's section 18.3 token names; values are its section 3.8 dark values (the portal is dark by default) and its 3.1 and 3.2 light values.
+   Restyling is replacing this file. No brand accent, no gradient, no generic success-green alias. */
+:root, [data-theme="dark"] {
+  --ground: #0A0A0A;
+  --surface: #141414;
+  --recessed: #1F1F1F;
+  --divider: #2A2A2A;
+  --control-border: #737373;
+  --text: #FAFAF8;
+  --text-faded: #A3A3A3;
+  --action-fill: #FAFAF8;
+  --action-text: #0A0A0A;
+  --focus-ring: #FAFAF8;
+  --focus-offset: 2px;
+  --happened: #4ADE80;
+  --happened-tint: transparent;
+  --unknown: #F59E0B;
+  --unknown-tint: transparent;
+  --unknown-text-on-tint: #F59E0B;
+  --did-not-happen-fill: #FAFAF8;
+  --did-not-happen-text: #0A0A0A;
+  --refused: #F04438;
+  --refused-tint: transparent;
+  --stop-fill: #F04438;
+  --stop-text: #0A0A0A;
+  --information: #60A5FA;
+  --information-tint: transparent;
+  --font-text: "Geist", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+  --size-page-title: 28px; --line-page-title: 36px;
+  --size-section-title: 20px; --line-section-title: 28px;
+  --size-body: 14px; --line-body: 20px;
+  --size-label: 13px; --line-label: 20px;
+  --size-mono: 13px; --line-mono: 20px;
+  --space-1: 4px; --space-2: 8px; --space-3: 16px; --space-4: 24px; --space-5: 40px;
+  --radius: 6px;
+  --edge: 1px;
+  --target: 44px;
+  --page-max: 1440px;
+  --nav-width: 240px;
+  --toc-width: 200px;
+  --content-width: 760px;
+  --motion-fast: 120ms;
+}
+[data-theme="light"] {
+  --ground: #FAFAF8;
+  --surface: #FFFFFF;
+  --recessed: #F2F2EE;
+  --divider: #E4E4DF;
+  --control-border: #737373;
+  --text: #171717;
+  --text-faded: #525252;
+  --action-fill: #171717;
+  --action-text: #FFFFFF;
+  --focus-ring: #0A0A0A;
+  --happened: #166534;
+  --happened-tint: #E8F3EC;
+  --unknown: #B45309;
+  --unknown-tint: #FBF0E2;
+  --unknown-text-on-tint: #92400E;
+  --did-not-happen-fill: #171717;
+  --did-not-happen-text: #FFFFFF;
+  --refused: #B42318;
+  --refused-tint: #FCEAE8;
+  --stop-fill: #B42318;
+  --stop-text: #FFFFFF;
+  --information: #1D4ED8;
+  --information-tint: #E8EEFC;
+}
