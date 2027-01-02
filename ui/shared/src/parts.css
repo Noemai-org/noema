@@ -1,0 +1,65 @@
+/* The look of the shared parts. Every value is a name from tokens.css (E46): no colour, size or spacing is written here, so replacing tokens.css restyles every surface. The layout wraps by itself (no breakpoint),
+   so every part works at phone width. A different visual language replaces this file; the parts expose only these classes. */
+.ds-frame { background: var(--alabaster); color: var(--ink); font-family: var(--font-text); font-size: var(--type-body-size); line-height: var(--type-body-line); font-weight: var(--type-body-weight); min-height: 100%; }
+.ds-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); background: var(--white); border-bottom: var(--edge) solid var(--chalk); }
+.ds-brand { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--ink); text-decoration: none; }
+.ds-logo { height: var(--logo-height); width: auto; }
+.ds-logo-normal { display: var(--brand-normal-display); }
+.ds-logo-reversed { display: var(--brand-reversed-display); }
+.ds-brand-name { font-size: var(--type-label-size); line-height: var(--type-label-line); font-weight: var(--type-label-weight); }
+.ds-surface { color: var(--faded); font-size: var(--type-faded-size); line-height: var(--type-faded-line); }
+.ds-nav ul { display: flex; flex-wrap: wrap; gap: var(--space-4); list-style: none; margin: 0; padding: var(--space-3) var(--space-5); }
+.ds-main { max-width: var(--console-max); margin: 0 auto; padding: var(--space-5); display: grid; gap: var(--space-5); }
+.ds-frame[data-surface="person"] .ds-main { max-width: var(--reading); }
+.ds-part { background: var(--white); border: var(--edge) solid var(--chalk); border-radius: var(--radius-card); padding: var(--space-5); }
+.ds-page-title { font-size: var(--type-page-title-size); line-height: var(--type-page-title-line); font-weight: var(--type-page-title-weight); margin: 0 0 var(--space-4); }
+.ds-section-title { font-size: var(--type-section-size); line-height: var(--type-section-line); font-weight: var(--type-section-weight); margin: 0 0 var(--space-3); }
+.ds-label { font-size: var(--type-label-size); line-height: var(--type-label-line); font-weight: var(--type-label-weight); margin: 0; }
+.ds-faded { color: var(--faded); font-size: var(--type-faded-size); line-height: var(--type-faded-line); font-weight: var(--type-faded-weight); }
+.ds-mono { font-family: var(--font-mono); font-size: var(--type-mono-size); line-height: var(--type-mono-line); }
+.ds-strong { font-weight: var(--type-label-weight); }
+.ds-link { color: var(--ink); text-decoration: underline; }
+.ds-link:focus-visible, .ds-button:focus-visible, .ds-choice input:focus-visible { outline: var(--edge-focus) solid var(--black); outline-offset: var(--space-1); }
+.ds-sr { position: absolute; width: var(--edge); height: var(--edge); overflow: hidden; clip-path: inset(50%); }
+.ds-button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target); min-width: var(--target); padding: 0 var(--space-5); border-radius: var(--radius-control); border: var(--edge) solid var(--stone); background: var(--white); color: var(--ink); font: inherit; font-weight: var(--type-label-weight); text-decoration: none; cursor: pointer; transition: background var(--motion-hover); }
+.ds-button:hover { background: var(--pearl); }
+.ds-button-primary { background: var(--ink); color: var(--white); border-color: var(--ink); }
+.ds-button-stop { background: var(--red); color: var(--white); border-color: var(--red); }
+.ds-button-equal { flex: 1 1 var(--col-min); font-size: var(--type-section-size); min-height: calc(var(--target) + var(--space-3)); }
+.ds-answers { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-5); }
+.ds-table { width: 100%; border-collapse: collapse; }
+.ds-table th { background: var(--pearl); text-align: left; font-weight: var(--type-label-weight); }
+.ds-table th, .ds-table td { padding: var(--space-2) var(--space-3); border-bottom: var(--edge) solid var(--chalk); }
+.ds-table caption { text-align: left; color: var(--faded); padding-bottom: var(--space-2); }
+.ds-stage-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.ds-stage { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--col-min)), 1fr)); gap: var(--space-2); }
+.ds-stage-rest { color: var(--faded); }
+.ds-brake { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.ds-brake-words { font-weight: var(--type-label-weight); }
+.ds-icon { display: inline-block; width: var(--space-4); height: var(--space-4); border: var(--edge-focus) solid var(--ink); border-radius: var(--radius-control); }
+.ds-icon-brake-on, .ds-icon-done { border-radius: 100%; }
+.ds-icon-brake-off, .ds-icon-notdone { background: var(--ink); }
+.ds-icon-brake-finishing, .ds-icon-progress { border-style: dashed; }
+.ds-icon-brake-settled, .ds-icon-waiting { border-style: double; }
+.ds-chip { border: var(--edge) solid var(--stone); border-radius: var(--radius-control); padding: 0 var(--space-2); font-size: var(--type-label-size); line-height: var(--type-label-line); font-weight: var(--type-label-weight); }
+.ds-activity { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--edge) solid var(--chalk); list-style: none; }
+.ds-activity-done .ds-chip { background: var(--green-tint); color: var(--green); border-color: var(--green); }
+.ds-activity-notdone .ds-chip { background: var(--red-tint); color: var(--red); border-color: var(--red); }
+.ds-activity-waiting .ds-chip { background: var(--amber-tint); color: var(--amber); border-color: var(--amber-line); }
+.ds-activity-progress .ds-chip { background: var(--info-tint); color: var(--info); border-color: var(--info); }
+.ds-fieldset { border: var(--edge) solid var(--chalk); border-radius: var(--radius-card); padding: var(--space-4); display: grid; gap: var(--space-3); }
+.ds-choice { display: flex; align-items: flex-start; gap: var(--space-3); min-height: var(--target); }
+.ds-choice input { width: var(--space-5); height: var(--space-5); accent-color: var(--ink); }
+.ds-apart { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--col-min)), 1fr)); gap: var(--space-4); border-top: var(--edge) solid var(--chalk); padding-top: var(--space-4); }
+.ds-agent-list ul { margin: 0; padding-left: var(--space-5); }
+.ds-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--col-min)), 1fr)); gap: var(--space-2) var(--space-4); }
+.ds-values dt { color: var(--faded); }
+.ds-values dd { margin: 0; }
+.ds-details { margin-top: var(--space-5); border-top: var(--edge) solid var(--chalk); padding-top: var(--space-3); }
+.ds-acting { background: var(--info-tint); color: var(--info); border: var(--edge) solid var(--info); border-radius: var(--radius-control); padding: var(--space-3) var(--space-4); }
+.ds-state { border-color: var(--stone); }
+.ds-state-denied, .ds-state-refused { background: var(--red-tint); border-color: var(--red); }
+.ds-state-held, .ds-state-unknown, .ds-state-stale, .ds-hold-held, .ds-hold-unknown { background: var(--amber-tint); border-color: var(--amber-line); color: var(--amber); }
+.ds-hold-refused { background: var(--red-tint); border-color: var(--red); color: var(--red); }
+.ds-state-words { margin: 0 0 var(--space-2); font-weight: var(--type-label-weight); }
+.ds-state-loading, .ds-state-running { background: var(--pearl); }
