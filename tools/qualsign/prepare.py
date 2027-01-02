@@ -12,22 +12,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import jcs_ref  # noqa: E402
 
 
-def body(record: dict, tenant: str) -> str:
-    if not tenant:
+TENANTLESS = ("soak-qualification", "model-qualification", "release-attestation")  # R23: signed over the record alone; only the connector qualification is signed for a tenant
+
+
+def body(record: dict, tenant: str, kind: str = "connector-qualification") -> str:
+    if kind != "connector-qualification" and kind not in TENANTLESS:
+        raise ValueError(f"no body is defined for {kind!r}")
+    if kind == "connector-qualification" and not tenant:
         raise ValueError("a tenant is required: it is signed")
     if not str(record.get("schema_version", "")).startswith("1."):
         raise ValueError("only contract major 1 has a signed form")
     doc = {k: v for k, v in record.items() if k != "sig"}
-    doc["tenant_id"] = tenant
+    if kind == "connector-qualification":
+        doc["tenant_id"] = tenant
     return jcs_ref.jcs(doc)
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
-        print("usage: prepare.py RECORD.json TENANT", file=sys.stderr)
+    if len(argv) not in (3, 4):
+        print("usage: prepare.py RECORD.json TENANT [KIND]", file=sys.stderr)
         return 2
     try:
-        sys.stdout.write(body(json.loads(Path(argv[1]).read_text(encoding="utf-8")), argv[2]))
+        sys.stdout.write(body(json.loads(Path(argv[1]).read_text(encoding="utf-8")), argv[2], *argv[3:]))
     except (ValueError, OSError, jcs_ref.NotCanonical) as err:
         print(f"prepare: {err}", file=sys.stderr)
         return 2

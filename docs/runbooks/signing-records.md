@@ -2,8 +2,17 @@
 
 Date: 2027-01-01 · Owner: BO1 (prepares; never signs) · Task: SEC-21 (A2010), OD-P-158 · Status: the tool and the bytes are tested against an independent vector (`tools/qualsign/qualsign_test.go`, `test_prepare.py`). Not run with a real key: no operator key exists in this repository or sandbox, and BO1 does not hold one.
 
-## Covers
-The connector qualification record, which is what the soak qualification, the [noema#2014](https://github.com/Noemai-org/noema/pull/2014) record and any REL-03 qualification record are if they are qualification records. The signing tag and body of any OTHER record are not defined in the repository: `qualsign` refuses a kind that is not in its table (`tags` in `tools/qualsign/main.go`). **Needs the Architect:** if the REL-03 records are another kind, name the tag and the body and add one line to the table, with a test.
+## Covers (R23, 2 Jan 2027)
+Four kinds, each with its own label, so a signature made for one never verifies as another (tested). `qualsign` refuses any kind not in its table.
+
+| Kind | Label (exact, with its newline) | Body | What it signs |
+|---|---|---|---|
+| `connector-qualification` | `noema/connector-qualification/v2\n` | JCS of the record without `sig`, with `tenant_id` | a connector qualification record, stored for one tenant (the soak post of [noema#2014](https://github.com/Noemai-org/noema/pull/2014) is this kind) |
+| `soak-qualification` | `noema/soak-qualification/v1\n` | JCS of the record without `sig`; no tenant | the result record of a soak run (BEN-36): run id, head SHA, scenario counts, observed target state |
+| `model-qualification` | `noema/model-qualification/v1\n` | JCS of the record without `sig`; no tenant | a model qualification record that pins provider and model versions (REL-03, version pinning) |
+| `release-attestation` | `noema/release-attestation/v1\n` | JCS of the record without `sig`; no tenant | a release attestation (REL-03): the commit, the image digests and the SBOM digest of one release |
+
+The three new labels are BO1's definition under ruling R23; they are not in the core's `signing` package yet. Whoever verifies these records in the core adds the same label to that package with a test that reads these bytes. The record layouts are the owners' (BEN-36 for the soak, REL-03 for the other two); `prepare.py` signs whatever JSON it is given, minus `sig`.
 
 ## The exact bytes (A2010; `signing.QualificationTag`, `qualsig.Canonical`)
 ```
@@ -15,15 +24,15 @@ The tag is 33 bytes and ends with one newline. The signature is Ed25519 over `me
 ## Commands (standard library only; Go `crypto/ed25519`; the key is a file, behind a key-service-shaped `Signer` interface)
 ```bash
 cd tools/qualsign && go build -o /tmp/qualsign . && cd ../..
-python3 -I tools/qualsign/prepare.py record.json TENANT > body.jcs
-/tmp/qualsign bytes -kind connector-qualification -in body.jcs -out message.bin
+python3 -I tools/qualsign/prepare.py record.json TENANT [KIND] > body.jcs   # KIND defaults to connector-qualification; the other kinds ignore TENANT (pass an empty string)
+/tmp/qualsign bytes -kind KIND -in body.jcs -out message.bin
 ```
 `bytes` prints the message's length and SHA-256. Compare them with the same two numbers from the core's own bytes (`qualsig.Canonical`, then the tag in front) before signing: `prepare.py` works from the JSON as written, and a member the typed record drops or adds would change the body. Do not sign if they differ.
 
 ```bash
-/tmp/qualsign sign -kind connector-qualification -key /secure/qualification.ed25519.1.key -key-id qualification.ed25519.1 -in body.jcs
+/tmp/qualsign sign -kind KIND -key /secure/qualification.ed25519.1.key -key-id qualification.ed25519.1 -in body.jcs
 /tmp/qualsign pub  -key /secure/qualification.ed25519.1.key -key-id qualification.ed25519.1
-/tmp/qualsign verify -kind connector-qualification -pub qualification.ed25519.1.pub -in body.jcs -sig <128 hex>
+/tmp/qualsign verify -kind KIND -pub qualification.ed25519.1.pub -in body.jcs -sig <128 hex>
 ```
 `sign` prints the signature only. The key file holds the 32-byte seed as 64 hex characters, mode 0400 or 0600 (a readable-by-others file is refused). Nothing prints the seed.
 

@@ -25,7 +25,12 @@ import (
 )
 
 // tags is the table of what may be signed. A kind with no entry is refused. The label is byte-exact, including its newline: it is the domain separation of the signature (signing.QualificationTag in the core).
-var tags = map[string]string{"connector-qualification": "noema/connector-qualification/v2\n"}
+var tags = map[string]string{
+	"connector-qualification": "noema/connector-qualification/v2\n",
+	"soak-qualification":      "noema/soak-qualification/v1\n",
+	"model-qualification":     "noema/model-qualification/v1\n",
+	"release-attestation":     "noema/release-attestation/v1\n",
+}
 
 var sigRe = regexp.MustCompile(`^[0-9a-f]{128}$`)
 
