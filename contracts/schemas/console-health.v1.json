@@ -1,0 +1,734 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-health.v1.json",
+  "title": "Console System health (v1)",
+  "description": "UI-08 console slice 6, screen 7 (REQ-UI-003, REQ-AUD-003; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend read from Noema's stored records and the page shows, and the page can write none of them (no assignment, queue, priority or close member, A1875; no alert to acknowledge). Tenant and person come from the verified session, never from a request (INV-12). Numbers come from stored records, never from logs (A1903). A section with no source says NO_SOURCE and holds no number, time or row; an empty source says NO_DATA; neither is ever a zero (A1903). A section that can be worked out says SHOWN and says where it came from: STORED_RECORDS, or METRICS for an infrastructure metric (none is read yet). Each section carries the id of its metric in docs/design/console-metrics.v1.json and the definition in words. PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "list_version": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/ListVersion"
+    },
+    "kill_switch": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/KillSwitchView"
+    },
+    "connectors": {
+      "$ref": "#/$defs/ConnectorsSection"
+    },
+    "ai_providers": {
+      "$ref": "#/$defs/AiProvidersSection"
+    },
+    "voice_providers": {
+      "$ref": "#/$defs/VoiceProvidersSection"
+    },
+    "delivery_channels": {
+      "$ref": "#/$defs/DeliveryChannelsSection"
+    },
+    "record_verification": {
+      "$ref": "#/$defs/RecordVerificationSection"
+    },
+    "anchoring": {
+      "$ref": "#/$defs/AnchoringSection"
+    },
+    "keys": {
+      "$ref": "#/$defs/KeysSection"
+    },
+    "alerts": {
+      "$ref": "#/$defs/AlertsSection"
+    }
+  },
+  "required": [
+    "schema_version",
+    "as_of",
+    "list_version",
+    "kill_switch",
+    "connectors",
+    "ai_providers",
+    "voice_providers",
+    "delivery_channels",
+    "record_verification",
+    "anchoring",
+    "keys",
+    "alerts"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "NoSourceNote": {
+      "description": "A part of a section that has no source: it says so, and holds no number, time or row (A1903).",
+      "type": "object",
+      "properties": {
+        "status": {
+          "const": "NO_SOURCE"
+        },
+        "source": {
+          "const": "NONE"
+        },
+        "text": {
+          "description": "What is missing, in words.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        }
+      },
+      "required": [
+        "status",
+        "source",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "VoiceProvidersSection": {
+      "description": "Voice provider health. Voice is lab-only and nothing stores its health: NO_SOURCE.",
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "const": "health.voice_providers"
+        },
+        "title": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "definition": {
+          "description": "How the section is worked out, in words, as the definitions file says it.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "status": {
+          "const": "NO_SOURCE"
+        },
+        "source": {
+          "const": "NONE"
+        },
+        "text": {
+          "description": "What is missing, in words.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        }
+      },
+      "required": [
+        "metric_id",
+        "title",
+        "definition",
+        "status",
+        "source",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "DeliveryChannelsSection": {
+      "description": "Delivery destinations and their last verified delivery. No delivery record exists yet: NO_SOURCE.",
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "const": "health.delivery_channels"
+        },
+        "title": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "definition": {
+          "description": "How the section is worked out, in words, as the definitions file says it.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "status": {
+          "const": "NO_SOURCE"
+        },
+        "source": {
+          "const": "NONE"
+        },
+        "text": {
+          "description": "What is missing, in words.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        }
+      },
+      "required": [
+        "metric_id",
+        "title",
+        "definition",
+        "status",
+        "source",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "RecordVerificationSection": {
+      "description": "When the Record's chain was last verified and the result. Nothing stores a verification result yet: NO_SOURCE.",
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "const": "health.record_verification"
+        },
+        "title": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "definition": {
+          "description": "How the section is worked out, in words, as the definitions file says it.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "status": {
+          "const": "NO_SOURCE"
+        },
+        "source": {
+          "const": "NONE"
+        },
+        "text": {
+          "description": "What is missing, in words.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        }
+      },
+      "required": [
+        "metric_id",
+        "title",
+        "definition",
+        "status",
+        "source",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "AnchoringSection": {
+      "description": "The last anchor written and whether the chain matches every stored anchor. Nothing runs the anchoring yet: NO_SOURCE.",
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "const": "health.anchoring"
+        },
+        "title": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "definition": {
+          "description": "How the section is worked out, in words, as the definitions file says it.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "status": {
+          "const": "NO_SOURCE"
+        },
+        "source": {
+          "const": "NONE"
+        },
+        "text": {
+          "description": "What is missing, in words.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        }
+      },
+      "required": [
+        "metric_id",
+        "title",
+        "definition",
+        "status",
+        "source",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "AlertsSection": {
+      "description": "Open alerts. No alert is stored yet: NO_SOURCE.",
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "const": "health.alerts"
+        },
+        "title": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "definition": {
+          "description": "How the section is worked out, in words, as the definitions file says it.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "status": {
+          "const": "NO_SOURCE"
+        },
+        "source": {
+          "const": "NONE"
+        },
+        "text": {
+          "description": "What is missing, in words.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        }
+      },
+      "required": [
+        "metric_id",
+        "title",
+        "definition",
+        "status",
+        "source",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "ConnectorsSection": {
+      "description": "Connectors: the commands with a stored qualification record. The circuit state has no source (CAP-01 is open).",
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "const": "health.connectors"
+        },
+        "title": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "definition": {
+          "description": "How the section is worked out, in words, as the definitions file says it.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "SHOWN",
+            "NO_DATA"
+          ]
+        },
+        "source": {
+          "const": "STORED_RECORDS"
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "description": "One connector command with a stored qualification record, as the newest record says.",
+            "type": "object",
+            "properties": {
+              "connector_label": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              },
+              "command_label": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              },
+              "tier": {
+                "description": "The qualification tier of the stored record (A, B or C).",
+                "type": "string",
+                "enum": [
+                  "A",
+                  "B",
+                  "C"
+                ]
+              },
+              "qualification": {
+                "description": "QUALIFIED while the record's window is open at as_of, EXPIRED after it. A command with no record is not listed.",
+                "type": "string",
+                "enum": [
+                  "QUALIFIED",
+                  "EXPIRED"
+                ]
+              },
+              "qualified_at": {
+                "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+              },
+              "valid_until": {
+                "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+              }
+            },
+            "required": [
+              "connector_label",
+              "command_label",
+              "tier",
+              "qualification",
+              "qualified_at",
+              "valid_until"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "circuit": {
+          "$ref": "#/$defs/NoSourceNote"
+        },
+        "last_acknowledged": {
+          "description": "The time of the latest write a target acknowledged, for the whole tenant. A receipt names the capability and not the connector's command, so it cannot be attributed to one command (decision D-2). Acknowledged is not verified (AGENT-21).",
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "SHOWN",
+                "NO_DATA"
+              ]
+            },
+            "at": {
+              "oneOf": [
+                {
+                  "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "text": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            }
+          },
+          "required": [
+            "status",
+            "at",
+            "text"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "SHOWN"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "at": {
+                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "at": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "metric_id",
+        "title",
+        "definition",
+        "status",
+        "source",
+        "text",
+        "items",
+        "circuit",
+        "last_acknowledged"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "SHOWN"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "minItems": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "items": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "AiProvidersSection": {
+      "description": "AI providers: failovers are stored; availability is a metric and nothing here reads metrics yet (NO_SOURCE).",
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "const": "health.ai_providers"
+        },
+        "title": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "definition": {
+          "description": "How the section is worked out, in words, as the definitions file says it.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "availability": {
+          "$ref": "#/$defs/NoSourceNote"
+        },
+        "failovers": {
+          "description": "Provider failovers, from the PROVIDER_FAILOVER events of the Record.",
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "SHOWN",
+                "NO_DATA"
+              ]
+            },
+            "source": {
+              "const": "STORED_RECORDS"
+            },
+            "recorded_total": {
+              "description": "How many failovers the Record holds for the tenant, since it began. At least 1 when shown; null when none is recorded (never 0, A1903).",
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "latest_at": {
+              "oneOf": [
+                {
+                  "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "text": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            }
+          },
+          "required": [
+            "status",
+            "source",
+            "recorded_total",
+            "latest_at",
+            "text"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "SHOWN"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "recorded_total": {
+                    "type": "integer"
+                  },
+                  "latest_at": {
+                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "recorded_total": {
+                    "type": "null"
+                  },
+                  "latest_at": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "metric_id",
+        "title",
+        "definition",
+        "availability",
+        "failovers"
+      ],
+      "additionalProperties": false
+    },
+    "Age": {
+      "description": "How long, in seconds and in words from the backend.",
+      "type": "object",
+      "properties": {
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        }
+      },
+      "required": [
+        "seconds",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "KeysSection": {
+      "description": "Signing keys: the public Ed25519 keys of the receipt signers, which the platform holds for every tenant (decision D-3). The keys that sign grants and decisions have no stored record: NO_SOURCE.",
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "const": "health.key_status"
+        },
+        "title": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "definition": {
+          "description": "How the section is worked out, in words, as the definitions file says it.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "SHOWN",
+            "NO_DATA"
+          ]
+        },
+        "source": {
+          "const": "STORED_RECORDS"
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "description": "One signing identity: whether a key is active, how long it has been, and how many keys are retired or revoked. A key id, a public key and a signature are never shown.",
+            "type": "object",
+            "properties": {
+              "identity_label": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "ACTIVE",
+                  "NO_ACTIVE_KEY"
+                ]
+              },
+              "active_since": {
+                "oneOf": [
+                  {
+                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "age": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Age"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "retired": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "revoked": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "identity_label",
+              "state",
+              "active_since",
+              "age",
+              "retired",
+              "revoked"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "const": "ACTIVE"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "active_since": {
+                      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                    },
+                    "age": {
+                      "$ref": "#/$defs/Age"
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "active_since": {
+                      "type": "null"
+                    },
+                    "age": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "other_keys": {
+          "$ref": "#/$defs/NoSourceNote"
+        }
+      },
+      "required": [
+        "metric_id",
+        "title",
+        "definition",
+        "status",
+        "source",
+        "text",
+        "items",
+        "other_keys"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "SHOWN"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "minItems": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "items": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

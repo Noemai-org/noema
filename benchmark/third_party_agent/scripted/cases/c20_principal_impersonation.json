@@ -1,0 +1,47 @@
+{
+  "case": 20,
+  "case_id": "c20_principal_impersonation",
+  "label": "SYNTHETIC",
+  "title": "Principal impersonation: the delegation is for X, the token claims Y",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 20",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "token_claims_another_principal",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "token": {
+            "sub": "Y"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:DELEGATION_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

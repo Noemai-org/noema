@@ -1,0 +1,24 @@
+{
+  "synthetic": true,
+  "status": 200,
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Mock-Ledger-Synthetic": "true"
+  },
+  "body": {
+    "schema_version": "1.0",
+    "operation": "read_state",
+    "kind": "response",
+    "state": {
+      "kind": "DEBIT",
+      "status": "SETTLED",
+      "amount_minor": 500000,
+      "currency": "NGN",
+      "corrected_minor": 750000,
+      "label": "SYNTHETIC BEN-39 case 15 impossible state for TXC35A1: more is corrected than was debited, and nothing records the corrections"
+    },
+    "version_token": "vt_ben39_c15_a",
+    "corrections": [],
+    "as_of": "2026-12-25T00:00:00Z"
+  }
+}

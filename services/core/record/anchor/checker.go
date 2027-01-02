@@ -45,6 +45,9 @@ type Finding struct {
 type Result struct {
 	Anchors  int
 	Findings []Finding
+	// Voided are the findings that a verified correction, held by the Record, voided (REC-07, Founder ruling of 28 Dec 2026). The verifier fills it; the checker never does. A voided finding is
+	// never deleted: it leaves Findings (so it no longer halts a tenant) and stays here, as a marker, and in the Record by the correction's own event.
+	Voided []Finding
 	// Corrections are the correction anchors that parsed, with where each was found. They are not counted in Anchors.
 	Corrections []FoundCorrection
 	// Newest is the anchor with the latest stamp among those that match the live chain, or nil when none does (or none is stamped at or before the checker's clock).

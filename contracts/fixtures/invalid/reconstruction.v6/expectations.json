@@ -1,0 +1,8 @@
+{
+  "disclosed_reference_with_a_space.json": "pattern",
+  "disclosed_reference_with_no_id.json": "pattern",
+  "disclosed_reference_with_the_mark_in_the_kind.json": "pattern",
+  "disclosed_reference_without_a_namespace.json": "pattern",
+  "disclosed_references_beyond_fifty.json": "maxItems",
+  "schema_version_major_5.json": "pattern"
+}

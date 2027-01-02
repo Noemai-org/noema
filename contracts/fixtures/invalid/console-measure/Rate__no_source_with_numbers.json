@@ -1,0 +1,10 @@
+{
+  "metric_id": "ana.autonomy_rate",
+  "name": "Autonomy",
+  "status": "NO_SOURCE",
+  "numerator": 1,
+  "denominator": 2,
+  "text": "No source",
+  "why": "x",
+  "opens": null
+}

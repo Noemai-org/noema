@@ -13,6 +13,8 @@ Date: 2026-12-06 · Status: built and tested library; no endpoint and no composi
 
 ## What is done
 
+- **PCK-07 B3 (2026-12-29, A1052, A1108):** the reader no longer imports a connector. It asks `sourceread.Searcher` (the role-keyed search of `platform/sourceread`) with bounds by role (`OCCURRED_AT`, `QUANTITY_MINOR`) and reads a record's values by role; `Config.Source` is a `sourceread.Searcher` and `Config.SourceID` the pack's source id (an opaque setting, OD-P-352). `adapters/synthetic_tushe.CandidateSource` is the stand-in's connector for it. The port's own check (`sourceread.CheckSearch`) holds every answer: an answer with no provenance is now refused (it was not checked before). The tests read through the connector, and `search_port_test.go` reads through a plain role-keyed fake.
+
 - Output is `candidates-response.v2`; the input is `candidates-request.v1` (the Trust adapter's `CandidateReader` port still reads v1).
 - Refusals: `ErrConfig` (no defaults: source, matcher, positive timeout, pack resource kind), `ErrRequest` (bad shapes, time window, amount range, surface over 64 characters; before the source is touched), `ErrRead`, `ErrTooMany` (the search is asked for 21), `ErrIncomplete`, `ErrMalformed`. An error is never an empty list; a complete empty page is an empty answer.
 - Answer: newest first, ties on candidate id (INV-21). `cand_` id is 16 hex of a SHA-256 of tenant, principal and reference. `counterparty_ref` is `cp_1`, `cp_2`, ... numbered by first appearance within the answer only. `recipient_match` is an exact `{numerator, denominator}` from the `RecipientMatcher` port.

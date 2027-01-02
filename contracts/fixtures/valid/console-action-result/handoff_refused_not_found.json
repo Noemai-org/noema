@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "kind": "handoff.open",
+  "result": "REFUSED",
+  "text": "Not opened.",
+  "refused": {
+    "code": "NOT_FOUND",
+    "text": "This is unavailable."
+  }
+}

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -42,8 +42,8 @@ func TestAFinalityItemIsRecordedFromTheDestinationAnswer(t *testing.T) { // A125
 
 func TestTheFinalityItemIsAsUnavailableAsTheDestinationRead(t *testing.T) { // INV-19
 	p, rec := healthy(), &recorder{}
-	p.dest = func(context.Context, adapters.Scope, string) (adapters.DestinationRead, error) {
-		return adapters.DestinationRead{Unavailable: true, Provenance: prov}, nil
+	p.dest = func(context.Context, finread.Scope, string) (finread.DestinationRead, error) {
+		return finread.DestinationRead{Unavailable: true, Provenance: prov}, nil
 	}
 	if _, err := run(t, withFinality(reader(p, rec))); err != nil || len(rec.got) != 4 {
 		t.Fatalf("err %v observations %d", err, len(rec.got))

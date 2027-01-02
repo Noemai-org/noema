@@ -550,6 +550,91 @@ class WorkflowTerms(unittest.TestCase):
         for text in ('"INVESTIGATION_OPEN"', '"INVESTIGATION_STEP_FAILED"', '"ESCALATED"'):
             self.assertEqual(words_in(GO, f"package x\n\nvar a = {text}\n", {**WORK_CONFIG, "workflow_allowed": config["workflow_allowed"]}), [])
 
+    def test_the_two_metric_names_the_sot_fixes_are_allowed_and_a_lookalike_is_not(self) -> None:
+        """OBS-01 (SoT 49, A1859's reading): the SoT fixes `noema_escalation_total` and `noema_case_deduplicated_total` as metric names. Those two exact strings are allowed; no word of them is, and nothing near them is."""
+        config = json.loads((Path(__file__).resolve().parent / "neutrality_guard.json").read_text(encoding="utf-8"))
+        cfg = {**WORK_CONFIG, "workflow_allowed": config["workflow_allowed"]}
+        for name in ("noema_escalation_total", "noema_case_deduplicated_total"):
+            self.assertEqual(words_in(GO, f'package x\n\nvar a = "{name}"\n', cfg), [], name)
+        for name in ("noema_escalation_total_x", "noema_escalations_total", "noema_case_total", "noema_complaint_total", "noema_queue_depth"):
+            self.assertNotEqual(words_in(GO, f'package x\n\nvar a = "{name}"\n', cfg), [], name)
+        self.assertEqual(words_in(GO, "package x\n\nvar caseID = 1\n", cfg), ["case"], "a name is still a finding")
+
+
+class RestatedMembers(unittest.TestCase):
+    """exempt_restated_members (ruling of 27 Dec 2026, Interim; AGENT-15, A2309; INV-14): a non-test file that restates a member of an already-published contract cannot rename it, so its hits of the
+    member's own word are exempt, for that file, that word and that count only. SYNTHETIC trees."""
+    CONTRACT_FILE = "contracts/schemas/answer.v1.json"
+    SRC = "services/core/x/answer.go"
+    MEMBER = "case_ref_masked"
+
+    def files(self, src: str = None, member_in_contract: bool = True) -> dict:
+        props = {self.MEMBER: {"type": "string"}} if member_in_contract else {"other": {"type": "string"}}
+        return {self.CONTRACT_FILE: json.dumps({"type": "object", "properties": {"done": {"type": "object", "properties": props}}}),
+                self.SRC: src if src is not None else f'package x\n\nvar wire = map[string]bool{{"{self.MEMBER}": true}}\n'}
+
+    def held(self, root: Path, config: dict, path: str = None) -> dict:
+        """The findings of one file after the exemptions (the synthetic contract's own member is a finding of the contract, which the real tree holds in its baseline)."""
+        return ng.baseline_of(ng.scan(root, config)).get(path or self.SRC, {})
+
+    def cfg(self, **entry) -> dict:
+        e = {"path": self.SRC, "member": self.MEMBER, "contract": self.CONTRACT_FILE, "term": "case", "count": 1, "reason": "restates the member of answer.v1, a merged contract (A2309)"}
+        e.update(entry)
+        return {**WORK_CONFIG, "exempt_restated_members": [e]}
+
+    def test_the_member_word_is_exempt_for_that_file_and_that_count(self) -> None:
+        root = tree(self.files())
+        self.assertEqual(self.held(root, WORK_CONFIG), {"workflow_term:case": 1})
+        self.assertEqual(self.held(root, self.cfg()), {})
+        self.assertEqual(ng.exemption_problems(root, self.cfg()), [])
+
+    def test_it_is_not_a_whole_file_exemption(self) -> None:
+        extra = f'package x\n\nvar wire = map[string]bool{{"{self.MEMBER}": true}}\n\nvar caseID string\n\nvar escalated string\n'
+        root = tree(self.files(extra))
+        self.assertEqual(self.held(root, self.cfg()), {"workflow_term:case": 1, "workflow_term:escalat": 1}, "a second hit of the same word, and another word, stay findings")
+
+    def test_the_exemption_does_not_reach_another_file(self) -> None:
+        other = "services/core/x/other.go"
+        root = tree({**self.files(), other: f'package x\n\nvar wire = "{self.MEMBER}"\n'})
+        self.assertEqual(self.held(root, self.cfg(), other), {"workflow_term:case": 1})
+        self.assertEqual(self.held(root, self.cfg()), {})
+
+    def test_the_entry_is_refused_when_it_is_not_a_restatement(self) -> None:
+        good = tree(self.files())
+        bad = {
+            "a member the contract does not hold": (tree(self.files(member_in_contract=False)), {}, "does not hold the property"),
+            "a contract that is missing": (good, {"contract": "contracts/schemas/none.v1.json"}, "does not hold the property"),
+            "a term that is not a word of the member": (good, {"term": "queue"}, "word of the member"),
+            "a test file": (good, {"path": "services/core/x/answer_test.go"}, "non-test"),
+            "a migration": (good, {"path": "services/core/migrations/0001_a.sql"}, "non-test"),
+            "a contract outside contracts/schemas": (good, {"contract": "docs/answer.json"}, "directly in contracts/schemas"),
+            "no reason": (good, {"reason": " "}, "reason"),
+            "a zero count": (good, {"count": 0}, "count"),
+            "a boolean count": (good, {"count": True}, "count"),
+        }
+        for name, (root, change, want) in bad.items():
+            with self.subTest(name):
+                problems = ng.exemption_problems(root, self.cfg(**change))
+                self.assertTrue(any(want in m for m in problems), problems)
+
+    def test_a_file_that_does_not_name_the_member_is_not_a_restatement(self) -> None:
+        root = tree(self.files('package x\n\nvar caseID string\n'))
+        self.assertTrue(any("quoted string" in m for m in ng.exemption_problems(root, self.cfg())))
+        self.assertEqual(self.held(root, self.cfg()), {"workflow_term:case": 1}, "a file that does not restate the member keeps its finding")
+
+    def test_an_entry_above_what_the_file_holds_is_stale(self) -> None:
+        root = tree(self.files())
+        self.assertTrue(any("stale" in m for m in ng.exemption_problems(root, self.cfg(count=2))))
+        gone = tree(self.files('package x\n\nvar wire = "ok"\n'))
+        self.assertTrue(any(("stale" in m) or ("quoted string" in m) for m in ng.exemption_problems(gone, self.cfg())))
+
+    def test_the_committed_config_holds_no_restated_member_that_is_not_valid(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        config = json.loads((root / "tools" / "ci" / "neutrality_guard.json").read_text(encoding="utf-8"))
+        self.assertEqual(ng.exemption_problems(root, config), [])
+        for e in config.get("exempt_restated_members", []):
+            self.assertTrue(e["reason"].strip())
+
 
 class SeededKind(unittest.TestCase):
     """A1407: the workflow words are recorded once, at the counts of that day, and only fall from then on. The base's own baseline is the judge, not the file in the working tree."""

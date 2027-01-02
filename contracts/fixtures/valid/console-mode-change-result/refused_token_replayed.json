@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "result": "REFUSED",
+  "applied": null,
+  "refused": {
+    "code": "TOKEN_REPLAYED",
+    "text": "That confirmation was already used."
+  }
+}

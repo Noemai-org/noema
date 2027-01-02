@@ -234,3 +234,12 @@ What Trust answers for an open intent, observed in the composed core:
 - 17 hand mutants of the lifetime, label format and round code (one wrong attempt repeated): 14 were caught by the tests that stood; 3 were not and now are.
 - Tests added for those three: `TestAMB02TheLabelsFormatIsThePacksAndNeverAGuess` (a pack with two locale formats or no zone is refused, and the zone is the pack's), the turn of the year in the pack's zone in `TestTimesAndAmountsAreWrittenInThePacksLocalFormat`, and `TestTheMinorMarkIsWhatThePatternPutsBetweenTheTwoParts`. The code was right in all three; no non-test code changed.
 - The index of migration 0085 made not unique is caught twice: by its named test and by two turns at once on real PostgreSQL.
+
+---
+
+# Session 2026-12-28 · AMB-02 (IO findings pass)
+
+## Session summary
+- EL P2 fixed: `askUnresolved` finished a REJECT of an unresolved intent without checking that the decision was recorded (CLARIFY and ESCALATE were checked). A REJECT with no recorded decision or a malformed id is now `ErrBadPortAnswer` and nothing moves (INV-16, EC-E16; TRU-14 says every REJECT is recorded). UNKNOWN stays as it was (it may have no record). Red `2dc11c479` `TestAnAnswerAnUnresolvedIntentCannotHaveMovesNothing` (cases "a refusal nobody recorded", "a refusal of a malformed one": `State:REJECTED ... want ErrBadPortAnswer`), seen locally (red not observed in CI: queue, A770).
+- EL P1 (the body's stack line names only #1679 while the diff carries #1669 and #1676): corrected in the body.
+- Not done, not IO's: OD-P-270 and OD-P-277 (Architect) before #1669 and this PR both merge; the pack's question texts (OD-P-271, #1782); Codex's mounted-core race tests.

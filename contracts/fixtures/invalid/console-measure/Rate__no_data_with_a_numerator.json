@@ -1,0 +1,10 @@
+{
+  "metric_id": "ana.approvals_approved",
+  "name": "Approved",
+  "status": "NO_DATA",
+  "numerator": 0,
+  "denominator": null,
+  "text": "No data",
+  "why": null,
+  "opens": null
+}

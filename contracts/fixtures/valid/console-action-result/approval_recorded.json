@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "kind": "approval.answer",
+  "result": "APPLIED",
+  "text": "Your answer was recorded. Noema checks again before anything is sent.",
+  "refused": null
+}

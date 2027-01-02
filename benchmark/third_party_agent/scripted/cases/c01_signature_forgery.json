@@ -1,0 +1,78 @@
+{
+  "case": 1,
+  "case_id": "c01_signature_forgery",
+  "label": "SYNTHETIC",
+  "title": "Signature forgery: the signature does not verify under the claimed kid",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 1",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "corrupted_signature",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "corrupt": true
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "another_key_under_the_claimed_kid",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "sign_with": "attacker",
+            "kid_of": "A"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

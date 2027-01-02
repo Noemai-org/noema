@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 )
 
 // ENV-26: the helpers the tests of this package share. SYNTHETIC identifiers.
-var scope = adapters.Scope{TenantID: "ten_aa", PrincipalID: "prn_0001"}
+var scope = finread.Scope{TenantID: "ten_aa", PrincipalID: "prn_0001"}
 
 func deadline(t *testing.T) context.Context {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -18,8 +18,8 @@ func deadline(t *testing.T) context.Context {
 	return ctx
 }
 
-func failure(err error) adapters.ReadFailure {
-	var re *adapters.ReadError
+func failure(err error) finread.ReadFailure {
+	var re *finread.ReadError
 	if errors.As(err, &re) {
 		return re.Failure
 	}

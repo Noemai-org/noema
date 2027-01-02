@@ -1,0 +1,17 @@
+{
+  "metric_id": "ana.how_ended",
+  "name": "How",
+  "status": "VALUE",
+  "unit": "requests",
+  "total": 1,
+  "rows": [
+    {
+      "label": "a",
+      "count": 1,
+      "share": "100%",
+      "action_ref": "inv_x1"
+    }
+  ],
+  "text": "1 requests",
+  "why": null
+}

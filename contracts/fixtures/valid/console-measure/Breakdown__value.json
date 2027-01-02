@@ -1,0 +1,21 @@
+{
+  "metric_id": "ana.how_ended",
+  "name": "How requests ended",
+  "status": "VALUE",
+  "unit": "requests",
+  "total": 4,
+  "rows": [
+    {
+      "label": "Verified resolution",
+      "count": 3,
+      "share": "75%"
+    },
+    {
+      "label": "Handed off",
+      "count": 1,
+      "share": "25%"
+    }
+  ],
+  "text": "4 requests",
+  "why": null
+}

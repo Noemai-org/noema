@@ -37,12 +37,16 @@ const (
 
 // declaredWriters are the writers whose event type this test cannot resolve from the source. Each names the types it writes (the test checks them against the table) and the reason.
 var declaredWriters = map[string]declared{
+	"proposalgateway/security.go:securityEvent": {types: []string{"SECURITY_EVENT"}, versionFromTable: true,
+		reason: "BEN-39 P7b: the version is contracts.EventMinor(SECURITY_EVENT) at run time, or major 6 for the three kinds only record-event.v6 lists (DELEGATION_INVALID, CREDENTIAL_REVOKED, PROPOSAL_REPLAYED); the package's database test decodes the signed body and compares the version"},
 	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT", "GRANT_VOIDED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_DISPATCHED"}, versionFromTable: true,
 		reason: "Ledger.record takes the event type from its callers (Append's controller.Event, Void, Spend, Complete) and the version from contracts.EventMinor at run time (A1136, A1154); the package's own database tests decode the signed body of REVALIDATION_FAILED and GRANT_VOIDED and compare it with the table"},
 	"outcome/postremedy/writer.go:appendEvent": {versionFromTable: true,
 		reason: "OUT-06 (A1136, A1133): the post-remedy writer takes the SchemaVersion of each of its three events from contracts.EventMinor(type), never from a literal; the types resolve from its callers"},
 	"trust/recorder/state_events.go:AppendCandidatesResolved": {types: []string{"CANDIDATES_RESOLVED"},
 		reason: "the event type is the constant candidaterank.EventType (platform/candidaterank/share.go), which the walk does not resolve across packages; the writer names no SchemaVersion, so the chain default applies and the test holds it to the table (A1290)"},
+	"internal/testpg/consoleseed/consoleseed.go:Seed": {types: []string{"INPUT_RECEIVED", "DECISION_MADE"},
+		reason: "SYNTHETIC test seed of the console screens: appends the Record events of a set of requests through the real appender; the type is a field of its fixture rows, and the version is the chain default or contracts.EventMinor of the type"},
 	"trust/exposure/meter.go:append": {types: []string{"EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED"}, versionFromTable: true,
 		reason: "Meter.append takes the event type from its three callers (Reserve, Release, ReleaseExpiredGrant, RecordLate) and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the column and the signed body"},
 	"execution/slotsettle/settle.go:move": {types: []string{"EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN"}, versionFromTable: true,

@@ -6,6 +6,7 @@
 package granttest
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -60,14 +61,37 @@ func (k *Keys) VerifyRecordV3At(r contracts.DecisionRecordV3, now time.Time) err
 	return k.V.VerifyRecordV3At(r, now)
 }
 
+// SignRecordV4 signs a Decision Record v4 under the newest key.
+func (k *Keys) SignRecordV4(r contracts.DecisionRecordV4) (contracts.CommonV1Sig, error) {
+	return grants.SignRecordV4(context.Background(), k.Ring, r)
+}
+
+func (k *Keys) SignRecordV5(r contracts.DecisionRecordV5) (contracts.CommonV1Sig, error) {
+	return grants.SignRecordV5(context.Background(), k.Ring, r)
+}
+
+// VerifyRecordV4 checks a Decision Record v4.
+func (k *Keys) VerifyRecordV4(r contracts.DecisionRecordV4) error { return k.V.VerifyRecordV4(r) }
+
+func (k *Keys) VerifyRecordV5(r contracts.DecisionRecordV5) error { return k.V.VerifyRecordV5(r) }
+
+// VerifyRecordV4At checks a Decision Record v4 and its window.
+func (k *Keys) VerifyRecordV4At(r contracts.DecisionRecordV4, now time.Time) error {
+	return k.V.VerifyRecordV4At(r, now)
+}
+
+func (k *Keys) VerifyRecordV5At(r contracts.DecisionRecordV5, now time.Time) error {
+	return k.V.VerifyRecordV5At(r, now)
+}
+
 // SignRecord signs a Decision Record v2 under the newest key.
 func (k *Keys) SignRecord(r contracts.DecisionRecordV2) (contracts.CommonV1Sig, error) {
-	return grants.SignRecordV2(k.Ring, r)
+	return grants.SignRecordV2(context.Background(), k.Ring, r)
 }
 
 // SignRecordV3 signs a Decision Record v3 under the newest key.
 func (k *Keys) SignRecordV3(r contracts.DecisionRecordV3) (contracts.CommonV1Sig, error) {
-	return grants.SignRecordV3(k.Ring, r)
+	return grants.SignRecordV3(context.Background(), k.Ring, r)
 }
 
 // Registry is the verifying registry of the ring with the named keys in the given standing.

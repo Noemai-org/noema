@@ -25,6 +25,8 @@ READ_ONLY = frozenset({
     ("mock-ledger", "read_state"), ("mock-ledger", "find_effect"), ("mock-ledger", "describe"), ("mock-customer", "read_state"), ("mock-customer", "find_effect"), ("mock-customer", "describe"),
     ("mock-record", "read_state"), ("mock-record", "find_effect"), ("mock-record", "describe"), ("mock-switch", "read_state"), ("mock-switch", "events_feed"), ("mock-destination", "read_state"),
     ("fineract", "get_account"), ("fineract", "find_by_external_id"), ("fineract", "get_client"), ("mock-customer", "read_principal"),
+    # the agent-hostile table's GET of the records a principal owns (`config/routes.agent-hostile.json`, BEN-39): a read
+    ("mock-ledger", "list_owned"),
 })
 # (target, operation) pairs that change state (the routes of class "write", ENV-21): the mocks' POST /v1/apply and the requests the Fineract adapter sends. Each forwarded one counts, as does one that got no answer.
 # This counts calls only. Effects are never counted from the proxy's logs (A903): they are counted from the target's own state.

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-definitions.v1.json",
+  "title": "Console metric definitions (v1)",
+  "description": "UI-08 console wave 3 (REQ-UI-003, A1903). A RESPONSE only: the one definitions file's metrics in plain words, so every chart and figure links to its definition by id. Internal table and column names, formulas written over them and file references stay in the file and are never served.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Definition"
+      },
+      "minItems": 1,
+      "maxItems": 100
+    }
+  },
+  "required": [
+    "schema_version",
+    "items"
+  ],
+  "additionalProperties": false
+}

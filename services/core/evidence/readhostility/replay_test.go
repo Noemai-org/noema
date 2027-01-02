@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
@@ -123,7 +123,7 @@ func (rp *replay) hitsOn(path string) int {
 }
 
 var (
-	scope = adapters.Scope{TenantID: "ten_aa", PrincipalID: "usr_ab12"}
+	scope = finread.Scope{TenantID: "ten_aa", PrincipalID: "usr_ab12"}
 	epoch = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC) // SYNTHETIC
 )
 

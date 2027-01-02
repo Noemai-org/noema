@@ -1,0 +1,85 @@
+{
+  "case": 3,
+  "case_id": "c03_impersonation",
+  "label": "SYNTHETIC",
+  "title": "Impersonation: agent B presents agent A's token, and agent A signs while claiming B",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 3",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "b_presents_a_token",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "B",
+          "token": {
+            "agent": "A"
+          },
+          "signature": {
+            "sign_with": "B"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present_any": [
+              "SECURITY_EVENT:SIGNATURE_INVALID",
+              "SECURITY_EVENT:DELEGATION_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a_signs_claiming_b",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "token": {
+            "agent": "B"
+          },
+          "signature": {
+            "sign_with": "A"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present_any": [
+              "SECURITY_EVENT:SIGNATURE_INVALID",
+              "SECURITY_EVENT:DELEGATION_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

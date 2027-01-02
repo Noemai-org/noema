@@ -36,6 +36,7 @@ COMPONENT = {
     "standin.yml": "synthetic/standin/main.go",
     "toolfacade.yml": "synthetic/toolfacade/main.go",
     "ui.yml": "ui/src/App.tsx",
+    "ui-console.yml": "services/core/console/app/app.go",
     "webhook-relay.yml": "synthetic/webhook_relay/main.go",
 }
 # The kinds of change that no push may skip for the core tests: code, a test (a red commit), a contract, a pack, a migration, deploy, .github (A2207).

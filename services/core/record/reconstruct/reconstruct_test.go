@@ -272,15 +272,27 @@ func (b body) section(kind string) []struct {
 // chain order (REQ-AUD-003: each element cites its record_event_id; built only from Record events).
 func checkCitations(t *testing.T, b body, want []chain.Stored) {
 	t.Helper()
-	if len(b.Events) != len(want) || len(b.Timeline) != len(want) {
-		t.Fatalf("%d events and %d timeline lines, want %d of each", len(b.Events), len(b.Timeline), len(want))
+	// The timeline has one line for each event except POLICY_EVALUATED, which the view serves in the POLICY section and not as a line (option (b), REQ-UI-001, INV-02).
+	var lined []int
+	for i, e := range b.Events {
+		if e.EventType != "POLICY_EVALUATED" {
+			lined = append(lined, i)
+		}
+	}
+	if len(b.Events) != len(want) || len(b.Timeline) != len(lined) {
+		t.Fatalf("%d events and %d timeline lines, want %d events and %d lines (one for each but POLICY_EVALUATED)", len(b.Events), len(b.Timeline), len(want), len(lined))
 	}
 	in := map[string]bool{}
 	for i, e := range b.Events {
-		if e.EventID != want[i].EventID || b.Timeline[i].RecordEventID != want[i].EventID {
-			t.Fatalf("event %d is %s (timeline %s), want %s in chain order", i, e.EventID, b.Timeline[i].RecordEventID, want[i].EventID)
+		if e.EventID != want[i].EventID {
+			t.Fatalf("event %d is %s, want %s in chain order", i, e.EventID, want[i].EventID)
 		}
 		in[e.EventID] = true
+	}
+	for n, i := range lined {
+		if b.Timeline[n].RecordEventID != want[i].EventID {
+			t.Fatalf("timeline line %d is %s, want %s in chain order", n, b.Timeline[n].RecordEventID, want[i].EventID)
+		}
 	}
 	kinds := []string{"WHO", "REQUEST", "AMBIGUITY", "RESOLUTION", "OBSERVED_STATE", "POLICY", "AUTHORITY", "DECISION", "ACTION",
 		"DOWNSTREAM_RESULT", "VERIFICATION", "EXPLANATION"}

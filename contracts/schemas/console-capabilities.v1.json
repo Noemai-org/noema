@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-capabilities.v1.json",
+  "title": "Console capabilities (v1)",
+  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The capabilities screen: current mode, the highest mode allowed and what limits it, evidence status, connector qualification, time window and change history. A change is made with the existing mode-change-request.v1 and answered by console-mode-change-result.v1; the page shows the preview (console-mode-preview.v1) first.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "list_version": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/ListVersion"
+    },
+    "kill_switch": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/KillSwitchView"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "description": "One capability: its setting, the mode in force, what limits it, its evidence, its connector and its history.",
+        "type": "object",
+        "properties": {
+          "capability_id": {
+            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+          },
+          "label": {
+            "description": "The pack's label of the capability.",
+            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+          },
+          "setting": {
+            "type": "object",
+            "properties": {
+              "config_version": {
+                "description": "The version of the setting; 0 when the capability has none and is inactive (fail closed).",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "mode": {
+                "description": "The mode the operator set (the five states; OFF when there is no setting).",
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+              },
+              "not_before": {
+                "oneOf": [
+                  {
+                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "not_after": {
+                "oneOf": [
+                  {
+                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "changed_at": {
+                "oneOf": [
+                  {
+                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "changed_by": {
+                "oneOf": [
+                  {
+                    "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/OperatorLabel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "config_version",
+              "mode",
+              "not_before",
+              "not_after",
+              "changed_at",
+              "changed_by"
+            ],
+            "additionalProperties": false
+          },
+          "effective_mode": {
+            "description": "The mode in force after the caps: never above the setting or any cap.",
+            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+          },
+          "highest_allowed": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+              },
+              "limited_by": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "description": "What holds the mode down. SIGNING_KEYS and RECORD_ANCHORING are the A1894 refusal of GOVERNED on a real tenant (SEC-24).",
+                      "type": "string",
+                      "enum": [
+                        "PACK",
+                        "TIER",
+                        "POLICY",
+                        "EVIDENCE",
+                        "SIGNING_KEYS",
+                        "RECORD_ANCHORING",
+                        "KILL_SWITCH"
+                      ]
+                    },
+                    "text": {
+                      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Every source below the setting, so a cap is never silent."
+              }
+            },
+            "required": [
+              "mode",
+              "limited_by"
+            ],
+            "additionalProperties": false
+          },
+          "evidence": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "description": "The capability evidence record GOVERNED needs on a real tenant (D-25): NOT_NEEDED on a SYNTHETIC tenant.",
+                "type": "string",
+                "enum": [
+                  "NOT_NEEDED",
+                  "MISSING",
+                  "COMMITTED"
+                ]
+              },
+              "text": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            },
+            "required": [
+              "status",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "connector": {
+            "type": "object",
+            "properties": {
+              "connector_label": {
+                "oneOf": [
+                  {
+                    "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "qualification": {
+                "description": "From the signed qualification record, verified before it is read.",
+                "type": "string",
+                "enum": [
+                  "QUALIFIED",
+                  "EXPIRED",
+                  "MISSING"
+                ]
+              },
+              "valid_until": {
+                "oneOf": [
+                  {
+                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "connector_label",
+              "qualification",
+              "valid_until"
+            ],
+            "additionalProperties": false
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "config_version": {
+                  "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PositiveInt"
+                },
+                "mode": {
+                  "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+                },
+                "changed_at": {
+                  "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                },
+                "changed_by": {
+                  "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/OperatorLabel"
+                }
+              },
+              "required": [
+                "config_version",
+                "mode",
+                "changed_at",
+                "changed_by"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every earlier version of the setting, newest first. Nothing is edited or removed."
+          }
+        },
+        "required": [
+          "capability_id",
+          "label",
+          "setting",
+          "effective_mode",
+          "highest_allowed",
+          "evidence",
+          "connector",
+          "history"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "as_of",
+    "list_version",
+    "kill_switch",
+    "items"
+  ],
+  "additionalProperties": false
+}

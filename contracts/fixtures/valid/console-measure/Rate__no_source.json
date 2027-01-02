@@ -1,0 +1,10 @@
+{
+  "metric_id": "ana.autonomy_rate",
+  "name": "Autonomy rate",
+  "status": "NO_SOURCE",
+  "numerator": null,
+  "denominator": null,
+  "text": "No source",
+  "why": "The action's need for an action is not stored.",
+  "opens": null
+}

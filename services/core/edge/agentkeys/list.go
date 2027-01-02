@@ -3,6 +3,7 @@ package agentkeys
 import (
 	"bytes"
 	"crypto/ecdsa"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -188,6 +189,7 @@ func Parse(raw []byte, tenant string, b Bounds) (*List, error) {
 		return nil, invalid(ReasonCountExceeded)
 	}
 	l := &List{tenant: tenant, generation: d.Generation, digest: crypto.Hash(raw), keys: make(map[string]Key, len(d.Keys)), dlgs: make(map[string]Delegation, len(d.Delegations))}
+	publics := make(map[string]bool, len(d.Keys)) // the DER of each public key: one key names one kid (SR on noema#1581)
 	for _, k := range d.Keys {
 		if _, dup := l.keys[string(k.Kid)]; dup {
 			return nil, invalid(ReasonDuplicateID)
@@ -196,6 +198,14 @@ func Parse(raw []byte, tenant string, b Bounds) (*List, error) {
 		if err != nil {
 			return nil, invalid(ReasonKeyInvalid)
 		}
+		der, err := x509.MarshalPKIXPublicKey(pub)
+		if err != nil {
+			return nil, invalid(ReasonKeyInvalid)
+		}
+		if publics[string(der)] {
+			return nil, invalid(ReasonDuplicateID)
+		}
+		publics[string(der)] = true
 		l.keys[string(k.Kid)] = Key{Kid: string(k.Kid), AgentID: string(k.AgentId), Public: pub}
 	}
 	for _, g := range d.Delegations {

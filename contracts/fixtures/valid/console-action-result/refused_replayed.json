@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "kind": "brake.clear",
+  "result": "REFUSED",
+  "text": "Nothing changed.",
+  "refused": {
+    "code": "TOKEN_REPLAYED",
+    "text": "This sign-in was already used. Nothing was changed."
+  }
+}

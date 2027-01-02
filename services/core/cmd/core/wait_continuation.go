@@ -46,6 +46,8 @@ type waitContinuation struct {
 	log     *slog.Logger                                                               // says which evaluations are run again; nil says nothing
 	rearm   func(ctx context.Context, tenantID, investigationID string, version int64) // starts the timer of a wait; nil starts none
 
+	decider orchestrator.FailureDecider // Trust, for an evaluation whose last repeat failed (wait_failed.go)
+
 	repeats func(tenantID, intentNode string) int // how often the pack has a failed evaluation run again; 0, or nil, when it states no number (wait_repeats.go)
 
 	slots chan struct{}
@@ -173,7 +175,7 @@ func (c *waitContinuation) continueRun(ctx context.Context, tenantID string, a i
 	if w.Investigation.ID != a.Investigation.ID || w.Investigation.Version != a.Investigation.Version {
 		return orchestrator.ErrStaleVersion // it ended while this one waited for its place: Trust is not asked again
 	}
-	s, err := recovery.NewRecoverySession(recovery.Candidate{TenantID: tenantID, PrincipalRef: w.Session.PrincipalID}, investigations.RecordedSession{PrincipalID: w.Session.PrincipalID, PrincipalRole: w.Session.Role, AuthnRef: w.Session.AuthnRef, AssertedBy: w.Session.AssertedBy})
+	s, err := recordedSession(tenantID, w)
 	if err != nil {
 		return err
 	}
@@ -186,9 +188,18 @@ func (c *waitContinuation) continueRun(ctx context.Context, tenantID string, a i
 	return err
 }
 
+// recordedSession is the session an investigation recorded at its start, and never another (INV-12).
+func recordedSession(tenantID string, w investigations.Waiting) (orchestrator.Session, error) {
+	return recovery.NewRecoverySession(recovery.Candidate{TenantID: tenantID, PrincipalRef: w.Session.PrincipalID}, investigations.RecordedSession{PrincipalID: w.Session.PrincipalID, PrincipalRole: w.Session.Role, AuthnRef: w.Session.AuthnRef, AssertedBy: w.Session.AssertedBy})
+}
+
 // evaluationID keys what Trust records in this evaluation, in the form of a request ID: the same for a second run of the same evaluation, and never the one of an earlier evaluation or a message.
 func evaluationID(tenantID string, inv orchestrator.Investigation) string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "wait\x00%s\x00%s\x00%d", tenantID, inv.ID, inv.Version))
+	return keyOf("wait", tenantID, inv)
+}
+
+func keyOf(what, tenantID string, inv orchestrator.Investigation) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%s\x00%s\x00%d", what, tenantID, inv.ID, inv.Version))
 	h := hex.EncodeToString(sum[:16])
 	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 }
@@ -320,14 +331,15 @@ func buildWaitContinuation(ctx context.Context, env Env, clk clock.Clock, c Comp
 	if err != nil || !configured {
 		return nil, nil, err
 	}
-	if rec == nil || runner == nil || c.Records == nil || c.Ports.Admissions == nil {
+	decider := failureDeciderOf(c.Ports.Trust)
+	if rec == nil || runner == nil || c.Records == nil || c.Ports.Admissions == nil || decider == nil {
 		return nil, []string{waitGap}, nil
 	}
 	table, err := orchestrator.LoadTable()
 	if err != nil {
 		return nil, nil, err
 	}
-	w := &waitContinuation{stores: rec, rows: tenantChain{records: c.Records}, admit: c.Ports.Admissions, runner: runner, machine: &orchestrator.Machine{Table: table}, clock: clk, repeats: c.Messages.lapses.repeats,
+	w := &waitContinuation{stores: rec, rows: tenantChain{records: c.Records}, admit: c.Ports.Admissions, runner: runner, decider: decider, machine: &orchestrator.Machine{Table: table}, clock: clk, repeats: c.Messages.lapses.repeats,
 		run: cfg.Run, failed: failed, slots: make(chan struct{}, cfg.Workers), base: context.WithoutCancel(ctx)}
 	c.Messages.lapses.waits, w.rearm = w, c.Messages.lapses.Waits
 	rec.waitsTime = c.Messages.lapses.Waits

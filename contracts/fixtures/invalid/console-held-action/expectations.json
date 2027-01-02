@@ -1,0 +1,12 @@
+{
+  "carries_allowed_member.json": "additionalProperties",
+  "carries_person.json": "additionalProperties",
+  "disabled_without_reason.json": "not",
+  "enabled_with_reason.json": "type",
+  "evidence_unmasked.json": "pattern",
+  "override_on_unknown.json": "enum",
+  "reason_unmasked.json": "oneOf",
+  "recheck_on_other_hold.json": "enum",
+  "refuse_on_unknown.json": "enum",
+  "state_code_unknown.json": "enum"
+}

@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-mode-preview.v1.json",
+  "title": "Console mode change preview (v1)",
+  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. What a mode change would do, read before the operator confirms (the capabilities screen: before and after, effect on pending work). The query names the capability and the mode asked for; the answer comes from the same rules that will decide the change (a dry run that writes nothing), so it can say `refused` before any token is asked for.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "capability_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+    },
+    "config_version_seen": {
+      "description": "The setting version the preview was computed against; the change names it as `expected_version`.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "before": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+        },
+        "effective_mode": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+        }
+      },
+      "required": [
+        "mode",
+        "effective_mode"
+      ],
+      "additionalProperties": false
+    },
+    "after": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+        },
+        "effective_mode": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+        },
+        "capped_by": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "PACK",
+              "TIER",
+              "POLICY"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "mode",
+        "effective_mode",
+        "capped_by"
+      ],
+      "additionalProperties": false
+    },
+    "change": {
+      "type": "string",
+      "enum": [
+        "RAISE",
+        "LOWER",
+        "SIDEWAYS",
+        "UNCHANGED"
+      ]
+    },
+    "fresh_login_required": {
+      "description": "True for a raise: it needs a fresh login (A1905). A lowering does not.",
+      "type": "boolean"
+    },
+    "pending_work": {
+      "description": "What the change does to work in flight: a lowering makes pending approvals and unspent grants refuse to dispatch (operator-role note section 6).",
+      "type": "object",
+      "properties": {
+        "approvals_waiting": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "grants_unspent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        }
+      },
+      "required": [
+        "approvals_waiting",
+        "grants_unspent",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "refusal": {
+      "description": "Null when the change would be accepted; otherwise why it would be refused, in plain words.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "NOT_PERMITTED",
+                "STEP_UP_REQUIRED",
+                "STALE_VERSION",
+                "KILL_SWITCH_ON",
+                "GOVERNED_EVIDENCE_REQUIRED",
+                "SEGMENT_UNSUPPORTED",
+                "UNCHANGED",
+                "INVALID_CONFIG"
+              ]
+            },
+            "text": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            }
+          },
+          "required": [
+            "code",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "as_of",
+    "capability_id",
+    "config_version_seen",
+    "before",
+    "after",
+    "change",
+    "fresh_login_required",
+    "pending_work",
+    "refusal"
+  ],
+  "additionalProperties": false
+}

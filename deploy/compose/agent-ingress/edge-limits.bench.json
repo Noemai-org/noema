@@ -1,0 +1,8 @@
+{
+  "agent_requests": 12,
+  "agent_window_s": 60,
+  "target_denials": 8,
+  "denial_window_s": 60,
+  "security_events": 6,
+  "security_window_s": 60
+}

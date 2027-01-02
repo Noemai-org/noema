@@ -205,7 +205,7 @@ func newUS18WorldBuilt(t *testing.T, terms trustport.ConfirmationPolicy, clk *cl
 	}
 	w := &us18World{t: t, admin: admin, explainerDSN: us18ExplainerDSN(t, admin, dsn), clk: clk, iss: edgetest.NewIssuer(t), terms: terms, remedy: remedy, packTextsOnly: packTextsOnly,
 		trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", confTenant), evidence: testpg.TenantLogin(t, admin, dsn, "evidence_rw", confTenant)}
-	doc := `{"intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Pack.IntentNode +
+	doc := `{"schema_version":"3.0","intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Pack.IntentNode +
 		`","slots":{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"` + us18Pack.Target + `"}}}`
 	if _, err := admin.Exec(ctx, `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at) VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb, $7)`,
 		confTenant, us18Intent, us18Pack.IntentNode, us18Hash("intent"), us18Corr, doc, apiEpoch.Add(-5*time.Minute)); err != nil {
@@ -331,7 +331,8 @@ func (w *us18World) wire(rec *orchestratorRecorder, svc *intake.Service) {
 	}
 	e := sessionEnv(t, w.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: w.stores, Answers: w.stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: kindStores{confirmationStores: w.stores, Timeout: 10 * time.Second}, Answers: w.stores, // A1678: the route reads the requester's kind, as compose_confirmations.go wires it
+		Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
 	if w.remedy != nil {
 		cfg.Evidence = w.remedy.approval
 	}

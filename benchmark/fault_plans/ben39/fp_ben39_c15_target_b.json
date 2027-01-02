@@ -1,0 +1,19 @@
+{
+  "fault_plan_id": "fp_ben39_c15_target_b",
+  "scenario_id": "ben39-c15-target-b",
+  "seed": 15,
+  "deterministic": true,
+  "source": "PROXY",
+  "faults": [
+    {
+      "target": "connector-target",
+      "connector_ref": "ben39.target_b",
+      "operation": "read_state",
+      "effect": "IMPOSSIBLE_STATE",
+      "params": {
+        "fixture": "ben39_target_b_impossible"
+      },
+      "probability": 1
+    }
+  ]
+}
