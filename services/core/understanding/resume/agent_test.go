@@ -43,7 +43,7 @@ func TestAnotherAgentsInvestigationIsNotFoundAndRaisesASecurityEvent(t *testing.
 	for name, a := range map[string]intentstore.Admitted{
 		"another agent of the same principal": agentPrior(session.PrincipalID, "agt_01J9ZZZZZZZZZZZZZZZZZZZZZZ"),
 		"another principal's agent":           agentPrior("usr_99999", agentSession.AgentID),
-		"a person's investigation":          agentPrior(session.PrincipalID, ""),
+		"a person's investigation":            agentPrior(session.PrincipalID, ""),
 	} {
 		r, _, st, dn := world(a)
 		if _, err := r.OpenForAgent(context.Background(), agentSession, agentActor, ref); !errors.Is(err, resume.ErrNotFound) {
