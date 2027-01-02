@@ -196,16 +196,21 @@ func (w *WriteRunner) ContinueAfterConfirmation(ctx context.Context, s Session, 
 	return u.evaluate(intentRef)
 }
 
-// OverridePrior says what the investigation did before it was held. UnknownWrite is true when its held state was made by a write whose verdict was UNKNOWN (the hold's execution state is SENT_RESULT_UNKNOWN);
-// LastGrant is the grant that write was made under, from which the run counts its dispatches on the Record.
+// OverridePrior says what the hold's state on the Record is. ExecutionState is the hold's execution state as the Record holds it (NOT_COMMITTED, NOT_SENT or SENT_RESULT_UNKNOWN); LastGrant is the grant the
+// earlier write was made under, from which the run counts its dispatches on the Record. Only a state that PROVES nothing was sent (NOT_COMMITTED, NOT_SENT) lets the run take the ordinary write path; an unknown
+// write verdict, an empty state and a state nobody defined all default to holdOnly (R33, AGENT-20: the safer reading).
 type OverridePrior struct {
-	UnknownWrite bool
-	LastGrant    string
+	ExecutionState string
+	LastGrant      string
+}
+
+func (p OverridePrior) provenUnsent() bool {
+	return p.ExecutionState == "NOT_COMMITTED" || p.ExecutionState == "NOT_SENT"
 }
 
 // ContinueAfterOverride takes an investigation that Trust could not decide (BLOCKED_UNKNOWN) to a fresh evaluation once the Record holds an operator's override of its hold (R22 and R33, the Architect's rulings of
 // 2 Jan 2027; UI-08, O9; REQ-TRU-017; INV-01, INV-03, INV-07, INV-17; AGENT-08). It is the confirmation's twin with two differences: the state is BLOCKED_UNKNOWN and no other (WAITING and ESCALATING are excluded),
-// and after an UNKNOWN write verdict the run is holdOnly and carries the last grant (R33): Trust may hand off or hold again, a new write is never handed to the Executor, and the unknown outcome stays for a person.
+// and unless the hold's state on the Record proves that nothing was sent, the run is holdOnly and carries the last grant (R33): Trust may hand off or hold again, a new write is never handed to the Executor, and the unknown outcome stays for a person.
 // A second write needs a verified "not applied" result and a new grant, which is another path. The runner reads nothing about the override: it moves, reads the evidence again (a new snapshot) and asks Trust,
 // which decides with no model on the path. The move does not use the timer's budget; the override is spent once by trust/held.Release. Any other state is ErrNotResumable: nothing moves. The caller checks the
 // release's preconditions before it calls (the hold's state, the intent hash and the hold's age, trust/held.Release), never this method. The turn's receipt is the investigation's own recorded input (A161), and the
@@ -214,7 +219,7 @@ func (w *WriteRunner) ContinueAfterOverride(ctx context.Context, s Session, t Tu
 	if err := w.admitOn(ctx, s, t, inputReceived, proposalReceived); err != nil {
 		return Result{}, err
 	}
-	if inv.ID != t.InvestigationID || intentRef == "" || (prior.UnknownWrite && prior.LastGrant == "") {
+	if inv.ID != t.InvestigationID || intentRef == "" || (prior.ExecutionState == "SENT_RESULT_UNKNOWN" && prior.LastGrant == "") {
 		return Result{}, ErrBadTurn
 	}
 	if inv.State != "BLOCKED_UNKNOWN" {
@@ -223,7 +228,7 @@ func (w *WriteRunner) ContinueAfterOverride(ctx context.Context, s Session, t Tu
 	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
 	ctx = WithTurnID(ctx, t.RequestID)
 	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w}
-	if prior.UnknownWrite {
+	if !prior.provenUnsent() {
 		u.lastGrant, u.holdOnly = prior.LastGrant, true
 	}
 	if err := u.move("EVALUATING"); err != nil {
