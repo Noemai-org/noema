@@ -1,4 +1,4 @@
--- 0241: the signing label of record-event.v8 (ING-22; the Architect's answer of 2 Jan 2027; A1680's rule for a new record major; REQ-AUD-006, REQ-AUD-001; INV-10, INV-11; AGENT-15).
+-- 0242: the signing label of record-event.v8 (ING-22; the Architect's answer of 2 Jan 2027; A1680's rule for a new record major; REQ-AUD-006, REQ-AUD-001; INV-10, INV-11; AGENT-15).
 -- Forward-only: 0072 is not edited, and no CREATE ROLE here. The number is taken at merge (A2237): it is strictly above main's highest when this merges.
 --
 -- record_event_verify (0072) is replaced, under the same name, owner and privileges, by a body that differs in one statement: a version of major 8 ('^8\.') is checked under
