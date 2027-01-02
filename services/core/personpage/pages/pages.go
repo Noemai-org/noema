@@ -67,7 +67,9 @@ type Ports struct {
 	SignIn       func(tenant, back string) string
 	StrongSignIn func(back string) string
 	Device       func(tenant string) bool
-	Now          func() time.Time
+	// Words gives the plain words of a scope the deployment knows; nil, or no words, means the copy file's (`scope.<id>`), and then its generic sentence. An id is never shown.
+	Words func(scope string) (string, bool)
+	Now   func() time.Time
 }
 
 // Config has no default for either member: the handler refuses to start without them.
