@@ -1,0 +1,9 @@
+{
+  "missing_switches.json": "required",
+  "missing_limits_read.json": "required",
+  "missing_clock_quality.json": "required",
+  "missing_code_version.json": "required",
+  "missing_authority.json": "required",
+  "missing_evaluated_at.json": "required",
+  "short_code_version.json": "pattern"
+}
