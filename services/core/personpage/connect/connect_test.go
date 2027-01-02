@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -417,5 +418,34 @@ func TestEveryFailureReasonIsAFixedLabel(t *testing.T) {
 	_, _ = flow(f).Begin(context.Background(), req("sub-1", agent("k1")), t0)
 	if f.named("CONNECTION_FAILED") != 1 || f.events[0].Reason != connect.ReasonNoSingleRecord || f.events[0].After != "not_connected" {
 		t.Fatalf("%+v", f.events)
+	}
+}
+
+// SR finding on noema#2091: the raw invitation handle never reaches any Record event, on any failure path (8.3C; the handle is a bearer secret and only its digest is kept).
+func TestNoRawInvitationHandleReachesAnyEvent(t *testing.T) {
+	const handle = "handle-secret-1"
+	cases := map[string]func(*fake){
+		"no single record":   func(f *fake) { f.records["sub-1"] = nil },
+		"agent not approved": func(f *fake) { f.records["sub-1"] = []string{"work.person:A"}; f.blocked["k1"] = true },
+		"unknown invitation": func(f *fake) { f.records["sub-1"] = []string{"work.person:A"} },
+		"wrong person (open)": func(f *fake) {
+			f.records["sub-1"] = []string{"work.person:A"}
+			invite(f, handle, connect.InvitationBound, "work.person:B", t0.Add(time.Hour))
+		},
+	}
+	for name, set := range cases {
+		f := newFake()
+		set(f)
+		r := req("sub-1", agent("k1"))
+		r.Entry, r.Invitation = connect.EntryBoundInvitation, handle
+		_, _ = flow(f).Begin(context.Background(), r, t0)
+		for _, e := range f.events {
+			if strings.Contains(e.Invitation, handle) {
+				t.Errorf("%s: the raw handle is in the event %+v", name, e)
+			}
+		}
+		if name != "wrong person (open)" && len(f.events) == 0 {
+			t.Errorf("%s: no event was written, so the check proved nothing", name)
+		}
 	}
 }
