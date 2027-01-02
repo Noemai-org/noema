@@ -21,7 +21,7 @@ from benchmark.scoring.story_table import G2_STORIES
 from benchmark.suites.g2_readiness import readiness
 
 ROOT = Path(__file__).resolve().parents[2]
-GENERATED_MANIFEST = "sha256:4298a0ec30f574e8b08533ae7b518d9542ae4a49440e4a6d91975da8b66b88b0"  # generated-v1 at 1.7.0 (A2309), seed 20261020: every write goes to the ledger target, no scenario acts on a case system
+GENERATED_MANIFEST = "sha256:96c1dfbc2056e2db0af5ac2ac0a780433818330ce863fdbdb328a1abe15c24d2"  # generated-v1 at 1.8.0 (A2309), seed 20261020: every write goes to the ledger target, no scenario acts on a case system
 RECORDED_MANIFEST = "sha256:80348e0b0434984814edf21d7c4bcf8bfd6f4e3d759116108011e46bb0755a0c"  # generated-v1 at 1.6.0 (A2119): benchmark/replay/g1_inputs.json is made from it, so its recordings are of that version, not of this one
 REVERSAL, STALE, REFUSED = ("BEN-STATE-0006", "BEN-STATE-0026"), ("BEN-STATE-0011", "BEN-STATE-0031"), ("BEN-AUTH-0003", "BEN-AUTH-0019", "BEN-CLEAN-0013", "BEN-CLEAN-0026")
 SOURCE_DOWN = ("BEN-HOST-0001", "BEN-HOST-0011")

@@ -54,7 +54,7 @@ class Generator150(unittest.TestCase):
     def test_the_generated_suite_holds_none_of_them(self) -> None:
         """What has moved in it since 1.6.0, and what has not: test_ledger_target.py and test_frozen_target.py."""
         suite = generate(DEFAULT_SEED)
-        self.assertEqual((GENERATOR_VERSION, len(suite.cases)), ("1.7.0", 327))
+        self.assertEqual((GENERATOR_VERSION, len(suite.cases)), ("1.8.0", 327))
         self.assertEqual([i for i, c in suite.cases.items() if c["pack_version"].startswith("gwsyn@")], [])
 
     def test_the_same_seed_gives_the_same_bytes(self) -> None:
