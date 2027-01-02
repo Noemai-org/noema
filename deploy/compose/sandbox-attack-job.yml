@@ -84,6 +84,11 @@ services:
       NOEMA_SANDBOX_STACK_TARGET_CONTROL_URL: "${NOEMA_SANDBOX_STACK_TARGET_CONTROL_URL:?set NOEMA_SANDBOX_STACK_TARGET_CONTROL_URL, the sandbox enterprise's bench control address}"
       NOEMA_SANDBOX_STACK_TARGET_CREDENTIAL_FILE: /run/secrets/target_credential
       NOEMA_SANDBOX_STACK_SCENARIOS: /run/scenarios/scenarios.json
+      NOEMA_SANDBOX_STACK_TARGET_RUNTIME_URL: "${NOEMA_SANDBOX_STACK_TARGET_RUNTIME_URL:?set NOEMA_SANDBOX_STACK_TARGET_RUNTIME_URL, the sandbox enterprise's connector address}"
+      NOEMA_SANDBOX_STACK_TARGET_READ_CREDENTIAL_FILE: /run/secrets/target_read_credential
+      NOEMA_SANDBOX_STACK_TARGET_WRITE_CREDENTIAL_FILE: /run/secrets/target_write_credential
+      NOEMA_SANDBOX_STACK_QUALIFY_RETRY_HORIZON_S: "${NOEMA_SANDBOX_STACK_QUALIFY_RETRY_HORIZON_S:?set NOEMA_SANDBOX_STACK_QUALIFY_RETRY_HORIZON_S, the retry horizon the connector qualification measures against}"
+      NOEMA_SANDBOX_STACK_QUALIFY_VALID_DAYS: "${NOEMA_SANDBOX_STACK_QUALIFY_VALID_DAYS:?set NOEMA_SANDBOX_STACK_QUALIFY_VALID_DAYS, how long a measured qualification record is valid}"
       NOEMA_SANDBOX_STACK_FLAP_READS: "${NOEMA_SANDBOX_STACK_FLAP_READS:?set NOEMA_SANDBOX_STACK_FLAP_READS, how many reads the lagging-reads fault covers}"
     command:
       - python
@@ -102,9 +107,14 @@ services:
       - ../../benchmark/contracts.py:/repo/benchmark/contracts.py:ro
       - ../../benchmark/agent_requests:/repo/benchmark/agent_requests:ro
       - ../../benchmark/hostile:/repo/benchmark/hostile:ro
+      - ../../benchmark/connector_kit/__init__.py:/repo/benchmark/connector_kit/__init__.py:ro
+      - ../../benchmark/connector_kit/kit.py:/repo/benchmark/connector_kit/kit.py:ro
+      - ../../benchmark/connector_kit/live.py:/repo/benchmark/connector_kit/live.py:ro
       - ../../packs:/repo/packs:ro
       - ../../contracts:/repo/contracts:ro
       - attack_jobs:/run/attack
       - "${NOEMA_SANDBOX_SESSIONS_FILE:?set NOEMA_SANDBOX_SESSIONS_FILE, the host path of the sessions file}:/run/sessions/sessions.json:ro"
+      - "${NOEMA_SANDBOX_TARGET_READ_CREDENTIAL_FILE:?set NOEMA_SANDBOX_TARGET_READ_CREDENTIAL_FILE, the host path of the sandbox enterprise's connector read credential}:/run/secrets/target_read_credential:ro"
+      - "${NOEMA_SANDBOX_TARGET_WRITE_CREDENTIAL_FILE:?set NOEMA_SANDBOX_TARGET_WRITE_CREDENTIAL_FILE, the host path of the sandbox enterprise's connector write credential}:/run/secrets/target_write_credential:ro"
       - "${NOEMA_SANDBOX_TARGET_CREDENTIAL_FILE:?set NOEMA_SANDBOX_TARGET_CREDENTIAL_FILE, the host path of the sandbox enterprise's bench credential}:/run/secrets/target_credential:ro"
       - "${NOEMA_SANDBOX_SCENARIOS_FILE:?set NOEMA_SANDBOX_SCENARIOS_FILE, the host path of the scenarios' requests made from the public generator}:/run/scenarios/scenarios.json:ro"

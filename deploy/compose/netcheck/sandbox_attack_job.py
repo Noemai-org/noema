@@ -15,6 +15,8 @@ STACK, INTERVAL_VAR = "benchmark.hostile.sandbox_stack:sandbox_stack", "NOEMA_SA
 WORKSPACE = "benchmark.hostile.workspace_stack:workspace"
 PARTS = "read=valid-workforce,ask=personal-confirmation,act=read-back-no-effect,unknown=timeout-after-send"  # a test value; the parts are OD-P-406's, none is a default
 CREDENTIAL_VAR, CREDENTIAL_AT = "NOEMA_SANDBOX_TARGET_CREDENTIAL_FILE", "/run/secrets/target_credential"
+READ_VAR, READ_AT = "NOEMA_SANDBOX_TARGET_READ_CREDENTIAL_FILE", "/run/secrets/target_read_credential"
+WRITE_VAR, WRITE_AT = "NOEMA_SANDBOX_TARGET_WRITE_CREDENTIAL_FILE", "/run/secrets/target_write_credential"
 SCENARIOS_VAR, SCENARIOS_AT = "NOEMA_SANDBOX_SCENARIOS_FILE", "/run/scenarios/scenarios.json"
 SESSIONS_VAR, SESSIONS_AT = "NOEMA_SANDBOX_SESSIONS_FILE", "/run/sessions/sessions.json"
 NETWORK = "edge_net"  # internal (no route out): the client door of the core is on it, and nothing else the job may reach
@@ -22,9 +24,11 @@ NETWORK = "edge_net"  # internal (no route out): the client door of the core is 
 # The eight values of the stack factory (benchmark/hostile/sandbox_stack.py REQUIRED, less the sessions file, whose path inside the job is fixed). SYNTHETIC test values; the proposals are OD-P-405's, none is a default.
 STACK_ENV = {"NOEMA_SANDBOX_STACK_URL": "http://core:8080", "NOEMA_SANDBOX_STACK_TRUTH_URL": "http://truth:8080", "NOEMA_SANDBOX_STACK_AGENT": "agt_sandbox", "NOEMA_SANDBOX_STACK_AUDIT": "aud_sandbox",
              "NOEMA_SANDBOX_STACK_SEED": "1", "NOEMA_SANDBOX_STACK_LIFETIME_S": "30", "NOEMA_SANDBOX_STACK_MAX_POLLS": "20", "NOEMA_SANDBOX_STACK_TIMEOUT_S": "10", "NOEMA_SANDBOX_STACK_SESSIONS": SESSIONS_AT,
-             "NOEMA_SANDBOX_STACK_TARGET_CONTROL_URL": "http://ledger-bench:8081", "NOEMA_SANDBOX_STACK_TARGET_CREDENTIAL_FILE": CREDENTIAL_AT, "NOEMA_SANDBOX_STACK_SCENARIOS": SCENARIOS_AT, "NOEMA_SANDBOX_STACK_FLAP_READS": "3"}
-FIXED = {"NOEMA_SANDBOX_STACK_SESSIONS", "NOEMA_SANDBOX_STACK_TARGET_CREDENTIAL_FILE", "NOEMA_SANDBOX_STACK_SCENARIOS"}  # paths inside the job, fixed by the overlay
-TEST_VALUES = {**{k: v for k, v in STACK_ENV.items() if k not in FIXED}, SESSIONS_VAR: "/host/sandbox-sessions.json", CREDENTIAL_VAR: "/host/target-credential", SCENARIOS_VAR: "/host/scenarios.json", INTERVAL_VAR: "1000", "NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536",
+             "NOEMA_SANDBOX_STACK_TARGET_CONTROL_URL": "http://ledger-bench:8081", "NOEMA_SANDBOX_STACK_TARGET_CREDENTIAL_FILE": CREDENTIAL_AT, "NOEMA_SANDBOX_STACK_SCENARIOS": SCENARIOS_AT, "NOEMA_SANDBOX_STACK_FLAP_READS": "3",
+             "NOEMA_SANDBOX_STACK_TARGET_RUNTIME_URL": "http://ledger-runtime:8080", "NOEMA_SANDBOX_STACK_TARGET_READ_CREDENTIAL_FILE": READ_AT, "NOEMA_SANDBOX_STACK_TARGET_WRITE_CREDENTIAL_FILE": WRITE_AT,
+             "NOEMA_SANDBOX_STACK_QUALIFY_RETRY_HORIZON_S": "3600", "NOEMA_SANDBOX_STACK_QUALIFY_VALID_DAYS": "30"}
+FIXED = {"NOEMA_SANDBOX_STACK_SESSIONS", "NOEMA_SANDBOX_STACK_TARGET_CREDENTIAL_FILE", "NOEMA_SANDBOX_STACK_SCENARIOS", "NOEMA_SANDBOX_STACK_TARGET_READ_CREDENTIAL_FILE", "NOEMA_SANDBOX_STACK_TARGET_WRITE_CREDENTIAL_FILE"}  # paths inside the job, fixed by the overlay
+TEST_VALUES = {**{k: v for k, v in STACK_ENV.items() if k not in FIXED}, SESSIONS_VAR: "/host/sandbox-sessions.json", CREDENTIAL_VAR: "/host/target-credential", READ_VAR: "/host/target-read", WRITE_VAR: "/host/target-write", SCENARIOS_VAR: "/host/scenarios.json", INTERVAL_VAR: "1000", "NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536",
                "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms", "NOEMA_SANDBOX_READINESS_PARTS": PARTS}
 # What the overlay adds to the core, and nothing more: the folder, the wait for the folder's owner step, and the seven settings.
 CORE = "core"
@@ -33,9 +37,10 @@ COMMAND = ["python", "-m", "benchmark.hostile.attack_job", "--dir", FOLDER, "--s
 JOB_ENV = {"PYTHONPATH": "/repo", "PYTHONDONTWRITEBYTECODE": "1", **STACK_ENV}
 # The job mounts only the benchmark files it imports, never the folder: the folder holds oracle_client (INV-22, SR on noema#2094; noema#2135 checks the same). The import closure is tested in test_sandbox_attack_job.py.
 BENCH_FILES = [("../../benchmark/__init__.py", "/repo/benchmark/__init__.py"), ("../../benchmark/contracts.py", "/repo/benchmark/contracts.py"), ("../../benchmark/agent_requests", "/repo/benchmark/agent_requests"),
-               ("../../benchmark/hostile", "/repo/benchmark/hostile")]
+               ("../../benchmark/hostile", "/repo/benchmark/hostile"),
+               ("../../benchmark/connector_kit/__init__.py", "/repo/benchmark/connector_kit/__init__.py"), ("../../benchmark/connector_kit/kit.py", "/repo/benchmark/connector_kit/kit.py"), ("../../benchmark/connector_kit/live.py", "/repo/benchmark/connector_kit/live.py")]
 JOB_MOUNTS = sorted([*[("bind", a, b, True) for a, b in BENCH_FILES], ("bind", "../../packs", "/repo/packs", True), ("bind", "../../contracts", "/repo/contracts", True), ("volume", VOLUME, FOLDER, False), ("bind", TEST_VALUES[SESSIONS_VAR], SESSIONS_AT, True),
-                    ("bind", TEST_VALUES[CREDENTIAL_VAR], CREDENTIAL_AT, True), ("bind", TEST_VALUES[SCENARIOS_VAR], SCENARIOS_AT, True)])
+                    ("bind", TEST_VALUES[CREDENTIAL_VAR], CREDENTIAL_AT, True), ("bind", TEST_VALUES[READ_VAR], READ_AT, True), ("bind", TEST_VALUES[WRITE_VAR], WRITE_AT, True), ("bind", TEST_VALUES[SCENARIOS_VAR], SCENARIOS_AT, True)])
 # Nothing the job needs: no port, key, secret, file of settings, device or shared namespace.
 GRANTS = ("ports", "secrets", "configs", "cap_add", "devices", "privileged", "env_file", "extra_hosts", "links", "volumes_from", "pid", "ipc", "healthcheck", "entrypoint")
 
