@@ -21,7 +21,7 @@ test("the capabilities screen shows what is set, what is in force, what holds it
   const card = page.getByRole("article", { name: "Example write" });
   await expect(card).toBeVisible();
   await expect(card.getByText("None set. This capability is inactive.")).toBeVisible();
-  await expect(card.getByText("Not needed. A synthetic tenant needs no evidence record.")).toBeVisible();
+  await expect(card.getByText("Not needed. A bench tenant needs no evidence record.")).toBeVisible();
   await expect(card.getByText("No connector")).toBeVisible();
   await expect(card.getByText("No earlier version.")).toBeHidden(); // the history is closed until it is opened
   await assertAccessible(page);
