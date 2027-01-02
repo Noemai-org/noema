@@ -32,6 +32,8 @@ func edited(t *testing.T, change func(map[string]any)) []byte {
 	for _, c := range d["capabilities"].([]any) {
 		delete(c.(map[string]any), "governed_write")
 	}
+	delete(d, "channels") // the real pack is pack.v4 (R43); these tests read the pack.v3 it extends
+	d["schema_version"] = "3.1"
 	change(d)
 	out, err := json.Marshal(d)
 	if err != nil {
@@ -49,11 +51,11 @@ func firstWithReads(d map[string]any) map[string]any {
 	return nil
 }
 
-func TestTheRealPackIsVersion3AndGivesTheView(t *testing.T) {
+func TestTheRealPackIsVersion4AndGivesTheView(t *testing.T) {
 	var head struct {
 		SchemaVersion string `json:"schema_version"`
 	}
-	if err := json.Unmarshal(realPack(t), &head); err != nil || !strings.HasPrefix(head.SchemaVersion, "3.") {
+	if err := json.Unmarshal(realPack(t), &head); err != nil || !strings.HasPrefix(head.SchemaVersion, "4.") {
 		t.Fatalf("schema_version %q, %v", head.SchemaVersion, err)
 	}
 	doc, err := packdoc.Decode(edited(t, func(map[string]any) {}))

@@ -87,7 +87,7 @@ func (p *Pack) document() (contracts.PackV1, error) {
 	return doc, nil
 }
 
-// DescriptorsV3 are the pack's capability descriptors at capability-descriptor.v3, as a pack at schema major 3 carries them (they hold `governed_write` and the adapter binding), decoded again
+// DescriptorsV3 are the pack's capability descriptors at capability-descriptor.v3, as a pack at schema major 3 or 4 carries them (pack.v4 is pack.v3 plus `channels`, R43) (they hold `governed_write` and the adapter binding), decoded again
 // from the verified bytes on every call so the caller owns them. A pack of another major has none (false), and so does a nil or zero Pack.
 func (p *Pack) DescriptorsV3() ([]contracts.CapabilityDescriptorV3, bool) {
 	if !p.usable() || len(p.raw) == 0 {
@@ -97,7 +97,7 @@ func (p *Pack) DescriptorsV3() ([]contracts.CapabilityDescriptorV3, bool) {
 		SchemaVersion string                             `json:"schema_version"`
 		Capabilities  []contracts.CapabilityDescriptorV3 `json:"capabilities"`
 	}
-	if json.Unmarshal(p.raw, &doc) != nil || !strings.HasPrefix(doc.SchemaVersion, "3.") {
+	if json.Unmarshal(p.raw, &doc) != nil || !strings.HasPrefix(doc.SchemaVersion, "3.") && !strings.HasPrefix(doc.SchemaVersion, "4.") {
 		return nil, false
 	}
 	return doc.Capabilities, true

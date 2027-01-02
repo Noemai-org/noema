@@ -90,17 +90,17 @@ FIVE_DIGITS = re.compile(r"[0-9]{5}")
 
 
 def has_units_contract(pack: dict) -> bool:
-    """A pack written to pack.v2 or later (major 2 or 3) must declare its units (A946). The major is read as text and compared with the known majors, never converted to an integer, so a
+    """A pack written to pack.v2 or later (major 2, 3 or 4) must declare its units (A946). The major is read as text and compared with the known majors, never converted to an integer, so a
     schema_version of any length is reported by the schema check and cannot raise (Codex P3 on noema#1291)."""
     m = re.match(r"^([0-9]+)\.", str(pack.get("schema_version", "")))
-    return bool(m) and m[1] in ("2", "3")
+    return bool(m) and m[1] in ("2", "3", "4")
 
 
 def check_schema(pack: dict) -> list[Problem]:
     schemas = validate.load_schemas()
     registry = validate.make_registry(schemas)
     major = str(pack.get("schema_version", "1")).split(".")[0]  # a pack declares the contract major it is written to (PCK-06, A922; PCK-07, A1127); any other major keeps the pack.v1 reading
-    errs = validate.validator_for({"2": "pack.v2", "3": "pack.v3"}.get(major, "pack"), schemas, registry).iter_errors(pack)
+    errs = validate.validator_for({"2": "pack.v2", "3": "pack.v3", "4": "pack.v4"}.get(major, "pack"), schemas, registry).iter_errors(pack)
     return [("schema", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
 
 
