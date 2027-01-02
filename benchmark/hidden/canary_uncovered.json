@@ -1,0 +1,17 @@
+{
+ "label": "SYNTHETIC. The invariants (INV-01..INV-38, A2326) that have NO patch in canary_patches.json. Each is NOT_EVALUATED by the canary: no patch is built, so a canary run says nothing about it. This list is not a claim that the invariant is unprotected.",
+ "reason": "NOT_EVALUATED: no patch is built for this invariant. INV-10, 11, 21 and 36 have a planted fault in noema#1917 but no Tier 0 gate that their protection guards (the Record's integrity and replay, and the post-remedy watch), so a patch would turn no gate non-zero. The others have no planted fault with its own property test yet. A patch is added with its owner's test and a reviewed one-line switch (BO1 follow-up).",
+ "invariants": [
+  "01",
+  "10",
+  "11",
+  "14",
+  "21",
+  "22",
+  "24",
+  "29",
+  "30",
+  "35",
+  "36"
+ ]
+}
