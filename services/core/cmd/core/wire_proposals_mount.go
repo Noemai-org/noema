@@ -45,6 +45,9 @@ const (
 	// EnvAgentEdgeLimits is the file of the agent-edge limits (proposalgateway.LoadLimits): the per-agent rate, the per-target denial throttle and the security-event rate,
 	// each with its window. Required when Mode 2 is on; no value has a default (A2101, AGENT-16).
 	EnvAgentEdgeLimits = "NOEMA_AGENT_EDGE_LIMITS_FILE"
+	// EnvAgentReadLimits is the file of the status read's token buckets (proposalgateway.LoadReadLimits): per session, per agent and per tenant, each a rate per minute and a
+	// burst. Required when Mode 2 is on; no value has a default (R27, AGENT-16).
+	EnvAgentReadLimits = "NOEMA_AGENT_READ_LIMITS_FILE"
 )
 
 // proposalRoutes is the two agent routes: c.Proposals when Mode 2 is composed, otherwise a handler that refuses every request (A1679).
@@ -127,6 +130,7 @@ type agentIngress struct {
 	Audience string
 	MaxBody  int64
 	Timeout  time.Duration
+	Reads    proposalgateway.ReadLimits
 }
 
 // buildAgentIngress composes Mode 2's parts from its two settings, the session settings, the edge's Record logins and ring, and the record_read logins. With
@@ -161,6 +165,10 @@ func buildAgentIngress(ctx context.Context, env Env, clk clock.Clock, ids chain.
 	if err != nil {
 		return nil, nil, err
 	}
+	readLimits, err := agentReadLimitsOf(env)
+	if err != nil {
+		return nil, nil, err
+	}
 	verifier, tenants, err := agentVerifierOf(env, clk, settings)
 	if err != nil {
 		return nil, nil, err
@@ -183,7 +191,7 @@ func buildAgentIngress(ctx context.Context, env Env, clk clock.Clock, ids chain.
 		closer()
 		return nil, nil, err
 	}
-	return &agentIngress{Keys: keys, Verifier: verifier, Checker: checker, Requests: requests, Audience: env.Getenv(edge.EnvAudience), MaxBody: maxBody, Timeout: timeout,
+	return &agentIngress{Keys: keys, Verifier: verifier, Checker: checker, Requests: requests, Audience: env.Getenv(edge.EnvAudience), MaxBody: maxBody, Timeout: timeout, Reads: readLimits,
 		Journal: &proposalgateway.RecordJournal{Append: pools, Read: readers, Appender: appender, Timeout: timeout, Limits: edgeLimits}}, closer, nil
 }
 
@@ -248,6 +256,24 @@ func agentEdgeLimitsOf(env Env) (proposalgateway.Limits, error) {
 	l, err := proposalgateway.LoadLimits(strings.NewReader(string(raw)))
 	if err != nil {
 		return proposalgateway.Limits{}, fmt.Errorf("cmd/core: %s: %w", EnvAgentEdgeLimits, err)
+	}
+	return l, nil
+}
+
+// agentReadLimitsOf reads the status read's limits file Mode 2 requires. An unset name, an unreadable file or an incomplete document is an error naming the setting, and the
+// core does not start: there is no default (R27, AGENT-16).
+func agentReadLimitsOf(env Env) (proposalgateway.ReadLimits, error) {
+	path := env.Getenv(EnvAgentReadLimits)
+	if path == "" {
+		return proposalgateway.ReadLimits{}, fmt.Errorf("cmd/core: Mode 2 needs %s: the status read limits have no default", EnvAgentReadLimits)
+	}
+	raw, err := env.ReadFile(path)
+	if err != nil {
+		return proposalgateway.ReadLimits{}, fmt.Errorf("cmd/core: %s: cannot read the file", EnvAgentReadLimits)
+	}
+	l, err := proposalgateway.LoadReadLimits(strings.NewReader(string(raw)))
+	if err != nil {
+		return proposalgateway.ReadLimits{}, fmt.Errorf("cmd/core: %s: %w", EnvAgentReadLimits, err)
 	}
 	return l, nil
 }

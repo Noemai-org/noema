@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
@@ -105,6 +106,9 @@ func answer(w http.ResponseWriter, out any, refused *Refusal, corr string) {
 // writeRefusal logs the internal code with the correlation (never a body or a token, AGENT-13) and answers the class only.
 func writeRefusal(w http.ResponseWriter, r *Refusal, corr string) {
 	slog.Info("agent request refused", "correlation_id", corr, "code", r.Code)
+	if r.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.FormatInt(int64(r.RetryAfter/time.Second), 10))
+	}
 	writeJSON(w, r.Status, Envelope(r, corr))
 }
 

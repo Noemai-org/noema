@@ -249,7 +249,11 @@ func composeModeTwoEnv(t *testing.T) envMap {
 	if err := os.WriteFile(limits, []byte(`{"agent_requests":7,"agent_window_s":11,"target_denials":5,"denial_window_s":13,"security_events":3,"security_window_s":17}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	e[EnvAgentIngressSettings], e[EnvAgentKeyListDir], e[EnvAgentEdgeLimits] = settings, t.TempDir(), limits
+	reads := filepath.Join(t.TempDir(), "reads.json") // SYNTHETIC test values
+	if err := os.WriteFile(reads, []byte(`{"session_per_minute":6,"session_burst":2,"agent_per_minute":12,"agent_burst":3,"tenant_per_minute":120,"tenant_burst":9}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e[EnvAgentIngressSettings], e[EnvAgentKeyListDir], e[EnvAgentEdgeLimits], e[EnvAgentReadLimits] = settings, t.TempDir(), limits, reads
 	e[EnvPublicAddress] = "https://noema.synthetic.example" // SYNTHETIC (A2214)
 	return e
 }

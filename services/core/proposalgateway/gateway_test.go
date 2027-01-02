@@ -229,7 +229,7 @@ func newWorld(t *testing.T, enabled bool) *world {
 	}
 	w.nonces = &nonceDouble{seen: map[string]bool{}}
 	w.g, err = New(Config{Enabled: enabled, Audience: tAudience, Keys: rl, Signatures: ch, Requests: tenantVerifiers(t, w.clk, w.nonces), Journal: w.j, Admit: w.a,
-		Run: w.r, IDs: &ids{}, Now: w.clk.Now})
+		Run: w.r, IDs: &ids{}, Now: w.clk.Now, Reads: roomyReads(t, w.clk.Now)})
 	w.j.audit = w.audit // the Journal is the one SECURITY_EVENT writer (BO2 merge of P6 and P7b); P7b's tests read what it was given through audit
 	if err != nil {
 		t.Fatal(err)
