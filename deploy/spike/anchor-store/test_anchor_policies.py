@@ -31,6 +31,11 @@ B_ARN = "arn:aws:s3:::" + BUCKET
 O_ARN = B_ARN + "/" + KEY
 
 
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def blocks(text, label):
     """Fenced blocks whose info string is exactly `<lang> <label>`."""
     return re.findall(r"^```[a-z]+ %s\n(.*?)^```$" % re.escape(label), text, re.S | re.M)
@@ -93,8 +98,7 @@ def decide(identity, bucket_policy, user, action, resource, ctx=None):
 class PolicyDocument(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with open(DOC, encoding="utf-8") as f:
-            cls.text = f.read()
+        cls.text = read(DOC)
 
         def one(label):
             found = blocks(cls.text, label)
@@ -156,6 +160,17 @@ class PolicyDocument(unittest.TestCase):
         self.assertNotEqual(self.d(VERIFIER, "s3:GetObjectVersion", outside), "allow", "verifier reads only under %s" % PREFIX)
         self.assertNotEqual(self.d(VERIFIER, "s3:ListBucketVersions", B_ARN, {"s3:prefix": "other-prefix/"}), "allow")
 
+    def test_each_identity_policy_is_minimal_on_its_own(self):
+        """The denies are a second lock, not the first: with no bucket policy at all, neither identity policy grants more than its job."""
+        none = {"Version": "2012-10-17", "Statement": []}
+        for a in self.WRITES + self.READS:
+            for res in (B_ARN, O_ARN):
+                self.assertNotEqual(decide(self.writer, none, WRITER, a, res, {"s3:prefix": PREFIX}), "allow", "writer policy alone grants %s on %s" % (a, res))
+        self.assertEqual(decide(self.writer, none, WRITER, "s3:PutObject", O_ARN), "allow", "the writer policy grants the put (the header rule is the bucket policy's)")
+        for a in self.WRITES + ["s3:PutObject"]:
+            for res in (B_ARN, O_ARN):
+                self.assertNotEqual(decide(self.verifier, none, VERIFIER, a, res), "allow", "verifier policy alone grants %s on %s" % (a, res))
+
     def test_the_bucket_policy_alone_keeps_each_identity_in_its_lane(self):
         """Even if an identity policy were widened to s3:*, the bucket policy's explicit denies hold (defence in depth)."""
         wide = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*"}]}
@@ -187,7 +202,7 @@ class PolicyDocument(unittest.TestCase):
 
     # --- the script's text agrees with aws_check.py and the workflow ---------------------------------------------------------------------
     def test_every_row_of_the_check_is_documented(self):
-        src = open(os.path.join(HERE, "aws_check.py"), encoding="utf-8").read()
+        src = read(os.path.join(HERE, "aws_check.py"))
         rows = re.findall(r'rep\.row\("([A-Z][0-9]+[a-z]?)"', src)
         self.assertGreaterEqual(len(rows), 19, "aws_check.py rows not found")
         for r in rows:
@@ -210,7 +225,7 @@ class PolicyDocument(unittest.TestCase):
         ac.Store(ac.aws_endpoint("eu-west-1"), "eu-west-1", "anchor-test-7k2q9m", "k", "s")
 
     def test_the_environment_matches_the_workflow(self):
-        wf = open(WORKFLOW, encoding="utf-8").read()
+        wf = read(WORKFLOW)
         self.assertIn("environment: anchor-store", wf)
         self.assertIn("`anchor-store`", self.text)
         for kind, label in (("vars", "Variable"), ("secrets", "Secret")):
@@ -218,7 +233,7 @@ class PolicyDocument(unittest.TestCase):
             self.assertTrue(names, kind)
             for n in names:
                 self.assertRegex(self.text, r"(?m)^\| `%s` \| %s \|" % (n, label), "%s %s missing from the script's Environment table" % (label, n))
-        src = open(os.path.join(HERE, "aws_check.py"), encoding="utf-8").read()
+        src = read(os.path.join(HERE, "aws_check.py"))
         need = re.findall(r'"(ANCHOR_[A-Z_]+)"', re.search(r"need = \[(.*?)\]", src, re.S).group(1))
         self.assertEqual(sorted(need), sorted(re.findall(r"\$\{\{ (?:vars|secrets)\.(ANCHOR_[A-Z_]+) \}\}", wf)), "check and workflow disagree on names")
 
