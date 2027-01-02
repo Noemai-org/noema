@@ -51,7 +51,7 @@ func newHarness(t *testing.T) *harness {
 			c, err := agentauth.CheckClientMetadata(id, []byte(metadata))
 			return c, set, err
 		},
-		Replay: agentauth.NewReplayCache(), Now: func() time.Time { return h.now },
+		Replay: agentauth.NewReplayCache(1000), Now: func() time.Time { return h.now },
 		Cfg:   agentauth.HTTPConfig{AssertionMaxLife: 5 * time.Minute, Skew: 30 * time.Second, DPoPWindow: time.Minute},
 		Issue: func(g agentauth.Grant) (string, time.Duration, error) { return h.issue(g) },
 	}
@@ -290,5 +290,44 @@ func TestAScopeTheEnterpriseDoesNotOfferIsRefused(t *testing.T) { // E51
 		if code, _ := h.post(t, "/par", f, h.proof(t, "/par", h.dpop)); code != 400 {
 			t.Fatalf("scope %q gave %d", s, code)
 		}
+	}
+}
+
+// SR finding on noema#2107: an unauthenticated caller must not be able to fill the replay cache. A failed client check refuses before the DPoP proof is looked at or remembered.
+func TestAFailedClientCheckLeavesNothingInTheReplayCache(t *testing.T) {
+	h := newHarness(t)
+	for _, path := range []string{"/token", "/par"} {
+		for i := 0; i < 5; i++ {
+			form := h.tokenForm(t, "code", func(f url.Values) { f.Set("client_assertion", "not.a.jwt") })
+			if path == "/par" {
+				form = h.parForm(t, func(f url.Values) { f.Set("client_assertion", "not.a.jwt") })
+			}
+			if code, _ := h.post(t, path, form, h.proof(t, path, h.dpop)); code != 400 {
+				t.Fatalf("%s: %d", path, code)
+			}
+		}
+	}
+	if n := h.auth.Replay.Len(); n != 0 {
+		t.Fatalf("%d entries were remembered for callers that failed the client check", n)
+	}
+}
+
+func TestTheReplayCacheIsBoundedAndRefusesWhenFull(t *testing.T) {
+	c := agentauth.NewReplayCache(3)
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	exp := now.Add(time.Minute)
+	for _, k := range []string{"a", "b", "c"} {
+		if !c.First(k, exp, now) {
+			t.Fatalf("%s refused", k)
+		}
+	}
+	if c.First("d", exp, now) || c.Len() != 3 {
+		t.Fatalf("a fourth live entry was remembered (%d)", c.Len())
+	}
+	if !c.First("d", exp.Add(time.Minute), exp.Add(time.Second)) || c.Len() != 1 {
+		t.Fatalf("expired entries did not free room (%d)", c.Len())
+	}
+	if agentauth.NewReplayCache(0).First("x", exp, now) {
+		t.Fatal("a cache of no size accepted an entry")
 	}
 }

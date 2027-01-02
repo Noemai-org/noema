@@ -328,7 +328,7 @@ func TestADPoPProofGivesTheKeyThumbprintTheTokenIsBoundTo(t *testing.T) { // OD-
 }
 
 func TestASeenJTIIsRefused(t *testing.T) { // RFC 9449 section 11.1
-	seen := agentauth.NewReplayCache()
+	seen := agentauth.NewReplayCache(1000)
 	exp := time.Date(2027, 1, 1, 12, 5, 0, 0, time.UTC)
 	now := exp.Add(-time.Minute)
 	if !seen.First("agent|j1", exp, now) || seen.First("agent|j1", exp, now) {
