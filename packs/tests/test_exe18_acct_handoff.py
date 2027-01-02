@@ -17,7 +17,7 @@ def load(path: str) -> dict:
 class TheAccountPackHandsOver(unittest.TestCase):
     def test_it_hands_over_to_the_operator_console_and_nowhere_else(self) -> None:
         pack = load("packs/acct_v1.json")
-        self.assertEqual((pack.get("handoff"), pack["schema_version"]), (CONSOLE, "3.1"))
+        self.assertEqual((pack.get("handoff"), pack["schema_version"]), (CONSOLE, "4.1"))
 
     def test_every_capability_the_bench_makes_governed_is_of_a_pack_that_hands_over(self) -> None:
         packs = [load(p) for p in PACKS]

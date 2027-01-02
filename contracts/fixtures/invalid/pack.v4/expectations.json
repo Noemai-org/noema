@@ -1,0 +1,8 @@
+{
+  "no_channels.json": "required",
+  "channels_empty.json": "minItems",
+  "channel_twice.json": "uniqueItems",
+  "channel_unknown.json": "enum",
+  "channels_a_string.json": "type",
+  "version_three_document.json": "pattern"
+}

@@ -60,11 +60,18 @@ func majorOf(raw []byte) (string, error) {
 		return "", err
 	}
 	major, _, _ := strings.Cut(head.SchemaVersion, ".")
+	if major == "4" { // pack.v4 is read as the pack.v3 it extends (v4.go)
+		return "3", nil
+	}
 	return major, nil
 }
 
 // strictV3 decodes a pack through the generated pack.v3 type and holds its handoff to the load rules (handoff.go).
 func strictV3(raw []byte) (contracts.PackV3, error) {
+	raw, err := asV3(raw)
+	if err != nil {
+		return contracts.PackV3{}, err
+	}
 	var pack contracts.PackV3
 	if err := strict(raw, &pack); err != nil {
 		return contracts.PackV3{}, err
@@ -163,7 +170,7 @@ func viewV3(raw []byte, governed bool) (contracts.PackV1, error) {
 		return contracts.PackV1{}, err
 	}
 	// `archetype_bindings`, `handoff` (HandoffOf), `resource_kinds` (read by cmd/core's candidate nodes) and an outcome binding's `subject_variable` (A1087) are read from the pack's own bytes by whoever uses them; the view has neither.
-	for _, name := range []string{"understanding", "candidate_features", "units", "locale_formats", "archetype_bindings", "handoff", "resource_kinds"} {
+	for _, name := range []string{"understanding", "candidate_features", "units", "locale_formats", "archetype_bindings", "handoff", "resource_kinds", "channels"} {
 		delete(top, name)
 	}
 	if _, ok := top["outcome_bindings"]; ok {

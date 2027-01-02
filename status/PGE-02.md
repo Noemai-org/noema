@@ -152,3 +152,18 @@ Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4
 ## Pre-work for the next agent
 - Exact next step: change request for `pack.v4` with a required `channels`; then the deployment's ports for `cmd/personorigin`.
 - Do not touch: `personpage/connect` rules, record-event 4.20.
+
+# Session 2027-01-02 (WAT, later) · PGE-02 · pack.v4 (R43)
+
+## Session summary
+- What changed: `contracts/schemas/pack.v4.json` (pack.v3 plus the required `channels`, at least one of agent, apis, web, each once, no default), its valid and invalid fixtures, the README migration note, the inventory row, generated Go and Pydantic types, `tools/contracts/test_pge02_pack_v4.py`.
+- Not done, by design: no reader and no pack moves to 4.x in this slice. Go `packdoc`, `trustpack`, the pack-versioned readers in `services/core` and the model service's pack config each read major 3 by name (52 files), and the three packs' manifests pin hashes; moving a pack before every reader reads 4 would break `main`. Order of the next slices is in `contracts/README.md`.
+- Tests: the fixtures are checked by `tools/contracts/validate.py`; red was not separately committed for a schema-only slice (the fixtures fail against pack.v3 by construction).
+
+# Session 2027-01-02 (WAT, later still) · PGE-02 · pack.v4 readers and the channels from the pack (R43)
+
+## Session summary
+- What changed: `packdoc` reads a pack.v4 as the pack.v3 it extends (`v4.go`: `Channels`, `asV3`, minors 4.0 and 4.1); the pack router and `trustpack` accept major 4; `fintech_v1.json`, `acct_v1.json` and `benchmark/gwsyn_v1.json` are 4.x with `channels: ["agent"]` (SYNTHETIC; the value is the pack author's, the Founder may change it); manifests rehashed; `packcheck` and `validate.py` read major 4; `pack.v3` stays in `not_legacy` and `pack.v4` gets its allowed references; `origin.Ports.Pack` replaces `Ports.Channels`, so the published channels come from the pack and from nowhere else.
+- Tests: `platform/packdoc/v4_test.go`, `personpage/origin/build_test.go`; existing tests that read the real pack now read it as the pack.v3 it extends.
+- Red commits: `8df0db786`, `2f02c05f5`; both were seen failing locally, not in CI (A770).
+- Not done: the model service reads a pack as a dict, so no Python change was needed beyond the generated `pack_v4`; `cmd/personorigin` (the deployment's ports) is not built.

@@ -18,7 +18,7 @@ PACK = ROOT / "packs" / "fintech_v1.json"
 MANIFEST = ROOT / "packs" / "fintech" / "manifest.v3.json"
 REVERSE = "fin.cap.reverse_failed_debit"
 HANDOFF = {"steps": [], "destinations": ["CONSOLE"], "destination_has_status": False}
-# The SHA-256 of the pack's canonical JSON (sorted keys, no spaces) without `handoff` and with `schema_version` 3.0: every other member as it was before the handoff was declared (A2047, A2048).
+# The SHA-256 of the pack's canonical JSON (sorted keys, no spaces) without `handoff` and without `channels` and with `schema_version` 3.0: every other member as it was before the handoff was declared (A2047, A2048).
 # A later reviewed change of the pack moves it together with the DEBT-77 pins (tools/packcheck/test_pack_pin.py).
 BEFORE_SHA256 = "b4753d58ce97069ac3928958685e338097c56e0cc82651997d21fbe335a0e27f"
 
@@ -34,12 +34,13 @@ def problems(found: list, area: str) -> list[str]:
 class FinHandoff(unittest.TestCase):
     def test_the_pack_hands_over_in_the_console_and_sends_nothing(self) -> None:  # A2043, A2046
         self.assertEqual(pack()["handoff"], HANDOFF)
-        self.assertEqual(pack()["schema_version"], "3.1", "a handoff belongs to minor 3.1 of pack.v3 (contracts/README.md)")
+        self.assertEqual(pack()["schema_version"], "4.1", "a handoff belongs to minor 3.1 of pack.v3, which is 4.1 of pack.v4 (contracts/README.md)")
 
     def test_nothing_else_of_the_pack_changed(self) -> None:  # A2047, A2048: no capability, rule, outcome, source, role or label is added
         p = pack()
         self.assertIn("handoff", sorted(p))
         del p["handoff"]
+        del p["channels"]  # pack.v4 adds the channels (R43); nothing else moved
         p["schema_version"] = "3.0"
         self.assertEqual(BEFORE_SHA256, hashlib.sha256(json.dumps(p, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest())
 
