@@ -223,7 +223,6 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): as in the section above.
 - Files to read first: `migrations/0128_refusal_limit.sql`, `migrations/0129_decision_early_key_kill_switch.sql`.
 - Do not touch: the members of a refusal's event ID.
-||||||| 596299891
 
 # Session 2026-12-26 13:00 WAT · TRU-14 · G2 · T11 asks only about what can run now (A363, A2252)
 
@@ -319,7 +318,6 @@ The second kind named here before, a later step refused before the policy, is re
 - Deliberate changes of existing tests (they encoded the opposite behaviour; recorded, none weakened): `intake/mode_not_set_test.go` (three assertions: outcome ESCALATE, reason CAPABILITY_NOT_ENABLED), `intake/every_reject_recorded_test.go` (two rows and the `modeGate` entry leave the REJECT table; the recorded ESCALATE is asserted in `mode_not_set_test.go`), `cmd/core/mode_not_set_test.go` (the whole turn ends ESCALATING with a 5.0 record, a DECISION_MADE naming the reason, no confirmation, nothing written, the chain verifies). New row in `intake/handoff_matter_test.go` (every ESCALATE place has a row; the target is confirmed).
 - Tests: REQ-TRU-017, REQ-TRU-010, INV-03, INV-25. Go suites `./trust/... ./orchestrator/... ./cmd/...` pass locally.
 - Risks: a consumer that treated this refusal as a REJECT sees a handoff instead (the console shows it, A2043); the Recorder's mode gate at T15 is unchanged and still refuses a grant for a capability with no setting.
-||||||| 41c1a9194
 
 # Session 2027-01-01 08:00 WAT · TRU-14 (a refusal outranks the kill switch)
 ## Session summary

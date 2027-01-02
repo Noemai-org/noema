@@ -35,7 +35,7 @@ type rejPorts struct {
 	over     bool
 	governed intake.GovernedAnswer
 	signals  intake.SecuritySignals // a deterministic detector (A2411), nil when none is wired
-	noMode   bool // the enterprise set no mode for the capability (A2285)
+	noMode   bool                   // the enterprise set no mode for the capability (A2285)
 	recorded []intake.RecordRequest
 	recErr   error
 }
