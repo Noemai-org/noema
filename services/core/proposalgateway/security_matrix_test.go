@@ -90,7 +90,7 @@ func withIdentity(field, value string) []byte {
 
 // The rows after a valid agent session. Every credential fault reads the same to the agent (SESSION_INVALID), whatever its kind.
 var a1510Rows = map[string]matrixRow{
-	"POST: no signature header": {RoutePropose, func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.Header); return in }, "SIGNATURE_INVALID", "SESSION_INVALID"},
+	"POST: no signature header": {RoutePropose, func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.SignatureHeader); return in }, "SIGNATURE_INVALID", "SESSION_INVALID"},
 	"POST: a signature that does not verify": {RoutePropose, func(w *world) Inbound {
 		in := w.good()
 		in.Body = []byte(strings.Replace(tBody, "IT-7", "IT-8", 1))
@@ -115,7 +115,7 @@ var a1510Rows = map[string]matrixRow{
 	"POST: an expired delegation, no signature header": {RoutePropose, func(w *world) Inbound {
 		w.list(func(_, dlgs []map[string]any) { dlgs[0]["expires_at"] = "2026-06-01T12:00:00Z" })
 		in := w.good()
-		in.Header.Del(proposalsig.Header)
+		in.Header.Del(proposalsig.SignatureHeader)
 		return in
 	}, "SIGNATURE_INVALID", "SESSION_INVALID"},
 	"GET: a delegation of another principal, not signed by the agent's key": {RouteStatus, func(w *world) Inbound {
