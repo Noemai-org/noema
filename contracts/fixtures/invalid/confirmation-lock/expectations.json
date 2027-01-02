@@ -1,0 +1,12 @@
+{
+  "not_locked_to_targets.json": "required",
+  "not_locked_to_values_hash.json": "required",
+  "not_locked_to_affected_party.json": "required",
+  "not_locked_to_deployment_id.json": "required",
+  "not_locked_to_permission_version.json": "required",
+  "not_locked_to_shown_summary_hash.json": "required",
+  "not_locked_to_expires_at.json": "required",
+  "reusable.json": "const",
+  "free_text_reason.json": "enum",
+  "offset_time.json": "pattern"
+}
