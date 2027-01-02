@@ -240,3 +240,24 @@ test("DPT-01: the customer image builds only what it ships (the developer portal
   assert.match(pkg.scripts.build, /developer\/tsconfig\.json/);
   for (const line of docker.split("\n").filter((l) => /^COPY\s/.test(l) && !/--from/.test(l))) assert.doesNotMatch(line, /\.\.\//, "a COPY never leaves the context");
 });
+
+test("DPT-01 (SR on noema#2076): every image a page names is a file of the static build, at the same root as the style sheets (served from dist/developer, not from a prefix)", () => {
+  const { existsSync } = await_fs();
+  for (const { s, st, html } of everyPage()) {
+    for (const m of html.matchAll(/<img [^>]*src="([^"]+)"/g)) {
+      assert.match(m[1], /^\/assets\/[a-z0-9/_.-]+\.svg$/, `${s.id}/${st}: ${m[1]}`);
+      assert.ok(existsSync(`developer${m[1]}`), `${s.id}/${st}: ${m[1]} is not a file of the build`);
+    }
+  }
+});
+function await_fs() {
+  return { existsSync: (p) => readdirSafe(p) };
+}
+function readdirSafe(p) {
+  try {
+    readFileSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
