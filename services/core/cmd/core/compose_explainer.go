@@ -60,6 +60,8 @@ type explainerSeams struct {
 
 // explainerIn is what buildExplainer needs from the rest of the composition.
 type explainerIn struct {
+	// Obs is the process's metrics: the explainer's appender reports a signing refusal to the outage tracker (SEC-24). Nil observes and reports nothing.
+	Obs         *obsMetrics
 	Env         Env
 	Clock       clock.Clock
 	IDs         chain.IDSource
@@ -217,7 +219,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	app := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{explainerIdentity: ring}}
+	app := in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{explainerIdentity: ring}})
 	fail := func(err error) (explainerport.Explainer, []string, func(), error) {
 		closer()
 		return nil, nil, nil, err
@@ -286,7 +288,7 @@ func adviceOfPack(pack []byte) (map[string][]string, error) {
 
 // composeExplainer reads what the composition holds for the explainer (the Trust logins, the transaction slot, the verified pack) and builds it. The closer is never nil.
 func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, c Components, d composeDeps) (explainerport.Explainer, []string, func(), error) {
-	in := explainerIn{Env: env, Clock: clk, IDs: ids, TrustLogins: c.TrustLogins, PackSets: c.PackSets, Seams: d.Explainer}
+	in := explainerIn{Obs: d.Obs, Env: env, Clock: clk, IDs: ids, TrustLogins: c.TrustLogins, PackSets: c.PackSets, Seams: d.Explainer}
 	if c.EvidenceSettings != nil {
 		in.SubjectSlot = c.EvidenceSettings.TransactionSlot
 	}

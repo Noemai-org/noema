@@ -149,7 +149,7 @@ func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.
 	if err != nil {
 		return nil, noop, err
 	}
-	rec := &chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{outcomeIdentity: ring}}
+	rec := trust.Obs.appender(&chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{outcomeIdentity: ring}})
 	w := &outcomeWatch{Writers: make(map[string]*postremedy.Writer, len(parts.OutcomePools)), fatal: make(chan error, 1)}
 	tenants := make([]string, 0, len(parts.OutcomePools))
 	var drivers map[string]exposureRunner
@@ -214,6 +214,8 @@ type exposureIn struct {
 	Logins map[string]*pgxpool.Pool
 	// Refusals closes the ended periods of the refusals with no admitted intent (A2156); nil closes none.
 	Refusals refusalPeriods
+	// Obs is the process's metrics: the appenders of the sweep report a signing refusal to the outage tracker (SEC-24). Nil observes and reports nothing.
+	Obs *obsMetrics
 }
 
 // driver is the tenant's exposure driver on its trust_rw login (the meter) and its record_read login (the rows). With no signer or no login there is none, and the sweep runs Outcome's side alone.
@@ -222,7 +224,7 @@ func (e exposureIn) driver(tenant string, reader *pgxpool.Pool, clk clock.Clock,
 	if e.Signer == nil || login == nil || reader == nil {
 		return nil, false
 	}
-	rec := &chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{trustRecordIdentity: e.Signer}}
+	rec := e.Obs.appender(&chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{trustRecordIdentity: e.Signer}})
 	return exposure.Driver{Rows: exposure.PoolRows{Pool: reader}, Meter: &exposure.Meter{Pool: login, Rec: rec, RollbackTimeout: rollback}}, true
 }
 

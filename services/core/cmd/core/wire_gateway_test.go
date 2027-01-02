@@ -60,7 +60,7 @@ func noStart(context.Context, inputgateway.Turn) error { return nil }
 func buildGW(t *testing.T, e envMap, records reconstruct.TenantDBs, start func(context.Context, inputgateway.Turn) error) (*inputgateway.Gateway, func(), error) {
 	t.Helper()
 	clk := clock.NewManual(apiEpoch)
-	return buildGateway(t.Context(), osEnv(e), clk, ids.New(clk, nil), records, start)
+	return buildGateway(t.Context(), osEnv(e), clk, ids.New(clk, nil), records, nil, start)
 }
 
 func recordsOf(t *testing.T, e envMap) reconstruct.TenantDBs {

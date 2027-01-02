@@ -59,7 +59,7 @@ func TestEveryComponentFieldHasAReadinessName(t *testing.T) {
 				fields = append(fields, "Ports."+pt.Field(j).Name)
 			}
 		// ownCapability is a function, not a component: its absence is caught where Mode 2 is composed, by "no own capability" in TestModeTwoWithAPartMissingComposesNothing (A2250).
-		case "AccessLog", "ServedTenants", "TrustLogins", "trustRecordSigner", "PackSets", "PolicyFacts", "PolicyDocuments", "packRoutes", "heldSlots", "packFacts", "TrustUnbuilt", "ownCapability", "ConfirmationsUnbuilt", "Understanding", "UnderstandingUnbuilt", "EvidenceUnbuilt", "EvidenceSettings", "InjectionFailures", "UnopenableHandoffs", "Escalation", "EscalationQueues", "OutcomeWatchUnbuilt", "ApprovalPacket", "EventLabels", "eventQuestions", "SigningOutage", "Proposals":
+		case "AccessLog", "ServedTenants", "TrustLogins", "trustRecordSigner", "PackSets", "PolicyFacts", "PolicyDocuments", "packRoutes", "heldSlots", "packFacts", "TrustUnbuilt", "ownCapability", "ConfirmationsUnbuilt", "Understanding", "UnderstandingUnbuilt", "EvidenceUnbuilt", "EvidenceSettings", "InjectionFailures", "UnopenableHandoffs", "Escalation", "EscalationQueues", "OutcomeWatchUnbuilt", "ApprovalPacket", "EventLabels", "eventQuestions", "SigningOutage", "Obs", "Proposals":
 		default:
 			fields = append(fields, f.Name)
 		}
