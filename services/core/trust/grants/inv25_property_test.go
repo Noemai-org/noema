@@ -5,6 +5,7 @@ package grants_test
 // The binding-hash half (an approval whose hash must equal the confirmation request's) lives in the approvals route (TRU-23, noema#1629). Data is SYNTHETIC.
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestINV25AGrantIsIssuedExactlyForAnAllowWhateverTheStepNames(t *testing.T) 
 		if rapid.Bool().Draw(rt, "names a confirmation") {
 			s.ConfirmationEventID = "cfe_" + rapid.StringMatching(`[A-Za-z0-9]{4,12}`).Draw(rt, "confirmation")
 		}
-		g, err := i.Issue(decision(t, o), s)
+		g, err := i.Issue(context.Background(), decision(t, o), s)
 		if o == decide.Allow {
 			if err != nil || g.GrantId == "" {
 				rt.Fatalf("an ALLOW issued no grant: %v", err)
