@@ -26,7 +26,7 @@ const SchemaVersionV7 = "7.0"
 // v7VersionRe is the schema_version pattern of record-event.v7.json: major 7, any minor.
 var v7VersionRe = regexp.MustCompile(`^7\.[0-9]+$`)
 
-// v8VersionRe is the schema_version pattern of record-event.v8.json: major 8, any minor. Major 7 is admitted by no writer.
+// v8VersionRe is the schema_version pattern of record-event.v8.json: major 8, any minor. Major 7 is written by Trust for a refusal that carries a core reason code (R17).
 var v8VersionRe = regexp.MustCompile(`^8\.[0-9]+$`)
 
 // v6VersionRe is the schema_version pattern of record-event.v6.json: major 6, any minor.
