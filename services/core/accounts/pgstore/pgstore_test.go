@@ -244,3 +244,39 @@ func TestAnInvitationIsSingleUseAndSignOutEndsOneSession(t *testing.T) {
 		t.Fatalf("revoked: t1 %v, t2 %v", a.Revoked, b.Revoked)
 	}
 }
+
+// REQ-SEC-004, REQ-ACC-001 (SR finding on noema#2093): deploy/compose/postgres/init.sh revokes schema public from PUBLIC, so the functions are reachable only by a login
+// that the migration itself lets into the schema. This runs the store against a cluster that has that revoke.
+func TestAccountsRWWorksWhereSchemaPublicIsRevokedFromPublic(t *testing.T) {
+	s, _, admin := fixture(t)
+	ctx := context.Background()
+	if _, err := admin.Exec(ctx, `REVOKE ALL ON SCHEMA public FROM PUBLIC`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Create(ctx, account("acc_aa1", "ten_aa", "ada@example.invalid")); err != nil {
+		t.Fatalf("accounts_rw cannot reach its functions when schema public is revoked from PUBLIC: %v", err)
+	}
+	if _, ok, err := s.ByEmail(ctx, "ada@example.invalid"); err != nil || !ok {
+		t.Fatalf("by email under the revoke: %v %v", ok, err)
+	}
+}
+
+// REQ-ACC-001, INV-12 (SR finding): a session carries the account's own roles. The roles the caller passes are not stored, so a caller cannot widen a session.
+func TestASessionStoresTheAccountsOwnRolesNotTheCallers(t *testing.T) {
+	s, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := s.Create(ctx, account("acc_aa1", "ten_aa", "ada@example.invalid")); err != nil { // the account holds RoleOps only
+		t.Fatal(err)
+	}
+	sess := accounts.SessionRecord{ID: "ses_1", AccountID: "acc_aa1", Roles: []accounts.Role{accounts.RoleOps, accounts.RoleAdministrator}, Origin: accounts.OriginConsole, AuthTime: at, ExpiresAt: at.Add(time.Hour), TokenHash: "tokenhash-1"}
+	if err := s.Put(ctx, sess); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := s.ByTokenHash(ctx, "tokenhash-1")
+	if err != nil || !ok {
+		t.Fatalf("read back: %v %v", ok, err)
+	}
+	if len(got.Roles) != 1 || got.Roles[0] != accounts.RoleOps {
+		t.Fatalf("the session stored %v, want the account's own [ops]", got.Roles)
+	}
+}
