@@ -25,7 +25,8 @@ export function ScorecardInspector({ scorecard: input }: { scorecard: unknown })
     h(PageTitle, { page: W.TITLE_INSPECTOR }), h("header", null, h(Brand, null)),
     h("p", null, scorecard.release_result ? W.RELEASE_RESULT : W.NOT_RELEASE_RESULT),
     scorecard.complete ? null : h("p", { role: "status" }, W.INCOMPLETE,
-      `missing: ${count(counts.missing)}; errored: ${count(counts.errored)}; stale version: ${count(counts.stale_version)}; duplicate: ${count(counts.duplicate)}; unknown: ${count(counts.unknown)}; invalid: ${count(counts.invalid_case)}`),
+      [[W.MISSING, counts.missing], [W.ERRORED, counts.errored], [W.STALE_VERSION, counts.stale_version], [W.DUPLICATE, counts.duplicate], [W.UNKNOWN_COUNT, counts.unknown], [W.INVALID_CASE, counts.invalid_case]]
+        .map(([label, n]) => `${label}${count(n as number)}`).join("; ")),
     h("h2", null, W.TIER0),
     h("ul", null, ...scorecard.tier0.gates.map((gate) => h("li", { key: gate.gate },
       gate.gate.toLowerCase().replaceAll("_", " "), ": ", scorecard.complete ? count(gate.count) : W.NOT_COUNTED,
