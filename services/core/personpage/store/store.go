@@ -1,6 +1,6 @@
 // Package store is the person origin's store over PostgreSQL and the Record (PGE-02; REQ-PGE-003, REQ-AUD-001, REQ-SEC-004; INV-12; design v3.4 8.3A to 8.3C). It implements the ports of
 // personpage/connect and personpage/pages with one login: the edge's own emitter login (core-edge), the one that appends CONNECTION_CHANGED. Every write of the final step, the invitation's
-// use, the key's binding, the connection and the Record event, is one transaction of that login; the tables are reached only through the person_* functions of migration 0245, which take no
+// use, the key's binding, the connection and the Record event, is one transaction of that login; the tables are reached only through the person_* functions of migration 0241, which take no
 // tenant and use the login's own.
 package store
 

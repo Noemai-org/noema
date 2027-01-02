@@ -1,4 +1,4 @@
--- 0245 (the number is a claim, taken at merge, A2237: the later pull request to merge renumbers; `Migrate` accepts a gap): the person origin's store (PGE-02; REQ-PGE-003, REQ-SEC-004,
+-- 0241 (the number is a claim, taken at merge, A2237: the later pull request to merge renumbers; `Migrate` accepts a gap): the person origin's store (PGE-02; REQ-PGE-003, REQ-SEC-004,
 -- REQ-AUD-001; INV-03, INV-12; design v3.4 8.3A to 8.3C). Forward-only: never edited after merge. No CREATE ROLE and no new login: the store is written only by the edge's OWN emitter login
 -- (record_emitter bound to core-edge, migration 0011), the login that already appends CONNECTION_CHANGED (record-event.v4 minor 4.20), so the invitation's use, the key's binding, the
 -- connection and the Record event share one transaction of one login and happen together or not at all (8.3C.3). Nothing is granted to a power; no other emitter can use a function here.

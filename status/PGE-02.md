@@ -127,7 +127,7 @@ Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4
 # Session 2027-01-01 (night WAT) · PGE-02 · the store, the server, the confirmation page
 
 ## Session summary
-- What changed: migration `0245_person_origin_store.sql` (the number is a claim; it is taken at merge, A2237), `personpage/store` (invitations, one-use consents, connections, the atomic final step with its Record event), `personpage/server` (pages, connect rules, store and the authorization server's browser leg, Mode 1), `personpage/confirmpage` (the Principal's confirmation page), the Mode 1 return in `pages` (`Config.Finish`, `Consent.RequestRef`), and the opt-in browser check `ui/browser-stack/person-connect.spec.mjs`.
+- What changed: migration `0241_person_origin_store.sql` (the number is a claim; it is taken at merge, A2237), `personpage/store` (invitations, one-use consents, connections, the atomic final step with its Record event), `personpage/server` (pages, connect rules, store and the authorization server's browser leg, Mode 1), `personpage/confirmpage` (the Principal's confirmation page), the Mode 1 return in `pages` (`Config.Finish`, `Consent.RequestRef`), and the opt-in browser check `ui/browser-stack/person-connect.spec.mjs`.
 - Why: the order of 1 Jan 2027, "build all of these now".
 - The database login blocker (OD-P-425) is gone by design: no new role, login or `deploy/` change. The store is written only by the edge's own emitter login (`core-edge`), which already appends `CONNECTION_CHANGED`, so the Record event, the invitation's use, the key's binding and the connection are one transaction of one login. Every function refuses any other login (SQLSTATE 42501) and takes no tenant of its own.
 - Risks: the person functions are SECURITY DEFINER (reviewed in the guard lists of `platform/db`); the Record reference of a connection writes each digit as a letter because the payload guard refuses a run of five digits.
@@ -138,7 +138,7 @@ Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4
 
 ## Pre-work for the next agent
 - Exact next step: a `cmd` main that reads the Founder values from config and mounts `server.New` and `confirmpage.Handler`; the Mode 2 check wired to the store.
-- Files to read first: `services/core/migrations/0245_person_origin_store.sql`, `personpage/store/store.go`, `personpage/server/server.go`.
+- Files to read first: `services/core/migrations/0241_person_origin_store.sql`, `personpage/store/store.go`, `personpage/server/server.go`.
 - Do not touch: `personpage/connect` rules, record-event 4.20.
 
 # Session 2027-01-02 (WAT) · PGE-02 · Brand, tokens and copy; the command; Mode 2 admission
