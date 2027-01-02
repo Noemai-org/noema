@@ -510,6 +510,7 @@ var Types = map[string]func() any{
 	"decision-record.v3":                                                                  func() any { return new(DecisionRecordV3) },
 	"decision-record.v4":                                                                  func() any { return new(DecisionRecordV4) },
 	"decision-record.v5":                                                                  func() any { return new(DecisionRecordV5) },
+	"decision-record.v6":                                                                  func() any { return new(DecisionRecordV6) },
 	"effect-identity.v1":                                                                  func() any { return new(EffectIdentityV1) },
 	"effect-identity.v1#AttemptIdentity":                                                  func() any { return new(EffectIdentityV1AttemptIdentity) },
 	"effect-identity.v1#RequestIdentity":                                                  func() any { return new(EffectIdentityV1RequestIdentity) },

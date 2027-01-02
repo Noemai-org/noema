@@ -80,6 +80,16 @@ func (k *Keys) VerifyRecordV4At(r contracts.DecisionRecordV4, now time.Time) err
 	return k.V.VerifyRecordV4At(r, now)
 }
 
+func (k *Keys) SignRecordV6(r contracts.DecisionRecordV6) (contracts.CommonV1Sig, error) {
+	return grants.SignRecordV6(context.Background(), k.Ring, r)
+}
+
+func (k *Keys) VerifyRecordV6(r contracts.DecisionRecordV6) error { return k.V.VerifyRecordV6(r) }
+
+func (k *Keys) VerifyRecordV6At(r contracts.DecisionRecordV6, now time.Time) error {
+	return k.V.VerifyRecordV6At(r, now)
+}
+
 func (k *Keys) VerifyRecordV5At(r contracts.DecisionRecordV5, now time.Time) error {
 	return k.V.VerifyRecordV5At(r, now)
 }

@@ -436,3 +436,17 @@ The second kind named here before, a later step refused before the policy, is re
 
 ## Pre-work for the next agent
 - Exact next step: `decision-record.v6` and a record-event major that carry enums.v8, then the recorder writes the refusals of (2) and (3); the pack field for a handoff's role (pack.v4, R43).
+
+# Session 2027-01-02 17:30 WAT · TRU-14 (decision-record.v6)
+
+## Session summary
+- What changed: `decision-record.v6` (v5 with enums.v8 and major 6; fixtures, INVENTORY row and migration note, LEGACY excuse, legacy-versions entry, codegen, shape refusals, `tools/contracts/test_decision_record_v6.py` red first) and its signing under `noema/decision-record/v6` (`trust/grants/record_v6.go`, sigverify kind, crypto label). Stacked on noema#2142 (PR link in the body).
+- Why: R28, R50 (G2 owns enums.v8 and decision-record.v6).
+- Risks, and how they are contained: additive; v5 is pinned by digest and not edited; nothing writes v6 yet.
+- Tests added: REQ-TRU-001, REQ-TRU-010, INV-10 (`test_decision_record_v6.py`, `record_v6_test.go`).
+- Debt / named gaps: (1) the recorder does not yet write v6 and `decide` still closes reasons at enums.v7, so the four new codes are not yet producible by Trust; (2) the `record-event-versions` table (majors 3 and 8) and the removal of the `knownDisagreements` entries; (3) the O5 guard, operator stop and O9 override are pure rules, not yet called by the recorder; (4) `hold.Admit` is not yet called by the intake and the expiry path does not yet take the tenant lock. Each is a later PR in the stack.
+
+## Pre-work for the next agent
+- Exact next step: recorder path for v6 (`recordIsV6`), then `decide` reasons to enums.v8, then the table.
+- Files to read first: `trust/recorder/recorder.go` (recordIsV5), `trust/grants/record_v6.go`.
+- Do not touch: `decision-record.v5.json`.
