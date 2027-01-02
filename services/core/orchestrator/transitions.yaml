@@ -43,6 +43,7 @@ transitions:
   - {from: AWAITING_EXTERNAL_OUTCOME, to: RECOVERING, on: "deadline reached, verdict UNKNOWN"}
   - {from: RECOVERING, to: EVALUATING, on: "a fresh Trust evaluation"}
   - {from: BLOCKED_UNKNOWN, to: EVALUATING, on: "timer, at most 2 times"}
+  - {from: BLOCKED_UNKNOWN, to: EVALUATING, on: "an operator override of the hold (R22, 2 Jan 2027; UI-08, O9): one release for each hold, bounded by the hold's maximum age; it does not use the timer's budget; Trust decides afresh and issues a new grant only for an ALLOW"}
   - {from: BLOCKED_UNKNOWN, to: ESCALATING, on: "DECISION_MADE ESCALATE (A1882)"}
   - {from: ESCALATING, to: PLANNED, on: "action decisions"}
   - {from: ESCALATING, to: ESCALATED, on: "the handoff verified delivered, or for console only opened and read back (A1869, A1879, A1891)"}

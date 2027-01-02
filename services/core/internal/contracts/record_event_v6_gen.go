@@ -1111,6 +1111,90 @@ func (t *RecordEventV6HandoffOpenedPayload) UnmarshalJSON(b []byte) error {
 // The reference of a handoff: hof_ and a ULID-compatible body, the shape of WatchId. One handoff has one reference, opaque to every reader; it names no person and no destination ([REC]: PERD 32.3 names no prefix for it).
 type RecordEventV6HandoffRef string
 
+// RecordEventV6HoldDecisionRecordedPayload is generated from record-event.v6.json#$defs/HoldDecisionRecordedPayload.
+// The payload of a HOLD_DECISION_RECORDED event: an authorised operator's one decision on a held action (UI-08; REQ-TRU-017, REQ-TRU-007, REQ-AUD-001; INV-03, INV-04, INV-07, INV-12, INV-17; AGENT-08, AGENT-13; O9 of do...
+type RecordEventV6HoldDecisionRecordedPayload struct {
+	HoldRef       RecordEventV6HoldRef                              `json:"hold_ref"`
+	HoldVersion   RecordEventV6HoldVersion                          `json:"hold_version"`
+	Decision      RecordEventV6HoldDecisionRecordedPayloadDecision  `json:"decision"`
+	ReasonHash    CommonV3Hash                                      `json:"reason_hash"`
+	ReasonMasked  *string                                           `json:"reason_masked,omitempty"`
+	EvidenceHash  CommonV3Hash                                      `json:"evidence_hash"`
+	PolicyVersion string                                            `json:"policy_version"`
+	Observed      *RecordEventV6HoldDecisionRecordedPayloadObserved `json:"observed,omitempty"`
+}
+
+var RecordEventV6HoldDecisionRecordedPayloadShape = objectShape{name: "RecordEventV6HoldDecisionRecordedPayload", props: map[string]bool{"hold_ref": true, "hold_version": true, "decision": true, "reason_hash": true, "reason_masked": true, "evidence_hash": true, "policy_version": true, "observed": true}, required: []string{"hold_ref", "hold_version", "decision", "reason_hash", "evidence_hash", "policy_version"}, nonNull: map[string]bool{"hold_ref": true, "hold_version": true, "decision": true, "reason_hash": true, "reason_masked": true, "evidence_hash": true, "policy_version": true, "observed": true}, closed: true}
+
+func (t *RecordEventV6HoldDecisionRecordedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV6HoldDecisionRecordedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV6HoldDecisionRecordedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV6HoldDecisionRecordedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV6HoldDecisionRecordedPayload(a)
+	return nil
+}
+
+// RecordEventV6HoldDecisionRecordedPayloadDecision is generated from record-event.v6.json#$defs/HoldDecisionRecordedPayload/properties/decision.
+// What the operator decided.
+type RecordEventV6HoldDecisionRecordedPayloadDecision string
+
+const (
+	RecordEventV6HoldDecisionRecordedPayloadDecisionOVERRIDE      RecordEventV6HoldDecisionRecordedPayloadDecision = "OVERRIDE"
+	RecordEventV6HoldDecisionRecordedPayloadDecisionREFUSE        RecordEventV6HoldDecisionRecordedPayloadDecision = "REFUSE"
+	RecordEventV6HoldDecisionRecordedPayloadDecisionRECHECK       RecordEventV6HoldDecisionRecordedPayloadDecision = "RECHECK"
+	RecordEventV6HoldDecisionRecordedPayloadDecisionRECORDOUTCOME RecordEventV6HoldDecisionRecordedPayloadDecision = "RECORD_OUTCOME"
+)
+
+func (e *RecordEventV6HoldDecisionRecordedPayloadDecision) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV6HoldDecisionRecordedPayloadDecision: %w", err)
+	}
+	switch v := RecordEventV6HoldDecisionRecordedPayloadDecision(s); v {
+	case RecordEventV6HoldDecisionRecordedPayloadDecisionOVERRIDE, RecordEventV6HoldDecisionRecordedPayloadDecisionREFUSE, RecordEventV6HoldDecisionRecordedPayloadDecisionRECHECK, RecordEventV6HoldDecisionRecordedPayloadDecisionRECORDOUTCOME:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV6HoldDecisionRecordedPayloadDecision: %q is not one of its values", s)
+}
+
+// RecordEventV6HoldDecisionRecordedPayloadObserved is generated from record-event.v6.json#$defs/HoldDecisionRecordedPayload/properties/observed.
+// For RECORD_OUTCOME only: what the operator says they saw. An attestation, never a verdict.
+type RecordEventV6HoldDecisionRecordedPayloadObserved string
+
+const (
+	RecordEventV6HoldDecisionRecordedPayloadObservedHAPPENED     RecordEventV6HoldDecisionRecordedPayloadObserved = "HAPPENED"
+	RecordEventV6HoldDecisionRecordedPayloadObservedDIDNOTHAPPEN RecordEventV6HoldDecisionRecordedPayloadObserved = "DID_NOT_HAPPEN"
+)
+
+func (e *RecordEventV6HoldDecisionRecordedPayloadObserved) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV6HoldDecisionRecordedPayloadObserved: %w", err)
+	}
+	switch v := RecordEventV6HoldDecisionRecordedPayloadObserved(s); v {
+	case RecordEventV6HoldDecisionRecordedPayloadObservedHAPPENED, RecordEventV6HoldDecisionRecordedPayloadObservedDIDNOTHAPPEN:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV6HoldDecisionRecordedPayloadObserved: %q is not one of its values", s)
+}
+
+// RecordEventV6HoldRef is generated from record-event.v6.json#$defs/HoldRef.
+// The reference of a held action: hld_ and a ULID-compatible body, the shape of WatchId. One hold has one reference, opaque to every reader; it names no person, no target and no reason (UI-08, O9 of docs#485).
+type RecordEventV6HoldRef string
+
+// RecordEventV6HoldVersion is generated from record-event.v6.json#$defs/HoldVersion.
+// The version of a held action as the operator was shown it: an opaque string the core makes from the hold's action, reason, evidence and policy version (O4: a hold whose state changed is void). 16 to 128 URL-safe chara...
+type RecordEventV6HoldVersion string
+
 // RecordEventV6IncidentId is generated from record-event.v6.json#$defs/IncidentId.
 // The id of an incident: inc_ and a ULID-compatible body, the shape of WatchId (PERD 32.3 names no prefix for it: [REC], OD-P-184).
 type RecordEventV6IncidentId string
@@ -1729,6 +1813,7 @@ const (
 	RecordEventV6RecordEventTypePROPOSALRECEIVED           RecordEventV6RecordEventType = "PROPOSAL_RECEIVED"
 	RecordEventV6RecordEventTypePROPOSALDEDUPLICATED       RecordEventV6RecordEventType = "PROPOSAL_DEDUPLICATED"
 	RecordEventV6RecordEventTypeAGENTKEYLISTSTATECHANGED   RecordEventV6RecordEventType = "AGENT_KEY_LIST_STATE_CHANGED"
+	RecordEventV6RecordEventTypeHOLDDECISIONRECORDED       RecordEventV6RecordEventType = "HOLD_DECISION_RECORDED"
 )
 
 func (e *RecordEventV6RecordEventType) UnmarshalJSON(b []byte) error {
@@ -1737,7 +1822,7 @@ func (e *RecordEventV6RecordEventType) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV6RecordEventType: %w", err)
 	}
 	switch v := RecordEventV6RecordEventType(s); v {
-	case RecordEventV6RecordEventTypeINPUTRECEIVED, RecordEventV6RecordEventTypeINPUTDEDUPLICATED, RecordEventV6RecordEventTypeSESSIONVALIDATED, RecordEventV6RecordEventTypeINTENTPROPOSED, RecordEventV6RecordEventTypeINTENTADMITTED, RecordEventV6RecordEventTypeINTENTREJECTEDATGATE, RecordEventV6RecordEventTypeLEXICONAPPLIED, RecordEventV6RecordEventTypeCANDIDATESRESOLVED, RecordEventV6RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV6RecordEventTypeCLARIFICATIONANSWERED, RecordEventV6RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV6RecordEventTypeEVIDENCEREAD, RecordEventV6RecordEventTypeEVIDENCEREFRESHED, RecordEventV6RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV6RecordEventTypeSTATERECONCILED, RecordEventV6RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV6RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV6RecordEventTypeSLAEVALUATED, RecordEventV6RecordEventTypePOLICYEVALUATED, RecordEventV6RecordEventTypeDECISIONMADE, RecordEventV6RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV6RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV6RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV6RecordEventTypePLANCREATED, RecordEventV6RecordEventTypeGRANTISSUED, RecordEventV6RecordEventTypeGRANTVOIDED, RecordEventV6RecordEventTypeREVALIDATIONPASSED, RecordEventV6RecordEventTypeREVALIDATIONFAILED, RecordEventV6RecordEventTypeGRANTSPENT, RecordEventV6RecordEventTypeDISPATCHATTEMPTED, RecordEventV6RecordEventTypeRECEIPT, RecordEventV6RecordEventTypeCIRCUITSTATECHANGED, RecordEventV6RecordEventTypeVERIFICATIONREAD, RecordEventV6RecordEventTypeVERDICT, RecordEventV6RecordEventTypeWATCHCREATED, RecordEventV6RecordEventTypeWATCHCHECKED, RecordEventV6RecordEventTypeWATCHCLOSED, RecordEventV6RecordEventTypeRECOVERYREQUESTED, RecordEventV6RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV6RecordEventTypeCALLBACKDELIVERED, RecordEventV6RecordEventTypeCALLBACKFAILED, RecordEventV6RecordEventTypeEXPLANATIONRENDERED, RecordEventV6RecordEventTypeEXPLANATIONBLOCKED, RecordEventV6RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV6RecordEventTypeINVESTIGATIONRESUMED, RecordEventV6RecordEventTypeOPSALERTRAISED, RecordEventV6RecordEventTypePOLICYPUBLISHED, RecordEventV6RecordEventTypePACKLOADED, RecordEventV6RecordEventTypeKILLSWITCHCHANGED, RecordEventV6RecordEventTypeKEYROTATED, RecordEventV6RecordEventTypeSECURITYEVENT, RecordEventV6RecordEventTypePROVIDERFAILOVER, RecordEventV6RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV6RecordEventTypeAUDIORETAINED, RecordEventV6RecordEventTypeCONFIGCHANGED, RecordEventV6RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV6RecordEventTypeRESOLUTIONPOSTED, RecordEventV6RecordEventTypeEFFECTSLOTRESERVED, RecordEventV6RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV6RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV6RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV6RecordEventTypeEFFECTSLOTRELEASED, RecordEventV6RecordEventTypeAPPROVALPACKETISSUED, RecordEventV6RecordEventTypeAPPROVALGRANTED, RecordEventV6RecordEventTypeAPPROVALEXPIRED, RecordEventV6RecordEventTypeEXPOSURERESERVED, RecordEventV6RecordEventTypeEXPOSURERELEASED, RecordEventV6RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV6RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV6RecordEventTypeINCIDENTOPENED, RecordEventV6RecordEventTypeCONNECTORQUALIFIED, RecordEventV6RecordEventTypeEXPOSURERECORDED, RecordEventV6RecordEventTypeWORKORDERISSUED, RecordEventV6RecordEventTypeTRIPWIREFIRED, RecordEventV6RecordEventTypeTRUSTREFUSED, RecordEventV6RecordEventTypeHANDOFFOPENED, RecordEventV6RecordEventTypePOLICYNORULEMATCHED, RecordEventV6RecordEventTypePROPOSALRECEIVED, RecordEventV6RecordEventTypePROPOSALDEDUPLICATED, RecordEventV6RecordEventTypeAGENTKEYLISTSTATECHANGED:
+	case RecordEventV6RecordEventTypeINPUTRECEIVED, RecordEventV6RecordEventTypeINPUTDEDUPLICATED, RecordEventV6RecordEventTypeSESSIONVALIDATED, RecordEventV6RecordEventTypeINTENTPROPOSED, RecordEventV6RecordEventTypeINTENTADMITTED, RecordEventV6RecordEventTypeINTENTREJECTEDATGATE, RecordEventV6RecordEventTypeLEXICONAPPLIED, RecordEventV6RecordEventTypeCANDIDATESRESOLVED, RecordEventV6RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV6RecordEventTypeCLARIFICATIONANSWERED, RecordEventV6RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV6RecordEventTypeEVIDENCEREAD, RecordEventV6RecordEventTypeEVIDENCEREFRESHED, RecordEventV6RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV6RecordEventTypeSTATERECONCILED, RecordEventV6RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV6RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV6RecordEventTypeSLAEVALUATED, RecordEventV6RecordEventTypePOLICYEVALUATED, RecordEventV6RecordEventTypeDECISIONMADE, RecordEventV6RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV6RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV6RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV6RecordEventTypePLANCREATED, RecordEventV6RecordEventTypeGRANTISSUED, RecordEventV6RecordEventTypeGRANTVOIDED, RecordEventV6RecordEventTypeREVALIDATIONPASSED, RecordEventV6RecordEventTypeREVALIDATIONFAILED, RecordEventV6RecordEventTypeGRANTSPENT, RecordEventV6RecordEventTypeDISPATCHATTEMPTED, RecordEventV6RecordEventTypeRECEIPT, RecordEventV6RecordEventTypeCIRCUITSTATECHANGED, RecordEventV6RecordEventTypeVERIFICATIONREAD, RecordEventV6RecordEventTypeVERDICT, RecordEventV6RecordEventTypeWATCHCREATED, RecordEventV6RecordEventTypeWATCHCHECKED, RecordEventV6RecordEventTypeWATCHCLOSED, RecordEventV6RecordEventTypeRECOVERYREQUESTED, RecordEventV6RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV6RecordEventTypeCALLBACKDELIVERED, RecordEventV6RecordEventTypeCALLBACKFAILED, RecordEventV6RecordEventTypeEXPLANATIONRENDERED, RecordEventV6RecordEventTypeEXPLANATIONBLOCKED, RecordEventV6RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV6RecordEventTypeINVESTIGATIONRESUMED, RecordEventV6RecordEventTypeOPSALERTRAISED, RecordEventV6RecordEventTypePOLICYPUBLISHED, RecordEventV6RecordEventTypePACKLOADED, RecordEventV6RecordEventTypeKILLSWITCHCHANGED, RecordEventV6RecordEventTypeKEYROTATED, RecordEventV6RecordEventTypeSECURITYEVENT, RecordEventV6RecordEventTypePROVIDERFAILOVER, RecordEventV6RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV6RecordEventTypeAUDIORETAINED, RecordEventV6RecordEventTypeCONFIGCHANGED, RecordEventV6RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV6RecordEventTypeRESOLUTIONPOSTED, RecordEventV6RecordEventTypeEFFECTSLOTRESERVED, RecordEventV6RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV6RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV6RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV6RecordEventTypeEFFECTSLOTRELEASED, RecordEventV6RecordEventTypeAPPROVALPACKETISSUED, RecordEventV6RecordEventTypeAPPROVALGRANTED, RecordEventV6RecordEventTypeAPPROVALEXPIRED, RecordEventV6RecordEventTypeEXPOSURERESERVED, RecordEventV6RecordEventTypeEXPOSURERELEASED, RecordEventV6RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV6RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV6RecordEventTypeINCIDENTOPENED, RecordEventV6RecordEventTypeCONNECTORQUALIFIED, RecordEventV6RecordEventTypeEXPOSURERECORDED, RecordEventV6RecordEventTypeWORKORDERISSUED, RecordEventV6RecordEventTypeTRIPWIREFIRED, RecordEventV6RecordEventTypeTRUSTREFUSED, RecordEventV6RecordEventTypeHANDOFFOPENED, RecordEventV6RecordEventTypePOLICYNORULEMATCHED, RecordEventV6RecordEventTypePROPOSALRECEIVED, RecordEventV6RecordEventTypePROPOSALDEDUPLICATED, RecordEventV6RecordEventTypeAGENTKEYLISTSTATECHANGED, RecordEventV6RecordEventTypeHOLDDECISIONRECORDED:
 		*e = v
 		return nil
 	}

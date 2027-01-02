@@ -283,7 +283,7 @@ func TestTheExportIsAggregatesOnlyWithItsDefinitionsAndCannotBeUsedToInjectAForm
 	if err != nil || len(rows) < 10 {
 		t.Fatalf("not a csv: %v (%d rows)", err, len(rows))
 	}
-	if !strings.HasPrefix(res.Body, "# Noema console analytics export") || !strings.Contains(res.Body, "# aggregates only") || !strings.Contains(res.Body, "# metric_id,name,definition") {
+	if !strings.HasPrefix(res.Body, "# Decurrent console analytics export") || !strings.Contains(res.Body, "# aggregates only") || !strings.Contains(res.Body, "# metric_id,name,definition") {
 		t.Errorf("the header block: %q", res.Body[:min(len(res.Body), 400)])
 	}
 	if !regexp.MustCompile(`(?m)^# dash\.requests,Requests,`).MatchString(res.Body) {
