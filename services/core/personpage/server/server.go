@@ -208,5 +208,5 @@ func (a *adapter) Change(ctx context.Context, s pages.Session, ref, action strin
 	if err != nil || !saved {
 		return "", errUnusable
 	}
-	return "Done.", nil
+	return "", nil
 }

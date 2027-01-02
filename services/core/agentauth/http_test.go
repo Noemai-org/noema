@@ -33,7 +33,7 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{agent: newEC(t), dpop: newEC(t), now: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)}
 	set, _ := agentauth.ParseJWKS(jwksOf("k1", &h.agent.PublicKey))
-	h.srvd = agentauth.NewServer(agentauth.Config{RequestLifetime: time.Minute, CodeLifetime: time.Minute}, agentauth.Vetting{Allow: func(agentauth.Client) error {
+	h.srvd = agentauth.NewServer(agentauth.Config{RequestLifetime: time.Minute, CodeLifetime: time.Minute, MaxHeld: 1000}, agentauth.Vetting{Allow: func(agentauth.Client) error {
 		if h.block {
 			return agentauth.ErrAgentNotApproved
 		}

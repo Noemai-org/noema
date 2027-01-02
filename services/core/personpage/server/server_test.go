@@ -76,7 +76,7 @@ func newJourney(t *testing.T) *journey {
 	clk := clock.NewManual(time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC))
 	j := &journey{t: t, clk: clk, session: &pages.Session{Tenant: "ten_aa", Subject: "sub_1"}}
 	j.st = &store.Store{Pool: testpg.EmitterLogin(t, admin, dsn, "ten_aa", "core-edge"), Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "server", nil)}, Clock: clk, Tenant: "ten_aa", ConsentLifetime: 15 * time.Minute}
-	j.srv = agentauth.NewServer(agentauth.Config{RequestLifetime: 5 * time.Minute, CodeLifetime: time.Minute}, agentauth.Vetting{Allow: func(agentauth.Client) error {
+	j.srv = agentauth.NewServer(agentauth.Config{RequestLifetime: 5 * time.Minute, CodeLifetime: time.Minute, MaxHeld: 1000}, agentauth.Vetting{Allow: func(agentauth.Client) error {
 		if j.block {
 			return agentauth.ErrAgentNotApproved
 		}

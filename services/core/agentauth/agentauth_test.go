@@ -126,7 +126,7 @@ func challenge(verifier string) string {
 }
 
 func cfg() agentauth.Config {
-	return agentauth.Config{RequestLifetime: time.Minute, CodeLifetime: time.Minute}
+	return agentauth.Config{RequestLifetime: time.Minute, CodeLifetime: time.Minute, MaxHeld: 1000}
 }
 
 func client() agentauth.Client {
@@ -351,3 +351,78 @@ func TestAnAddressOnAnIPLiteralOrAPrivateNameIsRefusedEvenWhenEveryAddressMatche
 }
 
 func chans() []agentauth.Channel { return []agentauth.Channel{agentauth.ChannelAPIs} }
+
+// SR2 on noema#2136: pushed requests and codes are swept when they expire and bounded, so a flood cannot grow the server without limit; a full server refuses (fails closed).
+func TestExpiredRequestsAndCodesAreSweptAndTheServerIsBounded(t *testing.T) {
+	c := cfg()
+	c.MaxHeld = 3
+	s := agentauth.NewServer(c, agentauth.Vetting{Allow: func(agentauth.Client) error { return nil }})
+	for i := 0; i < 3; i++ {
+		if _, err := push(t, s, client(), goodRequest()); err != nil {
+			t.Fatalf("push %d: %v", i, err)
+		}
+	}
+	if _, err := push(t, s, client(), goodRequest()); !errors.Is(err, agentauth.ErrRefused) {
+		t.Fatalf("a full server took a fourth request: %v", err)
+	}
+	if r, _ := s.Held(); r != 3 {
+		t.Fatalf("held %d", r)
+	}
+	later := t0.Add(2 * time.Minute)
+	if _, err := s.Push(client(), goodRequest(), later); err != nil {
+		t.Fatalf("expired requests were not swept: %v", err)
+	}
+	if r, _ := s.Held(); r != 1 {
+		t.Fatalf("held %d after the sweep", r)
+	}
+}
+
+func TestCodesAreBoundedAndSweptToo(t *testing.T) {
+	c := cfg()
+	c.MaxHeld = 2
+	s := agentauth.NewServer(c, agentauth.Vetting{Allow: func(agentauth.Client) error { return nil }})
+	var codes int
+	for i := 0; i < 2; i++ {
+		ru, err := push(t, s, client(), goodRequest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := s.Open(ru, client().ID, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.IssueCode(p, "person-1", t0); err != nil {
+			t.Fatal(err)
+		}
+		codes++
+	}
+	if _, codesHeld := s.Held(); codesHeld != codes {
+		t.Fatalf("held %d codes", codesHeld)
+	}
+	ru, err := push(t, s, client(), goodRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := s.Open(ru, client().ID, t0)
+	if _, err := s.IssueCode(p, "person-1", t0); !errors.Is(err, agentauth.ErrRefused) {
+		t.Fatalf("a full code table took another code: %v", err)
+	}
+	if _, err := s.IssueCode(p, "person-1", t0.Add(90*time.Second)); err == nil {
+		t.Fatal("an expired request issued a code")
+	}
+	ru2, err := s.Push(client(), goodRequest(), t0.Add(3*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, _ := s.Open(ru2, client().ID, t0.Add(3*time.Minute))
+	if _, err := s.IssueCode(p2, "person-1", t0.Add(3*time.Minute)); err != nil {
+		t.Fatalf("expired codes were not swept: %v", err)
+	}
+}
+
+func TestAServerWithNoBoundRefuses(t *testing.T) { // AGENT-16: no default in code
+	s := agentauth.NewServer(agentauth.Config{RequestLifetime: time.Minute, CodeLifetime: time.Minute}, agentauth.Vetting{Allow: func(agentauth.Client) error { return nil }})
+	if _, err := s.Push(client(), goodRequest(), t0); !errors.Is(err, agentauth.ErrNotConfigured) {
+		t.Fatalf("%v", err)
+	}
+}

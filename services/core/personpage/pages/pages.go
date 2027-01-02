@@ -346,10 +346,10 @@ func (s *server) act(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	res, err := s.p.Changes.Change(r.Context(), ss, r.PostForm.Get("ref"), r.PostForm.Get("action"))
+	_, err := s.p.Changes.Change(r.Context(), ss, r.PostForm.Get("ref"), r.PostForm.Get("action"))
 	if err != nil {
 		s.failure(w, ss, s.t("connect.act.failed"), s.t("connect.next.retry_or_ask"))
 		return
 	}
-	s.render(w, http.StatusOK, "done", view{Title: s.t("connect.agents.title"), Message: res, Link: "/me/agents", LinkText: s.t("connect.agents.back")})
+	s.render(w, http.StatusOK, "done", view{Title: s.t("connect.agents.title"), Message: s.t("connect.act.done"), Link: "/me/agents", LinkText: s.t("connect.agents.back")})
 }
