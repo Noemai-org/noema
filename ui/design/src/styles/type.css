@@ -1,0 +1,36 @@
+/* Type styles. One class each. Use the <Text> part, or put the class on the element that holds the words. */
+
+@font-face { font-family: 'Special Gothic'; font-weight: 400; font-display: swap; src: url('/fonts/special-gothic-400.woff2') format('woff2'); }
+@font-face { font-family: 'Special Gothic'; font-weight: 500; font-display: swap; src: url('/fonts/special-gothic-500.woff2') format('woff2'); }
+@font-face { font-family: 'Special Gothic'; font-weight: 600; font-display: swap; src: url('/fonts/special-gothic-600.woff2') format('woff2'); }
+@font-face { font-family: 'Sometype Mono'; font-weight: 500; font-display: swap; src: url('/fonts/sometype-mono-500.woff2') format('woff2'); }
+
+.ui { font: 400 14px/20.02px var(--font-text); letter-spacing: 0.001em; } /* Default interface text */
+.ui-strong { font: 500 14px/20.02px var(--font-text); letter-spacing: 0.001em; } /* Buttons, names, table keys */
+.small { font: 400 13px/18.2px var(--font-text); letter-spacing: 0.002em; } /* Second lines, column names */
+.small-strong { font: 500 13px/18.2px var(--font-text); letter-spacing: 0.002em; } /* Labels, states */
+.mono { font: 500 13px/18.98px var(--font-mono); letter-spacing: 0em; } /* Times and receipt numbers */
+.mono-small { font: 500 12px/17.52px var(--font-mono); letter-spacing: 0em; } /* Axis times, key hints */
+.code { font: 500 13.5px/22.27px var(--font-mono); letter-spacing: 0em; } /* Code */
+.title { font: 500 17px/22.95px var(--font-text); letter-spacing: -0.004em; } /* Section titles */
+.heading { font: 500 26px/31.72px var(--font-text); letter-spacing: -0.014em; } /* Page titles in the console */
+.display-s { font: 400 40px/43.2px var(--font-text); letter-spacing: -0.024em; } /* Page titles on calm pages (login, the person’s page) */
+.figure { font: 400 34px/37.4px var(--font-text); letter-spacing: -0.02em; } /* Large counts */
+.read { font: 400 16px/24px var(--font-text); letter-spacing: -0.001em; } /* Reading text */
+.read-strong { font: 500 16px/24px var(--font-text); letter-spacing: -0.001em; } /* Strong reading text, large state */
+.web-display { font: 400 116px/113.68px var(--font-text); letter-spacing: -0.04em; } /* Website home headline */
+.web-display-2 { font: 400 92px/90.16px var(--font-text); letter-spacing: -0.04em; } /* Website dark band headline */
+.web-h1 { font: 400 64px/66.56px var(--font-text); letter-spacing: -0.03em; } /* Website section headline */
+.web-h1-strong { font: 600 64px/66.56px var(--font-text); letter-spacing: -0.03em; } /* Website headline on a picture */
+.web-h2 { font: 400 48px/51.84px var(--font-text); letter-spacing: -0.025em; } /* Website card headline */
+.web-h3 { font: 400 28px/34.16px var(--font-text); letter-spacing: -0.015em; } /* Website sub-headline */
+.web-lead { font: 400 23px/31.74px var(--font-text); letter-spacing: -0.008em; } /* Website lead paragraph */
+.web-body { font: 400 18px/27px var(--font-text); letter-spacing: -0.002em; } /* Website body */
+.web-button { font: 500 17px/20.4px var(--font-text); letter-spacing: -0.003em; } /* Large buttons */
+.web-title { font: 500 22px/27.5px var(--font-text); letter-spacing: -0.01em; } /* Website product titles */
+.web-ui { font: 400 15px/21px var(--font-text); letter-spacing: 0em; } /* Website interface text */
+.web-ui-strong { font: 500 15px/21px var(--font-text); letter-spacing: 0em; } /* Website menu and strong text */
+.web-small { font: 400 13px/18.2px var(--font-text); letter-spacing: 0.002em; } /* Website small text */
+.web-label { font: 500 13px/16.9px var(--font-mono); letter-spacing: 0.03em; text-transform: uppercase; } /* Website capital label */
+.web-mono { font: 500 14px/21px var(--font-mono); letter-spacing: 0em; } /* Website times */
+.web-mono-large { font: 500 17px/25.5px var(--font-mono); letter-spacing: 0em; } /* Website large times */

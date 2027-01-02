@@ -1,0 +1,65 @@
+/* Design values. Every colour, size and distance on a screen comes from here or from its layout file.
+   Generated from the scripts that drew the design. Change a value here only when the design changes. */
+:root {
+  /* Black, white and grey */
+  --ink: #171717;                   /* Text, primary buttons, strong lines */
+  --black: #0F0D0C;                 /* The wall in every drawing, dark bands, the shade behind a dialog */
+  --white: #FFFFFF;                 /* Page background, cards */
+  --mist: #EDF0EF;                  /* Sidebar, quiet panels, the person’s page background */
+  --wash: #F6F8F7;                  /* Search box, neutral notice */
+  --ink-tint: #ECEEED;              /* Neutral label, watched-only and committed states */
+  --hair: #E4E8E7;                  /* Lines between rows */
+  --line: #D3D8D7;                  /* Lines under headings and tabs */
+  --soft-line: #C9CFCD;             /* Unselected choices, the grey step bar */
+  --control-line: #AEB5B3;          /* Border of fields and secondary buttons */
+  --stone: #737373;                 /* Placeholders and keys. Not for long text */
+  --faded: #525252;                 /* Secondary text */
+
+  /* Rust and clay, the brand colour */
+  --rust: #944024;                  /* What Decurrent did or read, facts still missing, one mark per screen */
+  --rust-dark: #7A331C;             /* Text on rust-tint and clay-pale */
+  --rust-soft: #6B4A3B;             /* Longer text on clay-pale */
+  --clay: #D98A62;                  /* Focus ring on dark, status on dark */
+  --clay-pale: #F1DFD3;             /* Initials, pale bands */
+  --rust-tint: #F7E9E1;             /* Rust label, selected row */
+
+  /* Dark panels */
+  --panel: #1B1918;                 /* Dark panel, agent mark */
+  --panel-line: #37322F;            /* Lines on a dark panel */
+  --on-dark: #B5AEA9;               /* Secondary text on dark */
+  --on-dark-quiet: #8F8782;         /* Third-level text in the footer */
+
+  /* What happened. These carry meaning, so never use them as decoration */
+  --green: #166534;                 /* Verified: happened */
+  --green-tint: #E8F3EC;            /* Behind green */
+  --green-bright: #4ADE80;          /* Green on dark */
+  --amber: #92400E;                 /* Result unknown, as text */
+  --amber-tint: #FBF0E2;            /* Behind amber */
+  --amber-bright: #F59E0B;          /* Result unknown, as a bar or line */
+  --red: #B42318;                   /* Refused, and stopping */
+  --red-tint: #FCEAE8;              /* Behind red */
+  --red-bright: #F0705F;            /* Red on dark */
+
+  /* Type */
+  --font-text: 'Special Gothic', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Sometype Mono', ui-monospace, Menlo, monospace;
+
+  /* Shape */
+  --edge: 1.25px;            /* border of every control */
+  --radius-label: 4px;       /* labels, small states, marks */
+  --radius-control: 5px;     /* buttons, menu items, tabs */
+  --radius-field: 6px;       /* fields, choices, large buttons, large states */
+  --radius-panel: 8px;       /* quiet panels */
+  --radius-card: 10px;       /* dialogs and cards */
+
+  /* Depth */
+  --shade: rgb(15 13 12 / 0.46);
+  --shadow-dialog: 0 24px 60px rgb(15 8 5 / 0.35);
+  --shadow-paper: 0 10px 30px rgb(15 8 5 / 0.1);
+
+  /* Console frame */
+  --sidebar: 224px;
+  --topbar: 64px;
+  --page-side: 36px;
+  --content: 1144px;
+}
