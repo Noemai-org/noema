@@ -1,0 +1,11 @@
+package good
+
+// SYNTHETIC fixture: CheckEvent comes before the append; a terminal event needs none.
+func write(a appender, s store, tx tx) {
+	_ = s.CheckEvent(nil, "prp_X", "ACTION_HELD")
+	_, _ = a.Append(nil, tx, chain.Event{EventType: "ACTION_HELD"})
+}
+
+func close(a appender, tx tx) {
+	_, _ = a.Append(nil, tx, chain.Event{EventType: "HOLD_EXPIRED"})
+}

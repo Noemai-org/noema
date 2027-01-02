@@ -65,8 +65,8 @@ type Config struct {
 	Clock    clock.Clock
 	Limits   hold.Limits
 	PageSize int
-	// Events is the cap on the events one hold carries (Founder configuration decision of 2 Jan 2027). It has no default: while it is unset CheckEvent refuses every event that does not
-	// close a hold.
+	// Events is the cap on the events one open hold carries and on the events all of a tenant's open holds carry (R35; Founder values of 2 Jan 2027). It has no default: New refuses a store
+	// without both.
 	Events hold.EventLimits
 }
 
@@ -75,7 +75,7 @@ type Store struct{ c Config }
 
 // New checks the configuration.
 func New(c Config) (*Store, error) {
-	if !tenantRe.MatchString(c.TenantID) || c.Begin == nil || c.Reader == nil || c.Appender == nil || c.Clock == nil || c.Limits.Validate() != nil || c.PageSize <= 0 {
+	if !tenantRe.MatchString(c.TenantID) || c.Begin == nil || c.Reader == nil || c.Appender == nil || c.Clock == nil || c.Limits.Validate() != nil || c.Events.Validate() != nil || c.PageSize <= 0 {
 		return nil, ErrConfig
 	}
 	return &Store{c: c}, nil
@@ -166,6 +166,9 @@ func (s *Store) Admit(ctx context.Context, r Request) (Held, error) {
 	}
 	if d := hold.Admit(s.c.Limits, counts); !d.Admitted {
 		return Held{}, &CeilingFullError{Reason: d.Reason, Scope: d.Scope}
+	}
+	if err := s.CheckEvent(ctx, r.ProposalID, "ACTION_HELD"); err != nil { // R35: ACTION_HELD is the first event of the hold and counts toward both caps
+		return Held{}, err
 	}
 	expires := now.Add(s.c.Limits.MaxAge)
 	one := &chain.Appender{Clock: s.c.Appender.Clock, IDs: idSource(id), Signers: s.c.Appender.Signers, Observe: s.c.Appender.Observe}
@@ -351,14 +354,17 @@ func (s *Store) expire(ctx context.Context, o Open) (bool, error) {
 }
 
 // EventCapFullError is returned when a hold already carries the most events the deployment allows and the event does not close it: nothing is written.
-type EventCapFullError struct{ Reason string }
+type EventCapFullError struct {
+	Reason string
+	Scope  hold.Scope // ScopePrincipal stands for the one hold's own cap; ScopeTenant for the cap of the tenant's open holds
+}
 
 func (e *EventCapFullError) Error() string {
-	return "holds: the hold is at its event cap (" + e.Reason + ")"
+	return "holds: the " + string(e.Scope) + " event cap is full (" + e.Reason + ")"
 }
 
 // CheckEvent says whether one more event of eventType may be written on the hold of proposalID. An event that closes the hold (HOLD_RELEASED, HOLD_REFUSED, HOLD_EXPIRED) is always admitted, so a
-// hold at its cap can be closed; any other event is refused at the cap with *EventCapFullError, and with ErrConfig while the cap is not set. The count is read from the Record: every event whose
+// hold at its cap can be closed; any other event is refused at the cap with *EventCapFullError, and The count is read from the Record: every event whose
 // object is the proposal.
 func (s *Store) CheckEvent(ctx context.Context, proposalID, eventType string) error {
 	if !proposalRe.MatchString(proposalID) {
@@ -367,25 +373,34 @@ func (s *Store) CheckEvent(ctx context.Context, proposalID, eventType string) er
 	if hold.Terminal(eventType) {
 		return nil
 	}
-	if s.c.Events.Validate() != nil {
-		return ErrConfig
-	}
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	rows, err := s.c.Reader.Query(ctx, `SELECT count(*) FROM record_read_chain_t() WHERE object_ref = $1`, proposalID)
+	onHold, onTenant, err := s.eventCounts(ctx, proposalID)
 	if err != nil {
-		return fmt.Errorf("holds: count the events of the hold: %w", err)
+		return err
 	}
-	defer rows.Close()
-	var n int64
-	if !rows.Next() {
-		return fmt.Errorf("holds: the count of events returned no row: %w", rows.Err())
-	}
-	if err := rows.Scan(&n); err != nil {
-		return fmt.Errorf("holds: count the events of the hold: %w", err)
-	}
-	if d := hold.AdmitEventOf(s.c.Events, int(n), eventType); !d.Admitted {
-		return &EventCapFullError{Reason: d.Reason}
+	if d := hold.AdmitEventOf(s.c.Events, int(onHold), int(onTenant), eventType); !d.Admitted {
+		scope := hold.ScopeTenant
+		if onHold >= int64(s.c.Events.MaxEventsPerHold) {
+			scope = hold.ScopePrincipal
+		}
+		return &EventCapFullError{Reason: d.Reason, Scope: scope}
 	}
 	return nil
+}
+
+// eventCounts reads, from the Record, the events on one proposal and the events on all the open holds of the tenant.
+func (s *Store) eventCounts(ctx context.Context, proposalID string) (onHold, onOpenHolds int64, err error) {
+	rows, err := s.c.Reader.Query(ctx, `SELECT on_hold, on_open_holds FROM record_count_hold_events_t($1)`, proposalID)
+	if err != nil {
+		return 0, 0, fmt.Errorf("holds: count the events of the hold: %w", err)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return 0, 0, fmt.Errorf("holds: the count of events returned no row: %w", rows.Err())
+	}
+	if err := rows.Scan(&onHold, &onOpenHolds); err != nil {
+		return 0, 0, fmt.Errorf("holds: count the events of the hold: %w", err)
+	}
+	return onHold, onOpenHolds, nil
 }

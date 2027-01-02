@@ -67,13 +67,15 @@ func newWorld(t *testing.T, limits hold.Limits, page int) *world {
 	trust := testpg.TenantLogin(t, admin, dsn, "trust_rw", tenant)
 	reader := testpg.TenantLogin(t, admin, dsn, "record_read", tenant)
 	app := &chain.Appender{Clock: clk, IDs: idg, Signers: recordsig.For(t, admin, "holds", nil, "core-trust")}
-	s, err := holds.New(holds.Config{TenantID: tenant, Begin: trust, Reader: reader, Appender: app, Clock: clk, Limits: limits, PageSize: page})
+	s, err := holds.New(holds.Config{TenantID: tenant, Begin: trust, Reader: reader, Appender: app, Clock: clk, Limits: limits, PageSize: page, Events: synthEvents})
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := holds.Config{TenantID: tenant, Begin: trust, Reader: reader, Appender: app, Clock: clk, Limits: limits, PageSize: page}
+	cfg := holds.Config{TenantID: tenant, Begin: trust, Reader: reader, Appender: app, Clock: clk, Limits: limits, PageSize: page, Events: synthEvents}
 	return &world{admin: admin, store: s, clk: clk, reader: reader, trust: trust, appender: app, cfg: cfg}
 }
+
+var synthEvents = hold.EventLimits{MaxEventsPerHold: 50, MaxEventsPerTenant: 5000} // SYNTHETIC: the values the Founder set for the bench, injected, never a default
 
 var synth = hold.Limits{PerTenant: 5, PerPrincipal: 2, MaxAge: 60 * time.Minute} // SYNTHETIC: a test value, never a default
 
@@ -84,7 +86,7 @@ func req(user string, n int) holds.Request {
 }
 
 func TestNoLimitHasADefault(t *testing.T) {
-	for name, c := range map[string]holds.Config{"no limits": {PageSize: 10}, "no page size": {Limits: synth}, "a negative page size": {Limits: synth, PageSize: -1}} {
+	for name, c := range map[string]holds.Config{"no limits": {PageSize: 10, Events: synthEvents}, "no page size": {Limits: synth, Events: synthEvents}, "a negative page size": {Limits: synth, PageSize: -1, Events: synthEvents}, "no event caps": {Limits: synth, PageSize: 10}, "no tenant event cap": {Limits: synth, PageSize: 10, Events: hold.EventLimits{MaxEventsPerHold: 5}}} {
 		if _, err := holds.New(c); !errors.Is(err, holds.ErrConfig) {
 			t.Errorf("%s: %v, want ErrConfig (a missing value is never replaced by a default)", name, err)
 		}

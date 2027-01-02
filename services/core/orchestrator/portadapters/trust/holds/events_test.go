@@ -6,6 +6,7 @@ package holds_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/holds"
 	"github.com/Noemai-org/noema/services/core/trust/hold"
@@ -13,7 +14,7 @@ import (
 
 func TestTheEventCapIsReadFromTheRecordAndNeverRefusesAClosingEvent(t *testing.T) {
 	w := newWorld(t, synth, 10)
-	w.events = hold.EventLimits{MaxEventsPerHold: 3} // SYNTHETIC
+	w.events = hold.EventLimits{MaxEventsPerHold: 3, MaxEventsPerTenant: 5000} // SYNTHETIC
 	w.rebuild(t)
 	h, err := w.store.Admit(ctx(t), req(userA, 1))
 	if err != nil {
@@ -43,16 +44,35 @@ func TestTheEventCapIsReadFromTheRecordAndNeverRefusesAClosingEvent(t *testing.T
 	}
 }
 
-func TestWithNoEventCapTheStoreRefusesAnyOtherEvent(t *testing.T) {
+// R35: ACTION_HELD counts toward the cap of the hold, and the cap of the tenant counts the events of its open holds only: a closed hold's events stop counting.
+func TestTheTenantCapCountsOpenHoldsOnlyAndAHoldAtTheCapRefusesTheNextHold(t *testing.T) {
+	w := newWorld(t, hold.Limits{PerTenant: 50, PerPrincipal: 50, MaxAge: time.Hour}, 10)
+	w.events = hold.EventLimits{MaxEventsPerHold: 50, MaxEventsPerTenant: 4} // SYNTHETIC
+	w.rebuild(t)
+	var hs []holds.Held
+	for i := 0; i < 4; i++ {
+		h, err := w.store.Admit(ctx(t), req(userA, i)) // each ACTION_HELD is one event
+		if err != nil {
+			t.Fatalf("hold %d: %v", i, err)
+		}
+		hs = append(hs, h)
+	}
+	_, err := w.store.Admit(ctx(t), req(userA, 9))
+	var full *holds.EventCapFullError
+	if !errors.As(err, &full) || full.Reason != hold.ReasonEventCapFull || full.Scope != hold.ScopeTenant {
+		t.Fatalf("the fifth hold with the tenant at its event cap: %v", err)
+	}
+	w.closeWith(t, "HOLD_RELEASED", hs[0]) // the closing event is admitted at the cap, and the closed hold stops counting
+	if _, err := w.store.Admit(ctx(t), req(userA, 9)); err != nil {
+		t.Errorf("after a hold closed: %v", err)
+	}
+}
+
+func TestANewStoreNeedsBothEventCaps(t *testing.T) {
 	w := newWorld(t, synth, 10)
-	h, err := w.store.Admit(ctx(t), req(userA, 1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := w.store.CheckEvent(ctx(t), h.ProposalID, "HOLD_DECISION_RECORDED"); !errors.Is(err, holds.ErrConfig) {
-		t.Errorf("no cap set: %v, want ErrConfig", err)
-	}
-	if err := w.store.CheckEvent(ctx(t), h.ProposalID, "HOLD_RELEASED"); err != nil {
-		t.Errorf("no cap set, a closing event: %v, want admitted", err)
+	c := w.cfg
+	c.Events = hold.EventLimits{}
+	if _, err := holds.New(c); !errors.Is(err, holds.ErrConfig) {
+		t.Errorf("no event caps: %v, want ErrConfig", err)
 	}
 }

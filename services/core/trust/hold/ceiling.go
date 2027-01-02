@@ -10,7 +10,7 @@ import (
 )
 
 // ReasonCeilingFull is the reason a hold is refused when a ceiling is full (Founder ruling of 31 Dec 2026).
-const ReasonCeilingFull = "hold_ceiling_full"
+const ReasonCeilingFull = "HOLD_CEILING_FULL"
 
 // ErrLimitNotSet is returned for a limit that is zero or negative: a missing value is never replaced by a default.
 var ErrLimitNotSet = errors.New("hold: a limit is not set")

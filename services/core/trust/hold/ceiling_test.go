@@ -39,7 +39,7 @@ func TestTheHundredAndFirstHoldOfATenantIsRefusedAsSaturated(t *testing.T) {
 	}
 	d := hold.Admit(l, hold.Counts{Tenant: 100, Principal: 0})
 	if d.Admitted || d.Reason != hold.ReasonCeilingFull || d.Scope != hold.ScopeTenant {
-		t.Fatalf("the hundred and first: want refused, hold_ceiling_full, tenant; got %+v", d)
+		t.Fatalf("the hundred and first: want refused, HOLD_CEILING_FULL, tenant; got %+v", d)
 	}
 }
 
@@ -50,7 +50,7 @@ func TestTheEleventhHoldOfAPrincipalIsRefusedAsSaturated(t *testing.T) {
 	}
 	d := hold.Admit(l, hold.Counts{Tenant: 50, Principal: 10})
 	if d.Admitted || d.Reason != hold.ReasonCeilingFull || d.Scope != hold.ScopePrincipal {
-		t.Fatalf("the eleventh: want refused, hold_ceiling_full, principal; got %+v", d)
+		t.Fatalf("the eleventh: want refused, HOLD_CEILING_FULL, principal; got %+v", d)
 	}
 }
 

@@ -44,11 +44,30 @@ BEGIN
                     WHERE c.tenant_id = v_tenant AND c.event_type IN ('HOLD_RELEASED', 'HOLD_REFUSED', 'HOLD_EXPIRED') AND (c.payload ->> 'held_event_id') = e.event_id);
 END $$;
 
+-- record_count_hold_events_t: the events whose object is p_proposal (on_hold), and the events whose object is any open hold's proposal (on_open_holds), for the held-event caps of R35 (50 a hold, 5,000 for the
+-- tenant, open holds only). The terminal events that close a hold are always admitted by Trust, so they are never refused by these counts.
+CREATE FUNCTION record_count_hold_events_t(p_proposal text) RETURNS TABLE (on_hold bigint, on_open_holds bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE v_tenant text := public.record_login_tenant('read');
+BEGIN
+  RETURN QUERY SELECT count(*) FILTER (WHERE e.object_ref = p_proposal)::bigint,
+    count(*) FILTER (WHERE e.object_ref IN (
+      SELECT h.object_ref FROM public.record_event h
+      WHERE h.tenant_id = v_tenant AND h.event_type = 'ACTION_HELD'
+        AND NOT EXISTS (SELECT 1 FROM public.record_event c
+                        WHERE c.tenant_id = v_tenant AND c.event_type IN ('HOLD_RELEASED', 'HOLD_REFUSED', 'HOLD_EXPIRED') AND (c.payload ->> 'held_event_id') = h.event_id)))::bigint
+  FROM public.record_event e
+  WHERE e.tenant_id = v_tenant;
+END $$;
+
 GRANT CREATE ON SCHEMA public TO record_append;
 ALTER FUNCTION record_read_open_holds_t(bigint, integer) OWNER TO record_append;
 ALTER FUNCTION record_count_open_holds_t(text) OWNER TO record_append;
+ALTER FUNCTION record_count_hold_events_t(text) OWNER TO record_append;
 REVOKE CREATE ON SCHEMA public FROM record_append;
 REVOKE ALL ON FUNCTION record_read_open_holds_t(bigint, integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION record_count_open_holds_t(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION record_count_hold_events_t(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION record_read_open_holds_t(bigint, integer) TO record_read;
 GRANT EXECUTE ON FUNCTION record_count_open_holds_t(text) TO record_read;
+GRANT EXECUTE ON FUNCTION record_count_hold_events_t(text) TO record_read;
