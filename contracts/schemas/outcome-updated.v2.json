@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/outcome-updated.v2.json",
+  "title": "Callback event (outcome.updated, held and handed-off)",
+  "description": "v2 (ING-23; the Architect's ruling of 1 Jan 2027, item 3 (agent status) and R16; SoT \u00a743.4a; REQ-VER-005, REQ-API-006; AGENT-15): outcome-updated.v1 plus the events of a held or handed-off action. Delivery is at least once; event_id is the stable deduplication key. A notification is information, never authority: it never releases, refuses or changes a hold, and it is written only after the Record event it reports. The summary is masked and built by template from verified facts (the event type, and the hold reason as one word of hold-reason.v1); it carries no operator text and no account detail. Tenant is implied by the endpoint the callback is registered on, so there is no tenant_id. Exactly one of three shapes: outcome.updated (as v1), action.held (with hold_reason), and action.hold_released, action.hold_refused, action.hold_expired or action.handed_off (a proposal and no reason). v1 stays valid and readable.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/OutcomeUpdated"
+    },
+    {
+      "$ref": "#/$defs/ActionHeld"
+    },
+    {
+      "$ref": "#/$defs/ActionEnded"
+    }
+  ],
+  "$defs": {
+    "OutcomeUpdated": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SchemaVersion"
+        },
+        "event_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/OutcomeEventId"
+        },
+        "correlation_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
+        },
+        "occurred_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "sig": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Sig"
+        },
+        "event_type": {
+          "const": "outcome.updated"
+        },
+        "intent_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/IntentId"
+        },
+        "verdict_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/VerdictId"
+        },
+        "verdict": {
+          "$ref": "https://contracts.noema.invalid/enums.v7.json#/$defs/Verdict"
+        }
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "event_type",
+        "correlation_id",
+        "summary",
+        "occurred_at",
+        "sig",
+        "intent_id",
+        "verdict_id",
+        "verdict"
+      ],
+      "additionalProperties": false
+    },
+    "ActionHeld": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SchemaVersion"
+        },
+        "event_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/OutcomeEventId"
+        },
+        "correlation_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
+        },
+        "occurred_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "sig": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Sig"
+        },
+        "event_type": {
+          "const": "action.held"
+        },
+        "proposal_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+        },
+        "hold_reason": {
+          "$ref": "https://contracts.noema.invalid/hold-reason.v1.json#/$defs/HoldReason"
+        }
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "event_type",
+        "correlation_id",
+        "summary",
+        "occurred_at",
+        "sig",
+        "proposal_id",
+        "hold_reason"
+      ],
+      "additionalProperties": false
+    },
+    "ActionEnded": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SchemaVersion"
+        },
+        "event_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/OutcomeEventId"
+        },
+        "correlation_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
+        },
+        "occurred_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "sig": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Sig"
+        },
+        "event_type": {
+          "enum": [
+            "action.hold_released",
+            "action.hold_refused",
+            "action.hold_expired",
+            "action.handed_off"
+          ]
+        },
+        "proposal_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+        }
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "event_type",
+        "correlation_id",
+        "summary",
+        "occurred_at",
+        "sig",
+        "proposal_id"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
