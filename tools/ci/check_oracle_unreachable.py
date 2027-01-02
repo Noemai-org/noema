@@ -123,6 +123,18 @@ def mount_violations(file: str, doc: dict[str, Any], *, whole_out_allowed: set[t
     return out
 
 
+_ROOT_MOUNT = re.compile(r"""-v\s+["']?(\$PWD|\$\{PWD\}|\.)(/)?:""")
+
+
+def workflow_violations(file: str, text: str) -> list[Violation]:
+    """A `docker run` that mounts the repository root (`$PWD:`) must also put an empty tmpfs over /repo/benchmark/hidden (R40). Continued lines are one command."""
+    out: list[Violation] = []
+    for command in re.sub(r"\\\n\s*", " ", text).splitlines():
+        if "docker run" in command and _ROOT_MOUNT.search(command) and "--tmpfs /repo/benchmark/hidden" not in command:
+            out.append(Violation(file, "a docker run mounts the repository root with no tmpfs over /repo/benchmark/hidden"))
+    return out
+
+
 def main(argv: list[str]) -> int:
     tree = Path(argv[1]) if len(argv) > 1 else Path(__file__).resolve().parents[2]
     found = symlink_violations(tree)
@@ -130,6 +142,8 @@ def main(argv: list[str]) -> int:
         doc = yaml.safe_load(f.read_text(encoding="utf-8"))
         if isinstance(doc, dict):
             found += mount_violations(str(f.relative_to(tree)), doc, tree=tree)
+    for w in sorted((tree / ".github" / "workflows").glob("*.yml")):
+        found += workflow_violations(str(w.relative_to(tree)), w.read_text(encoding="utf-8"))
     for v in found:
         print(f"oracle-unreachable FAIL: {v.path}: {v.why}", file=sys.stderr)
     if found:

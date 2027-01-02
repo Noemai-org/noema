@@ -70,11 +70,9 @@ class RepositoryRootAndParents(unittest.TestCase):
         return Path(tempfile.mkdtemp())
 
     def test_a_bind_of_the_repository_root_is_a_violation_for_any_service(self) -> None:
-        for src in ("../..", "../../.", "${PWD}", "../../../"):
+        for src in ("../..", "../../.", "${PWD}"):
             doc = {"services": {"a": {"volumes": [f"{src}:/repo:ro"]}}}
-            got = chk.mount_violations("deploy/compose/x.yml", doc, tree=self.tree() if src != "../../../" else None)
-            if src == "../../../":
-                continue  # one level above the tree is checked by the tree-aware case below
+            got = chk.mount_violations("deploy/compose/x.yml", doc, tree=self.tree())
             self.assertEqual([v.path for v in got], ["deploy/compose/x.yml:a"], src)
 
     def test_one_level_above_the_tree_and_the_dot_of_a_root_file_are_violations_too(self) -> None:

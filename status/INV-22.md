@@ -1,0 +1,7 @@
+
+# Session 2027-01-02 · INV-22 (BO1): oracle mounts narrowed (R40; noema#2135 findings)
+- Guard (`tools/ci/check_oracle_unreachable.py`): with the tree, a bind of the repository root or of a directory above it is a violation for any service; a bind of a parent of a protected root (for example `benchmark`) needs a tmpfs at the protected root's place under the target; `WHOLE_OUT_ALLOWED` now names only `bench-runner`; a workflow `docker run` that mounts `$PWD:` needs `--tmpfs /repo/benchmark/hidden`. Tests first (two red commits), 19 tests.
+- `deploy/compose/bench-gw1-ops.yml`: `gw1-qualification-post` mounts the four files of the kit's import chain, `./secrets/tls` and `$NOEMA_BENCH_OUT/qualification` only; the records are now `benchmark/out/qualification/qualification.json` (three sites in `bench-gw1-stack.yml`, `Makefile`, `tools/ci/ledger_stack.sh`, two pins).
+- `deploy/compose/services/bench-runner.yml`: `tmpfs: [/tmp, /repo/benchmark/hidden]` over the `benchmark` bind, so the runner sees an empty directory where the hidden layer is.
+- `.github/workflows/compose-scripts.yml`: three scripts mount `deploy/` only; `test_provision_env.sh` scans the whole tree, so it keeps `$PWD` with the hidden layer emptied by tmpfs.
+- Proof: the guard and its tests run in `safeguards`; the mounts themselves are proven only by a real stack run (the dispatch of `bench-gw1-stack`, leg A and B), which has not been run: no Docker here. `--post-only` reads no pack and no schema (read from `qualify_gw1.post_only`); a missing file would fail the post loudly at that run.
